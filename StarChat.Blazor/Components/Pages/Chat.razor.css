@@ -1,0 +1,24 @@
+::deep .chat-messages {
+    height: 70vh !important;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    border-radius: 8px;
+}
+
+.chat-content {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.chat-text {
+    word-break: break-word;
+}
+
+.chat-time {
+    align-self: flex-end;
+    font-size: 0.7em;
+    opacity: 0.6;
+}

@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="docker-compose.dcproj">
+    <Build />
+  </Project>
+  <Project Path="StarChat.API/StarChat.API.csproj" Id="70482fe4-1cc0-41fb-8e96-ca9932188dc7" />
+  <Project Path="StarChat.Blazor/StarChat.Blazor.csproj" />
+</Solution>

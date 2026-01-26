@@ -1,0 +1,67 @@
+﻿@page "/"
+
+<MudContainer MaxWidth="MaxWidth.Small"
+              Class="d-flex justify-center align-center justify-center"
+              Style="height: 100vh">
+
+    <MudPaper Elevation="8" Class="pa-6 mx-auto">
+        <MudStack AlignItems="AlignItems.Center">
+            <MudImage Src="images/star_chat_logo.png" Height="300" Alt="Logo" />
+        </MudStack>
+
+
+        <MudText Typo="Typo.h4" Class="mb-4">Bem-vindo ao Chat Público</MudText>
+        <MudForm @ref="form" Model="@model" Class="gap-2">
+            <MudTextField @ref="userNameTextField"
+                @bind-Value="model.UserName"
+                          For="() => model.UserName"
+                          Label="Nome de usuário"
+                          Variant="Variant.Outlined"
+                          Required=true
+                          RequiredError="O nome de usuário é obrigatório" />
+            <MudTextField @bind-Value="model.Password"
+                          Class="mb-3"
+                          For="() => model.Password"
+                          Label="Senha"
+                          InputType="@PasswordInput"
+                          Variant="Variant.Outlined"
+                          Adornment="Adornment.End"
+                          AdornmentIcon="@PasswordIcon" OnAdornmentClick="TogglePassword" AdornmentAriaLabel="Show Password"
+                          Required=true
+                          RequiredError="A senha é obrigatória" />
+
+            <MudButton Class="pa-3"
+                       Variant="Variant.Filled"
+                       Color="@Color.Primary"
+                       OnClick="LoginUser"
+                       StartIcon="@(_loading ? null : Icons.Material.Filled.Chat)"
+                       Disabled="@_loading">
+                @if (_loading)
+                {
+                    <MudProgressCircular Class="ms-n1" Size="Size.Small" Indeterminate="true" />
+                    <MudText Class="ms-2">Carregando...</MudText>
+                }
+                else
+                {
+                    <MudText>Entrar</MudText>
+                }
+            </MudButton>
+        </MudForm>
+
+        <MudStack AlignItems="AlignItems.Center" Class="mt-2">
+            <MudLink Href="/cadastro">Criar usuário</MudLink>
+        </MudStack>
+
+        @if (errors.Any())
+        {
+            <MudAlert Severity="Severity.Error" Class="mt-4">
+                <MudList T="string" class="mb-0">
+                    @foreach (var error in errors)
+                    {
+                        <MudText>@error</MudText>
+                    }
+                </MudList>
+            </MudAlert>
+        }
+    </MudPaper>
+</MudContainer>

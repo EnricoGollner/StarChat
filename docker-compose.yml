@@ -1,0 +1,63 @@
+version: '3.9'
+
+services:
+  starchat.blazor:
+    image: ${DOCKER_REGISTRY-}starchatblazor
+    build:
+      context: .
+      dockerfile: StarChat.Blazor/Dockerfile
+    ports:
+      - "8080:8080"
+      # - "8081:8081"
+    environment:
+      APISettings__BaseURL: "http://starchat.api:5000"
+    depends_on:
+      - starchat.api
+    volumes:
+      - ./StarChat.Blazor/wwwroot:/var/dpkeys/
+    networks:
+      - starchat-network
+    restart: unless-stopped
+
+  starchat.api:
+    image: ${DOCKER_REGISTRY-}starchatapi
+    build:
+      context: .
+      dockerfile: StarChat.API/Dockerfile
+    ports:
+      - "5000:5000"
+      # - "5001:5001"
+    environment:
+      ConnectionStrings__Database: ${ConnectionString_Database}
+    depends_on:
+      starchat.db:
+        condition: service_healthy
+    networks:
+      - starchat-network
+
+  starchat.db:
+    image: postgres:17.0
+    container_name: starchat.db
+    environment:
+      POSTGRES_DB: StarChat
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: "***REMOVED***"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U admin -d StarChat"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    networks:
+      - starchat-network
+
+volumes:
+  pg_data:
+
+networks:
+  starchat-network:
+    driver: bridge
