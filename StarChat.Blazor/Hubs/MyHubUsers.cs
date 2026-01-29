@@ -1,4 +1,4 @@
-﻿using StarChat.Blazor.Data.DTOs;
+﻿using StarChat.Core.Data.DTOs.Authentication;
 using System.Collections.Concurrent;
 
 namespace StarChat.Blazor.Hubs

@@ -1,0 +1,268 @@
+﻿using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.AspNetCore.Components.Forms;
+using Microsoft.AspNetCore.Components.Web;
+using Microsoft.JSInterop;
+using MudBlazor;
+using StarChat.Blazor.Components.Pages.Authentication.Token;
+using StarChat.Blazor.Components.Pages.Chat.Dialogs;
+using StarChat.Blazor.Data.Entity;
+using StarChat.Blazor.Services;
+using StarChat.Core.Data.DTOs.Authentication;
+using StarChat.Core.Data.DTOs.Chat;
+using System.Net.Mail;
+using System.Security.Claims;
+
+namespace StarChat.Blazor.Components.Pages.Chat
+{
+    public partial class Chat : IAsyncDisposable
+    {
+        #region Injections
+
+        [Inject]
+        public ITokenProvider TokenProvider { get; set; } = null!;
+        [Inject]
+        public AuthenticationStateProvider AuthStateProvider { get; set; } = null!;
+        [Inject]
+        public AuthService AuthService { get; set; } = null!;
+        [Inject]
+        public ChatService ChatService { get; set; } = null!;
+        [Inject]
+        public NavigationManager Navigation { get; set; } = null!;
+        [Inject]
+        public ISnackbar Snackbar { get; set; } = null!;
+        [Inject]
+        public IJSRuntime JSRuntime { get; set; } = null!;
+        [Inject]
+        public IDialogService DialogService { get; set; } = null!;
+
+        #endregion
+
+        #region Properties
+
+        private AuthenticationState? authState;
+        private UserDTO currentUser = null!;
+
+        private List<ChatMessage> Messages = [];
+        private List<List<ChatMessage>> ChatGroups = [];
+
+        private MudTextField<string> SendMessageTextField = null!;
+        private string messageInput = string.Empty;
+        private List<ChatAttachmentDTO> files = [];
+
+        private bool _loading = false;
+        public bool IsConnected => ChatService.IsConnected;
+
+        #endregion
+
+        #region Lifecycle Methods
+
+        protected override async Task OnInitializedAsync()
+        {
+            await ChatService.InitializeAsync();
+
+            ChatService.OnMessageReceived += OnMessageReceived;
+            ChatService.OnStateChanged += OnStateChanged;
+
+            authState = await AuthStateProvider.GetAuthenticationStateAsync();
+            currentUser = new UserDTO
+            {
+                Id = authState.User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? string.Empty,
+                UserName = authState.User.Identity?.Name ?? "Não identificado"
+            };
+
+            string? token = await TokenProvider.GetTokenAsync();
+
+            var result = await ChatService.GetMessages(token);
+            if (!result.Success)
+                Snackbar.Add(string.Join("\n", result.Errors), Severity.Error);
+
+            Messages.AddRange(result.Data!);
+
+            var resultJoin = await ChatService.JoinChatAsync(currentUser);
+            if (!resultJoin.Success)
+                Snackbar.Add(string.Join("\n", result.Errors), Severity.Error);
+
+            BuildChatGroups();
+
+            await SendMessageTextField.FocusAsync();
+            await ScrollToBottom();
+
+            // TODO - VERIFICAR MAIS TRATATIVAS
+        }
+
+        #endregion
+
+        #region Event Handlers
+        public void OnMessageReceived(UserDTO user, ChatMessage message)
+        {
+            Messages.Add(message);
+            BuildChatGroups();
+            InvokeAsync(StateHasChanged);
+            InvokeAsync(ScrollToBottom);
+        }
+
+        public void OnStateChanged() => InvokeAsync(StateHasChanged);
+
+        #endregion
+
+        private void BuildChatGroups()
+        {
+            var ordered = Messages
+                .OrderBy(m => m.SentAt)
+                .ToList();
+
+            ChatGroups.Clear();
+
+            List<ChatMessage>? currentGroup = null;
+
+            foreach (ChatMessage message in ordered)
+            {
+                if (currentGroup == null)
+                {
+                    currentGroup = new List<ChatMessage> { message };
+                    ChatGroups.Add(currentGroup);
+                    continue;
+                }
+
+                var last = currentGroup.Last();
+
+                bool sameUser = last.UserId == message.UserId;
+
+                if (sameUser)
+                {
+                    currentGroup.Add(message);
+                }
+                else
+                {
+                    currentGroup = new List<ChatMessage> { message };
+                    ChatGroups.Add(currentGroup);
+                }
+            }
+        }
+
+        private async Task ScrollToBottom()
+        {
+            await JSRuntime.InvokeVoidAsync("eval",
+                @"setTimeout(() => { 
+                    const el = document.querySelector('.chat-messages'); 
+                    if(el) el.scrollTop = el.scrollHeight; 
+                }, 50)");
+        }
+
+        public string GetUserChipClass(string userId)
+        {
+            return userId == currentUser?.Id ? "user-chip own-chip" : "user-chip";
+        }
+
+        private async Task HandleKeyDown(KeyboardEventArgs e)
+        {
+            if (e.Key == "Enter" && !e.ShiftKey && !string.IsNullOrWhiteSpace(messageInput))
+            {
+                await SendMessage();
+            }
+        }
+
+        private async Task SignOut()
+        {
+            await ChatService.LeaveChatAsync(currentUser!);
+            await AuthService.LogoutAsync();
+            Navigation.NavigateTo("/");
+        }
+
+        #region Files
+
+        private async Task OpenImage(ChatMessageAttachment file)
+        {
+            await DialogService.ShowAsync<ImagePreviewDialog>(
+                "",
+                new DialogParameters
+                {
+                    { "File", file}
+                },
+                new DialogOptions
+                {
+                    MaxWidth = MaxWidth.Medium,
+                    FullWidth = true,
+                    CloseButton = true
+                });
+        }
+
+        private string GetFileIcon(string contentType) => contentType switch
+        {
+            "application/pdf" => Icons.Material.Filled.PictureAsPdf,
+            "application/zip" => Icons.Material.Filled.Archive,
+            "application/rar" => Icons.Material.Filled.Archive,
+            "application/vnd.rar" => Icons.Material.Filled.Archive,
+            "application/x-rar-compressed" => Icons.Material.Filled.Archive,
+            "application/octet-stream" => Icons.Material.Filled.Archive,
+            _ => Icons.Material.Filled.InsertDriveFile
+        };
+
+        private string FormatSize(long bytes)
+        {
+            if (bytes < 1024)
+                return $"{bytes} B";
+
+            if (bytes < 1024 * 1024)
+                return $"{bytes / 1024d:F1} KB";
+
+            return $"{bytes / (1024d * 1024d):F1} MB";
+        }
+
+        public async Task ShowUploadFilesDialog()
+        {
+            DialogOptions dialogOptions = new()
+            {
+                CloseButton = true,
+                MaxWidth = MaxWidth.Medium,
+                FullWidth = true,
+                BackdropClick = false
+            };
+
+            var dialog = await DialogService.ShowAsync<FileUploadDialog>(
+                "Adicionar Arquivos",
+                dialogOptions
+            );
+            DialogResult? result = await dialog.Result;
+
+            if (result != null && !result.Canceled)
+                files = (List<ChatAttachmentDTO>) result.Data!;
+        }
+
+        #endregion
+
+        private async Task SendMessage()
+        {
+            _loading = true;
+            if (!string.IsNullOrWhiteSpace(messageInput) && messageInput.Length > 1000)
+            {
+                Snackbar.Add("A mensagem não pode exceder 1000 caracteres.", Severity.Warning);
+                _loading = false;
+                return;
+            }
+
+            var result = await ChatService.SendMessage(currentUser!, messageInput, files);
+
+            if (!result.Success)
+            {
+                Snackbar.Add(string.Join("\n", result.Errors), Severity.Error);
+                _loading = false;
+                return;
+            }
+
+            messageInput = string.Empty;
+            files.Clear();
+            await ScrollToBottom();
+            _loading = false;
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            ChatService.OnMessageReceived -= OnMessageReceived;
+            ChatService.OnStateChanged -= OnStateChanged;
+
+            await ChatService.DisposeAsync();
+        }
+    }
+}

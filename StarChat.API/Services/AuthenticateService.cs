@@ -1,6 +1,7 @@
 ﻿using Microsoft.AspNetCore.Identity;
 using StarChat.API.Services.Interfaces;
 using StarChat.API.Utils;
+using StarChat.Core;
 using StarChat.Data;
 
 namespace StarChat.API.Services
@@ -35,7 +36,7 @@ namespace StarChat.API.Services
                 return Result<ApplicationUser>.Fail("Ocorreu um erro na conexão com o servidor");
             }
         }
-        public async Task<Result<string>> RegisterUser(string userName, string password)
+        public async Task<Result> RegisterUser(string userName, string password)
         {
             var applicationUser = new ApplicationUser
             {
@@ -46,11 +47,11 @@ namespace StarChat.API.Services
 
             if (result.Succeeded)
             {
-                return Result<string>.Ok();
+                return Result.Ok();
             }
 
             var errors = result.Errors.Select(e => e.Description);
-            return Result<string>.Fail(errors);
+            return Result.Fail(errors);
         }
 
         public async Task Logout()

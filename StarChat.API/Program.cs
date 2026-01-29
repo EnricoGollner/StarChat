@@ -1,6 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using StarChat.API.Extensions;
-using StarChat.API.Models;
+using StarChat.API.Data;
 
 var builder = WebApplication.CreateBuilder(args);
 

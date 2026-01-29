@@ -1,13 +1,13 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.IdentityModel.Tokens;
-using StarChat.API.Data.DTOs;
-using StarChat.API.Data.DTOs.Authentication;
 using StarChat.API.Services.Interfaces;
-using StarChat.API.Utils;
+using StarChat.Core.Data.DTOs;
+using StarChat.Core.Data.DTOs.Authentication;
 using StarChat.Data;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
+using static System.Runtime.InteropServices.JavaScript.JSType;
 
 namespace StarChat.API.Controllers
 {
@@ -33,31 +33,30 @@ namespace StarChat.API.Controllers
                     .Select(e => e.ErrorMessage)
                     .ToList();
 
-                return BadRequest(ApiResponse<List<string>>.Fail(
-                    status: StatusCodes.Status400BadRequest,
-                    message: "Dados inválidos",
-                    data: errors
-                ));
+                return BadRequest(new APIResponse<List<string>>
+                {
+                    Message = "Dados inválidos",
+                    Data = errors
+                });
             }
 
             var result = await _authentication.Authenticate(dto.UserName, dto.Password);
             if (!result.Success)
             {
-                return Unauthorized(ApiResponse<List<string>>.Fail(
-                    status: StatusCodes.Status401Unauthorized,
-                    message: "Usuário ou senha inválidos",
-                    data: result.Errors.ToList()
-                ));
+                return Unauthorized(new APIResponse<List<string>>
+                {
+                    Message = "Usuário ou senha inválidos",
+                    Data = result.Errors.ToList()
+                });
             }
 
             var user = result.Data!;
             var token = GenerateToken(user);
 
-            return Ok(ApiResponse<UserToken>.Success(
-                status: StatusCodes.Status200OK,
-                message: "Login realizado com sucesso",
-                data: token
-            ));
+            return Ok(new APIResponse<UserToken> {
+                Message = "Login realizado com sucesso",
+                Data = token
+            });
         }
 
         [HttpPost("register")]
@@ -70,20 +69,19 @@ namespace StarChat.API.Controllers
                     .Select(e => e.ErrorMessage)
                     .ToList();
 
-                return BadRequest(ApiResponse<List<string>>.Fail(
-                    status: StatusCodes.Status400BadRequest,
-                    message: "Dados inválidos",
-                    data: errors
-                ));
+                return BadRequest(new APIResponse<List<string>>
+                {
+                    Message = "Dados inválidos",
+                    Data = errors
+                });
             }
 
             if (dto.Password != dto.ConfirmPassword)
             {
-                return BadRequest(ApiResponse<List<string>>.Fail(
-                    status: StatusCodes.Status400BadRequest,
-                    message: "Erro de validação",
-                    data: ["As senhas não conferem"]
-                ));
+                return BadRequest(new APIResponse<List<string>> {
+                    Message = "Erro de validação",
+                    Data = ["As senhas não conferem"]
+                });
             }
 
             var result = await _authentication.RegisterUser(dto.UserName, dto.Password);
@@ -92,18 +90,17 @@ namespace StarChat.API.Controllers
             {
                 return StatusCode(
                     StatusCodes.Status201Created,
-                    ApiResponse<object>.Success(
-                        status: StatusCodes.Status201Created,
-                        message: "Usuário criado com sucesso"
-                    )
+                    new APIResponse<object>
+                    {
+                        Message = "Usuário criado com sucesso"
+                    }
                 );
             }
 
-            return BadRequest(ApiResponse<List<string>>.Fail(
-                status: StatusCodes.Status400BadRequest,
-                message: "Erro ao criar usuário",
-                data: result.Errors.ToList()
-            ));
+            return BadRequest(new APIResponse<List<string>> {
+                Message = "Erro ao criar usuário",
+                Data = result.Errors.ToList()
+            });
         }
 
         private UserToken GenerateToken(ApplicationUser user)

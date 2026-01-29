@@ -1,5 +1,5 @@
-﻿using Microsoft.AspNetCore.Identity.Data;
-using StarChat.Blazor.Data.DTOs;
+﻿using StarChat.Core;
+using StarChat.Core.Data.DTOs.Authentication;
 
 namespace StarChat.Blazor.Data.Repositories.Interfaces
 {

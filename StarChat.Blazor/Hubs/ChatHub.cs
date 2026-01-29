@@ -1,7 +1,6 @@
 ﻿using Microsoft.AspNetCore.SignalR;
-using StarChat.Blazor.Data.DTOs;
-using StarChat.Blazor.Data.Enums;
-using StarChat.Blazor.Models;
+using StarChat.Core.Data.DTOs.Authentication;
+using StarChat.Blazor.Data.Entity;
 
 namespace StarChat.Blazor.Hubs
 {
@@ -9,7 +8,7 @@ namespace StarChat.Blazor.Hubs
     {
         public async Task SendMessage(UserDTO user, ChatMessage message)
         {
-            await Clients.All.SendAsync("ReceiveMessage", user, message, MessageType.Text);
+            await Clients.All.SendAsync("ReceiveMessage", user, message);
         }
 
         public async Task JoinChat(UserDTO user)

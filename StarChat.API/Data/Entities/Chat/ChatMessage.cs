@@ -1,0 +1,28 @@
+﻿using StarChat.API.Data.Entities.Chat.Enums;
+using StarChat.Data;
+using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
+using System.Text.Json.Serialization;
+
+namespace StarChat.API.Data.Entities.Chat
+{
+    public class ChatMessage
+    {
+        [Key]
+        [DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+        public long Id { get; set; }
+
+        [Required]
+        [MaxLength(1000)]
+        public string Content { get; set; } = null!;
+
+        public ICollection<ChatMessageAttachment> Attachments { get; set; } = [];
+
+        public DateTime SentAt { get; set; } = DateTime.UtcNow;
+
+        public string UserId { get; set; } = null!;
+
+        [JsonIgnore]
+        public ApplicationUser? User { get; set; } = null!;
+    }
+}

@@ -2,11 +2,12 @@
 using Microsoft.AspNetCore.SignalR.Client;
 using MudBlazor;
 using StarChat.Blazor.Components.Pages.Authentication.Token;
-using StarChat.Blazor.Data;
-using StarChat.Blazor.Data.DTOs;
-using StarChat.Blazor.Data.Enums;
+using StarChat.Blazor.Data.Entity;
 using StarChat.Blazor.Hubs;
-using StarChat.Blazor.Models;
+using StarChat.Core;
+using StarChat.Core.Data.DTOs;
+using StarChat.Core.Data.DTOs.Authentication;
+using StarChat.Core.Data.DTOs.Chat;
 using System.Net.Http.Headers;
 
 namespace StarChat.Blazor.Services
@@ -42,7 +43,7 @@ namespace StarChat.Blazor.Services
                 .WithAutomaticReconnect()
                 .Build();
 
-            _hubConnection.On<UserDTO, ChatMessage, MessageType>("ReceiveMessage", (user, chatMessage, messageType) =>
+            _hubConnection.On<UserDTO, ChatMessage>("ReceiveMessage", (user, chatMessage) =>
             {
                 OnMessageReceived?.Invoke(user, chatMessage);
                 OnStateChanged?.Invoke();
@@ -76,7 +77,7 @@ namespace StarChat.Blazor.Services
             return Result.Fail(["Erro ao tentar conectar ao chat."]);
         }
 
-        public async Task<Result<List<ChatMessage>>> GetMessages(string? token, string userId)
+        public async Task<Result<List<ChatMessage>>> GetMessages(string? token)
         {
             if (token == null)
                 return Result<List<ChatMessage>>.Fail(["Usuário não autenticado."]);
@@ -105,22 +106,31 @@ namespace StarChat.Blazor.Services
                     UserId = message.UserId,
                     UserName = message.UserName,
                     Content = message.Content,
+                    Attachments = message.Attachments.Select(m => new ChatMessageAttachment()
+                    {
+                       Name = m.FileName,
+                       ContentType = m.ContentType,
+                       Size = m.Size,
+                       StorageKey = m.StorageKey,
+                       PresignedURL = m.PresignedURL
+                    }).ToList(),
                     SentAt = message.SentAt,
-                    Type = MessageType.Text,
                 });
             }
 
             return Result<List<ChatMessage>>.Ok(messages);
         }
 
-        public async Task<Result> SendMessage(UserDTO user, string message)
+        public async Task<Result> SendMessage(UserDTO user, string textMessage, List<ChatAttachmentDTO> attachments)
         {
-            ChatMessageSendDTO messageSendDTO = new()
+            ChatMessageSendRequestDTO dto = new() 
             {
-                Content = message,
+                Content = textMessage,
+                Attachments = attachments
             };
 
-            var result = await PersistMessage(messageSendDTO, user.Id);
+            var result = await PersistMessage(dto);
+
             if (!result.Success)
                 return Result.Fail(result.Errors);
 
@@ -132,39 +142,41 @@ namespace StarChat.Blazor.Services
             return Result.Ok();
         }
 
-        private async Task<Result<ChatMessage>> PersistMessage(ChatMessageSendDTO dto, string userId)
+        public async Task<Result<ChatMessage>> PersistMessage(ChatMessageSendRequestDTO dto)
         {
             string? token = await _tokenProvider.GetTokenAsync();
             if (token == null)
                 return Result<ChatMessage>.Fail(["Usuário não autenticado."]);
 
             _httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
-
             var result = await _httpClient.PostAsJsonAsync("chat", dto);
 
             if (!result.IsSuccessStatusCode)
             {
-                var errorResponse = await result.Content.ReadFromJsonAsync<ValidationErrorResponse>();
-                var firstError = errorResponse?.Errors
-                    .SelectMany(e => e.Value)
-                    .FirstOrDefault();
-
-                return Result<ChatMessage>.Fail(firstError ?? "Não foi possível salvar a mensagem.");
+                var errorResponse = await result.Content.ReadFromJsonAsync<APIResponse<object>>();
+                return Result<ChatMessage>.Fail(errorResponse?.Message ?? "Não foi possível salvar a mensagem.");
             }
-                
 
-            var response = await result.Content.ReadFromJsonAsync<ChatMessageResponseDTO>();
+            var response = await result.Content.ReadFromJsonAsync<APIResponse<ChatMessageResponseDTO>>();
             if (response == null)
                 return Result<ChatMessage>.Fail(["Resposta inválida vinda do servidor."]);
 
+            var messageResponse = response.Data!;
             return Result<ChatMessage>.Ok(new ChatMessage()
             {
-                Id = response.Id,
-                UserId = response.UserId,
-                UserName = response.UserName,
-                Content = response.Content,
-                SentAt = response.SentAt,
-                Type = MessageType.Text,
+                Id = messageResponse.Id,
+                UserId = messageResponse.UserId,
+                UserName = messageResponse.UserName,
+                Content = messageResponse.Content,
+                Attachments = messageResponse.Attachments.Select(a => new ChatMessageAttachment
+                {
+                    Name = a.FileName,
+                    ContentType = a.ContentType,
+                    Size = a.Size,
+                    StorageKey = a.StorageKey,
+                    PresignedURL = a.PresignedURL
+                }).ToList(),
+                SentAt = messageResponse.SentAt,
             });
         }
 

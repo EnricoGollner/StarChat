@@ -1,0 +1,14 @@
+﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
+
+namespace StarChat.Blazor.Data.Entity
+{
+    public class ChatMessageAttachment
+    {
+        public string Name { get; set; } = null!;
+        public string ContentType { get; set; } = null!;
+        public long Size { get; set; }
+        public string StorageKey { get; set; } = null!;
+        public string PresignedURL { get; set; } = null!;
+    }
+}

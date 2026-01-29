@@ -1,5 +1,5 @@
 ﻿using Microsoft.AspNetCore.Identity;
-using StarChat.API.Data.Entities;
+using StarChat.API.Data.Entities.Chat;
 
 namespace StarChat.Data
 {

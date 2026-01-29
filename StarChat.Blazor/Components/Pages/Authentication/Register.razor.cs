@@ -1,7 +1,7 @@
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
-using StarChat.Blazor.Data.DTOs;
 using StarChat.Blazor.Services;
+using StarChat.Core.Data.DTOs.Authentication;
 
 namespace StarChat.Blazor.Components.Pages.Authentication
 {

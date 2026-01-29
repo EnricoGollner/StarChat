@@ -1,8 +1,8 @@
 ﻿using Microsoft.AspNetCore.Components.Authorization;
-using Microsoft.AspNetCore.Identity;
 using StarChat.Blazor.Components.Pages.Authentication.Token;
-using StarChat.Blazor.Data;
-using StarChat.Blazor.Data.DTOs;
+using StarChat.Core;
+using StarChat.Core.Data.DTOs;
+using StarChat.Core.Data.DTOs.Authentication;
 using System.Net;
 
 namespace StarChat.Blazor.Services
@@ -32,7 +32,7 @@ namespace StarChat.Blazor.Services
                 if (!response.IsSuccessStatusCode)
                     return Result.Fail(["Ocorreu um erro ao tentar autenticar o usuário."]);
 
-                var result = await response.Content.ReadFromJsonAsync<ApiResponse<UserToken>>();
+                var result = await response.Content.ReadFromJsonAsync<APIResponse<UserToken>>();
 
                 if (string.IsNullOrEmpty(result?.Data?.Token))
                     return Result.Fail(["Token inválido."]);
@@ -60,7 +60,7 @@ namespace StarChat.Blazor.Services
             {
                 var response = await _httpClient.PostAsJsonAsync("auth/register", dto);
 
-                var result = await response.Content.ReadFromJsonAsync<ApiResponse<IReadOnlyList<string>?>>();
+                var result = await response.Content.ReadFromJsonAsync<APIResponse<IReadOnlyList<string>?>>();
 
                 if (!response.IsSuccessStatusCode)
                     return Result<string?>.Fail(result!.Data!);

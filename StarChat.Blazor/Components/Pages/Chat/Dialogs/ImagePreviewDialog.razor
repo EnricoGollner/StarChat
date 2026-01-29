@@ -1,0 +1,21 @@
+﻿@using StarChat.Blazor.Data.Entity
+<MudDialog>
+    <TitleContent>
+    </TitleContent>
+    <DialogContent>
+        <MudContainer MaxWidth="MaxWidth.Large" Class="d-flex flex-column gap-2 justify-center align-center pa-4">
+            <MudImage Src="@File.PresignedURL"
+                      Alt="Preview da imagem"
+                      Elevation="25"
+                      Class="rounded-lg"
+                      Style="max-width: 100%; max-height: 80vh; width: auto; height: auto; object-fit: contain;" />
+
+            <MudText Typo="Typo.h6">@File.Name</MudText>
+        </MudContainer>
+    </DialogContent>
+</MudDialog>
+
+@code {
+    [Parameter]
+    public ChatMessageAttachment File { get; set; } = null!;
+}
