@@ -34,7 +34,7 @@ namespace StarChat.API.Services
                 context.ChatMessages.Add(message);
                 await context.SaveChangesAsync(cancellationToken);
 
-                foreach (var file in dto.Attachments)
+                foreach (var file in dto.Files)
                 {
                     byte[] fileBytes = Convert.FromBase64String(file.Base64Data);
 

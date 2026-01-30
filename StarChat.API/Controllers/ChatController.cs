@@ -35,10 +35,10 @@ namespace StarChat.API.Controllers
             if (string.IsNullOrEmpty(userId))
                 return Unauthorized(APIResponse<object>.Fail("Usuário não autenticado."));
 
-            if (string.IsNullOrWhiteSpace(dto.Content) && dto.Attachments.Count == 0)
+            if (string.IsNullOrWhiteSpace(dto.Content) && dto.Files.Count == 0)
                 return BadRequest(APIResponse<object>.Fail("Mensagem vazia e sem anexos."));
 
-            if (dto.Attachments.Any(file => file.Size > 10_485_760))
+            if (dto.Files.Any(file => file.Size > 10_485_760))
                 return BadRequest(APIResponse<object>.Fail(
                     "Um ou mais anexos excedem o tamanho máximo permitido de 10 MB."
                 ));

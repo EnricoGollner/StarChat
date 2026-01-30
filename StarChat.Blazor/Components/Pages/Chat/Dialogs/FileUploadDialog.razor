@@ -18,7 +18,7 @@
                         <MudText Typo="Typo.h6">
                             Arraste arquivos aqui ou clique para selecionar
                         </MudText>
-                        @foreach (var file in _files)
+                        @foreach (var file in _selectedFiles)
                         {
                             <MudChip T="string" Color="Color.Dark" Text="@file.Name" OnClose="() => RemoveFile(file.Name)" @onclick:stopPropagation />
                         }
@@ -52,13 +52,13 @@
         </MudButton>
         <MudButton StartIcon="@Icons.Material.Filled.Check"
                    Color="Color.Tertiary"
-                   Disabled="@(!_files.Any() || _isProcessing)"
+                   Disabled="@(!_selectedFiles.Any() || _isProcessing)"
                    OnClick="@ConvertFilesAndClose"
                    Variant="Variant.Filled">
             @(_isProcessing ? "Processando..." : "Adicionar")
         </MudButton>
         <MudButton StartIcon="@Icons.Material.Filled.Clear" Color="Color.Error"
-                   Disabled="@(!_files.Any() || _isProcessing)"
+                   Disabled="@(!_selectedFiles.Any() || _isProcessing)"
                    OnClick="@ClearFilesList"
                    Variant="Variant.Filled">
             Limpar
@@ -66,174 +66,7 @@
     </DialogActions>
 </MudDialog>
 
-@code {
-    [CascadingParameter]
-    public IMudDialogInstance MudDialog { get; set; } = default!;
 
-    string? errorMessage;
-
-    private const string DefaultDragClass = "relative rounded-lg border-2 border-dashed pa-4 mt-4 mud-width-full mud-height-full";
-    private string _dragClass = DefaultDragClass;
-    private readonly List<IBrowserFile> _files = new();
-    private MudFileUpload<IReadOnlyList<IBrowserFile>>? _fileUpload;
-    private bool _isProcessing = false;
-    private const long MaxFileSize = 10 * 1024 * 1024; // 10 MB
-
-    private Task OpenFilePickerAsync()
-        => _fileUpload?.OpenFilePickerAsync() ?? Task.CompletedTask;
-
-    private static readonly HashSet<string> _allowedTypes = new()
-    {
-        "image/png",
-        "image/jpeg",
-        "image/svg+xml",
-        "application/pdf",
-        "application/zip",
-        "application/vnd.rar",
-        "application/x-rar-compressed",
-        "application/octet-stream"
-    };
-    private static readonly HashSet<string> _allowedExtensions = new()
-    {
-        ".png", ".jpg", ".jpeg", ".svg", ".pdf", ".zip", ".rar"
-    };
-
-    private async Task OnFilesChanged(InputFileChangeEventArgs e)
-    {
-        errorMessage = null;
-        ClearDragClass();
-
-        var existingFileNames = _files
-            .Select(f => f.Name)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-        var newFiles = e.GetMultipleFiles()
-            .Where(f => !existingFileNames.Contains(f.Name))
-            .ToList();
-
-        var validFiles = new List<IBrowserFile>();
-        var invalidFiles = new List<string>();
-
-        foreach (var file in newFiles)
-        {
-            if (IsValidFile(file))
-            {
-                validFiles.Add(file);
-                continue;
-            }
-            invalidFiles.Add(GetInvalidFileReason(file));
-        }
-
-        if (validFiles.Any())
-            _files.AddRange(validFiles);
-
-        if (invalidFiles.Any())
-            errorMessage = BuildErrorMessage(invalidFiles);
-    }
-
-    private string BuildErrorMessage(List<string> invalidFiles)
-    {
-        var sb = new StringBuilder();
-        sb.AppendLine("<strong>Arquivo(s) inválido(s):</strong>");
-
-        sb.AppendLine("<ul style='margin: 8px 0; padding-left: 20px;'>");
-        foreach (var file in invalidFiles)
-        {
-            sb.AppendLine($"<li>{file}</li>");
-        }
-        sb.AppendLine("</ul>");
-
-        sb.AppendLine("<strong>Tipos permitidos:</strong> PNG, JPG, SVG, PDF, ZIP, RAR");
-        sb.AppendLine("<strong>Tamanho máximo:</strong> 10 MB");
-
-        return sb.ToString();
-    }
-
-    private string GetInvalidFileReason(IBrowserFile file)
-    {
-        var reasons = new List<string>();
-
-        if (file.Size > MaxFileSize)
-            reasons.Add("maior que 10 MB");
-
-        var extension = Path.GetExtension(file.Name).ToLowerInvariant();
-        if (!_allowedExtensions.Contains(extension))
-            reasons.Add("extensão não permitida");
-        else if (!_allowedTypes.Contains(file.ContentType))
-            reasons.Add("tipo MIME não permitido");
-
-        return reasons.Any()
-            ? $"{file.Name} ({string.Join(", ", reasons)})"
-            : file.Name;
-    }
-
-    bool IsValidFile(IBrowserFile file)
-    {
-        var extension = Path.GetExtension(file.Name).ToLowerInvariant();
-
-        return _allowedTypes.Contains(file.ContentType)
-               && _allowedExtensions.Contains(extension) && file.Size <= MaxFileSize;
-    }
-
-    private void RemoveFile(string fileName)
-    {
-        _files.RemoveAll(f => f.Name == fileName);
-    }
-
-    private async Task ClearFilesList()
-    {
-        errorMessage = null;
-        await (_fileUpload?.ClearAsync() ?? Task.CompletedTask);
-        _files.Clear();
-        ClearDragClass();
-    }
-
-    private async Task ConvertFilesAndClose()
-    {
-        if (!_files.Any()) return;
-
-        _isProcessing = true;
-        StateHasChanged();
-
-        try
-        {
-            List<ChatAttachmentDTO> chatAttachments = new();
-
-            foreach (IBrowserFile file in _files)
-            {
-                await using var stream = file.OpenReadStream(10_485_760); // 10 MB
-                using var ms = new MemoryStream();
-                await stream.CopyToAsync(ms);
-
-                chatAttachments.Add(new ChatAttachmentDTO
-                {
-                    FileName = file.Name,
-                    ContentType = file.ContentType,
-                    Size = file.Size,
-                    Base64Data = Convert.ToBase64String(ms.ToArray())
-                });
-            }
-
-            MudDialog.Close(DialogResult.Ok(chatAttachments));
-        }
-        catch (IOException)
-        {
-            errorMessage = "Um ou mais arquivos excedem o tamanho máximo permitido (10MB).";
-            _isProcessing = false;
-        }
-        catch (Exception ex)
-        {
-            errorMessage = $"Erro ao processar arquivos: {ex.Message}";
-            _isProcessing = false;
-        }
-    }
-
-    private void SetDragClass()
-        => _dragClass = $"{DefaultDragClass} mud-border-primary";
-
-    private void ClearDragClass()
-        => _dragClass = DefaultDragClass;
-}
 
 <style>
     .file-upload-input {

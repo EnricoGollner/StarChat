@@ -31,9 +31,10 @@ namespace StarChat.API.Services.S3
             {
                 BucketName = settings.Value.BucketName,
                 Key = key,
-                Expires = DateTime.UtcNow.AddMinutes(1),
-                Verb = HttpVerb.GET
+                Verb = HttpVerb.GET,
+                Expires = DateTime.UtcNow.AddMinutes(10)
             };
+
             return s3Client.GetPreSignedURL(request);
         }
 

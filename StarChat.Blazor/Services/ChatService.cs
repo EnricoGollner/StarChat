@@ -121,12 +121,12 @@ namespace StarChat.Blazor.Services
             return Result<List<ChatMessage>>.Ok(messages);
         }
 
-        public async Task<Result> SendMessage(UserDTO user, string textMessage, List<ChatAttachmentDTO> attachments)
+        public async Task<Result> SendMessage(UserDTO user, string textMessage, List<ChatAttachmentDTO> files)
         {
             ChatMessageSendRequestDTO dto = new() 
             {
                 Content = textMessage,
-                Attachments = attachments
+                Files = files
             };
 
             var result = await PersistMessage(dto);

@@ -18,6 +18,7 @@
 }
 
 .chat-time {
+    margin-top: 4px;
     align-self: flex-end;
     font-size: 0.7em;
     opacity: 0.6;
@@ -26,7 +27,7 @@
 /* Files */
 
 .chat-attachments {
-    margin-top: 6px;
+    margin-top: 7px;
     display: flex;
     flex-direction: column;
     gap: 6px;
