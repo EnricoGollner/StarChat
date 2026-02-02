@@ -8,7 +8,6 @@
                 Accept=".png,.jpg,.jpeg,.svg,.pdf,.zip,.rar"
                 AppendMultipleFiles
                            Hidden="@true"
-                           InputClass="file-upload-input"
                            @ondrop="@ClearDragClass"
                            @ondragenter="@SetDragClass"
                            @ondragleave="@ClearDragClass"
@@ -53,7 +52,7 @@
         <MudButton StartIcon="@Icons.Material.Filled.Check"
                    Color="Color.Tertiary"
                    Disabled="@(!_selectedFiles.Any() || _isProcessing)"
-                   OnClick="@ConvertFilesAndClose"
+                   OnClick="@CloseDialog"
                    Variant="Variant.Filled">
             @(_isProcessing ? "Processando..." : "Adicionar")
         </MudButton>
@@ -65,16 +64,3 @@
         </MudButton>
     </DialogActions>
 </MudDialog>
-
-
-
-<style>
-    .file-upload-input {
-        position: absolute;
-        width: 100%;
-        height: 100%;
-        overflow: hidden;
-        z-index: 10;
-        opacity: 0;
-    }
-</style>

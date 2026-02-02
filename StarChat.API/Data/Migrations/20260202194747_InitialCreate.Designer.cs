@@ -12,7 +12,7 @@ using StarChat.API.Data;
 namespace StarChat.API.Migrations
 {
     [DbContext(typeof(AppDBContext))]
-    [Migration("20260128185449_InitialCreate")]
+    [Migration("20260202194747_InitialCreate")]
     partial class InitialCreate
     {
         /// <inheritdoc />
@@ -166,7 +166,6 @@ namespace StarChat.API.Migrations
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
                     b.Property<string>("Content")
-                        .IsRequired()
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
 

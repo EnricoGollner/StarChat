@@ -1,10 +1,12 @@
 ﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.AspNetCore.Mvc;
 using StarChat.API.Data.Entities.Chat;
 using StarChat.API.Services.Interfaces;
 using StarChat.Core;
 using StarChat.Core.Data.DTOs;
 using StarChat.Core.Data.DTOs.Chat;
+using StarChat.Core.Entities;
 using System.Security.Claims;
 
 namespace StarChat.API.Controllers
@@ -14,6 +16,36 @@ namespace StarChat.API.Controllers
     [Authorize]
     public class ChatController(IChatService chatService) : ControllerBase
     {
+        [HttpPost]
+        public async Task<ActionResult<APIResponse<object>>> SaveMessage([FromForm] string? textMessage, [FromForm] List<IFormFile> files, CancellationToken cancellationToken)
+        {
+            if (!ModelState.IsValid)
+                return BadRequest(APIResponse<object>.Fail("Dados inválidos", ModelState));
+
+            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+            if (string.IsNullOrEmpty(userId))
+                return Unauthorized(APIResponse<object>.Fail("Usuário não autenticado."));
+
+            if (string.IsNullOrWhiteSpace(textMessage) && files.Count == 0)
+                return BadRequest(APIResponse<object>.Fail("Mensagem vazia e sem anexos."));
+
+            if (files.Any(file => file.Length > 10_485_760))
+                return BadRequest(APIResponse<object>.Fail(
+                    "Um ou mais anexos excedem o tamanho máximo permitido de 10 MB."
+                ));
+
+            var result = await chatService.SaveMessage(userId, textMessage, files, cancellationToken);
+
+            if (!result.Success)
+                return BadRequest(APIResponse<object>.Fail(result.Errors[0]));
+
+            return Ok(APIResponse<ChatMessageResponseDTO>.Success(
+                result.Data!,
+                message: "Mensagem salva com sucesso."
+            ));
+        }
+
         [HttpGet]
         public async Task<ActionResult<IEnumerable<ChatMessageResponseDTO>>> GetMessages(CancellationToken cancellationToken)
         {
@@ -24,35 +56,16 @@ namespace StarChat.API.Controllers
             return Ok(messages);
         }
 
-        [HttpPost]
-        public async Task<ActionResult<APIResponse<object>>> SaveMessage([FromBody] ChatMessageSendRequestDTO dto, CancellationToken cancellationToken)
+        [HttpGet("attachment/{*attachmentKey}")]
+        public async Task<ActionResult<PressignedURL>> GetAttachmentURL(string attachmentKey, CancellationToken cancellationToken)
         {
-            if (!ModelState.IsValid)
-                return BadRequest(APIResponse<object>.Fail("Dados inválidos", ModelState));
+            Result<PressignedURL> result = chatService.GetPressignedURL(attachmentKey, cancellationToken);
 
-            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
-
-            if (string.IsNullOrEmpty(userId))
-                return Unauthorized(APIResponse<object>.Fail("Usuário não autenticado."));
-
-            if (string.IsNullOrWhiteSpace(dto.Content) && dto.Files.Count == 0)
-                return BadRequest(APIResponse<object>.Fail("Mensagem vazia e sem anexos."));
-
-            if (dto.Files.Any(file => file.Size > 10_485_760))
-                return BadRequest(APIResponse<object>.Fail(
-                    "Um ou mais anexos excedem o tamanho máximo permitido de 10 MB."
-                ));
-
-            var result = await chatService.SaveMessage(userId, dto, cancellationToken);
-            
             if (!result.Success)
-                return BadRequest(APIResponse<object>.Fail(result.Errors[0]));
+                return BadRequest(result.Errors[0]);
 
-            return Ok(APIResponse<ChatMessageResponseDTO>.Success(
-                result.Data!,
-                message: "Mensagem salva com sucesso."
-            ));
-        }
+            return Ok(result.Data);
+        } 
 
         [HttpDelete("{id:long}")]
         public async Task<ActionResult> DeleteMessageById(long id, CancellationToken cancellationToken)

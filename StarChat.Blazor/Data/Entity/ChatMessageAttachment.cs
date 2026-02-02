@@ -1,4 +1,5 @@
-﻿using System.ComponentModel.DataAnnotations;
+﻿using StarChat.Core.Entities;
+using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 
 namespace StarChat.Blazor.Data.Entity
@@ -9,6 +10,6 @@ namespace StarChat.Blazor.Data.Entity
         public string ContentType { get; set; } = null!;
         public long Size { get; set; }
         public string StorageKey { get; set; } = null!;
-        public string PresignedURL { get; set; } = null!;
+        public PressignedURL PresignedURL { get; set; } = null!;
     }
 }

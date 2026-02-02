@@ -1,4 +1,5 @@
 ﻿using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.AspNetCore.SignalR.Client;
 using MudBlazor;
 using StarChat.Blazor.Components.Pages.Authentication.Token;
@@ -7,7 +8,7 @@ using StarChat.Blazor.Hubs;
 using StarChat.Core;
 using StarChat.Core.Data.DTOs;
 using StarChat.Core.Data.DTOs.Authentication;
-using StarChat.Core.Data.DTOs.Chat;
+using StarChat.Core.Entities;
 using System.Net.Http.Headers;
 
 namespace StarChat.Blazor.Services
@@ -80,7 +81,7 @@ namespace StarChat.Blazor.Services
         public async Task<Result<List<ChatMessage>>> GetMessages(string? token)
         {
             if (token == null)
-                return Result<List<ChatMessage>>.Fail(["Usuário não autenticado."]);
+                return Result<List<ChatMessage>>.Fail("Usuário não autenticado.");
 
             _httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
             var result = await _httpClient.GetAsync("chat");
@@ -90,7 +91,7 @@ namespace StarChat.Blazor.Services
 
             var response = await result.Content.ReadFromJsonAsync<ICollection<ChatMessageResponseDTO>>();
             if (response == null)
-                return Result<List<ChatMessage>>.Fail(["Resposta inválida vinda do servidor."]);
+                return Result<List<ChatMessage>>.Fail("Resposta inválida vinda do servidor.");
 
             List<ChatMessage> messages = [];
 
@@ -105,10 +106,10 @@ namespace StarChat.Blazor.Services
                     Id = message.Id,
                     UserId = message.UserId,
                     UserName = message.UserName,
-                    Content = message.Content,
+                    Text = message.Content,
                     Attachments = message.Attachments.Select(m => new ChatMessageAttachment()
                     {
-                       Name = m.FileName,
+                       Name = m.Name,
                        ContentType = m.ContentType,
                        Size = m.Size,
                        StorageKey = m.StorageKey,
@@ -121,15 +122,24 @@ namespace StarChat.Blazor.Services
             return Result<List<ChatMessage>>.Ok(messages);
         }
 
-        public async Task<Result> SendMessage(UserDTO user, string textMessage, List<ChatAttachmentDTO> files)
+        public async Task<Result<PressignedURL>> GetAttachmentURL(string attachmentKey, string? token)
         {
-            ChatMessageSendRequestDTO dto = new() 
-            {
-                Content = textMessage,
-                Files = files
-            };
+            _httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            var result = await _httpClient.GetAsync($"chat/attachment/{attachmentKey}");
 
-            var result = await PersistMessage(dto);
+            if (!result.IsSuccessStatusCode)
+                return Result<PressignedURL>.Fail($"Não foi possível gerar uma URL para o arquivo: {result.ReasonPhrase}");
+
+            var response = await result.Content.ReadFromJsonAsync<PressignedURL>();
+            if (response == null)
+                return Result<PressignedURL>.Fail("Resposta inválida vinda do servidor.");
+
+            return Result<PressignedURL>.Ok(response);
+        }
+
+        public async Task<Result> SendMessage(UserDTO user, MultipartFormDataContent multipartMessage)
+        {
+            var result = await PersistMessage(multipartMessage);
 
             if (!result.Success)
                 return Result.Fail(result.Errors);
@@ -142,14 +152,14 @@ namespace StarChat.Blazor.Services
             return Result.Ok();
         }
 
-        public async Task<Result<ChatMessage>> PersistMessage(ChatMessageSendRequestDTO dto)
+        public async Task<Result<ChatMessage>> PersistMessage(MultipartFormDataContent multipartMessage)
         {
             string? token = await _tokenProvider.GetTokenAsync();
             if (token == null)
-                return Result<ChatMessage>.Fail(["Usuário não autenticado."]);
-
+                return Result<ChatMessage>.Fail("Usuário não autenticado.");
             _httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
-            var result = await _httpClient.PostAsJsonAsync("chat", dto);
+
+            var result = await _httpClient.PostAsync("chat", multipartMessage);
 
             if (!result.IsSuccessStatusCode)
             {
@@ -159,7 +169,7 @@ namespace StarChat.Blazor.Services
 
             var response = await result.Content.ReadFromJsonAsync<APIResponse<ChatMessageResponseDTO>>();
             if (response == null)
-                return Result<ChatMessage>.Fail(["Resposta inválida vinda do servidor."]);
+                return Result<ChatMessage>.Fail("Resposta inválida vinda do servidor.");
 
             var messageResponse = response.Data!;
             return Result<ChatMessage>.Ok(new ChatMessage()
@@ -167,10 +177,10 @@ namespace StarChat.Blazor.Services
                 Id = messageResponse.Id,
                 UserId = messageResponse.UserId,
                 UserName = messageResponse.UserName,
-                Content = messageResponse.Content,
+                Text = messageResponse.Content,
                 Attachments = messageResponse.Attachments.Select(a => new ChatMessageAttachment
                 {
-                    Name = a.FileName,
+                    Name = a.Name,
                     ContentType = a.ContentType,
                     Size = a.Size,
                     StorageKey = a.StorageKey,

@@ -2,7 +2,7 @@
 using Amazon.S3.Model;
 using Microsoft.Extensions.Options;
 using StarChat.API.Services.Interfaces;
-using StarChat.API.Utils;
+using StarChat.Core.Entities;
 
 namespace StarChat.API.Services.S3
 {
@@ -10,7 +10,7 @@ namespace StarChat.API.Services.S3
     {
         public async Task<string> UploadFileAsync(Stream compressedStream, string fileName, string contentType, CancellationToken cancellationToken = default)
         {
-            string key = $"chat/{DateTime.UtcNow:yyyy/MM}/{Guid.NewGuid()}_{fileName}";
+            string key = $"chat/{DateTime.UtcNow:yyyy/MM}/{contentType}/{Guid.NewGuid()}_{fileName}";
 
             var request = new PutObjectRequest
             {
@@ -25,17 +25,24 @@ namespace StarChat.API.Services.S3
             return key;
         }
 
-        public string GeneratePreSignedUrl(string key)
+        public PressignedURL GeneratePreSignedURL(string key)
         {
+            DateTime expirationDate = DateTime.UtcNow.AddMinutes(10);
+
             var request = new GetPreSignedUrlRequest
             {
                 BucketName = settings.Value.BucketName,
                 Key = key,
                 Verb = HttpVerb.GET,
-                Expires = DateTime.UtcNow.AddMinutes(10)
+                Expires = expirationDate
             };
 
-            return s3Client.GetPreSignedURL(request);
+            string url = s3Client.GetPreSignedURL(request);
+            return new()
+            {
+                URL = url,
+                ExpirationDate = expirationDate,
+            };
         }
 
         public async Task DeleteFileAsync(string key, CancellationToken cancellationToken = default)

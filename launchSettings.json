@@ -5,7 +5,8 @@
       "commandVersion": "1.0",
       "serviceActions": {
         "starchat.api": "StartDebugging",
-        "starchat.blazor": "StartDebugging"
+        "starchat.blazor": "StartDebugging",
+        "starchat.db": "StartWithoutDebugging"
       }
     }
   }

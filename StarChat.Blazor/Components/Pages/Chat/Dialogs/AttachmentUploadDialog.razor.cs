@@ -1,24 +1,23 @@
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 using MudBlazor;
-using StarChat.Core.Data.DTOs.Chat;
+using StarChat.Blazor.Data.Entity;
 using System.Text;
 
 namespace StarChat.Blazor.Components.Pages.Chat.Dialogs
 {
-    public partial class FileUploadDialog
+    public partial class AttachmentUploadDialog
     {
         [CascadingParameter]
         public IMudDialogInstance MudDialog { get; set; } = default!;
 
         string? errorMessage;
-
         private const string DefaultDragClass = "relative rounded-lg border-2 border-dashed pa-4 mt-4 mud-width-full mud-height-full";
         private string _dragClass = DefaultDragClass;
-        private readonly List<IBrowserFile> _selectedFiles = [];
+        private readonly List<UploadAttachment> _selectedFiles = [];
         private MudFileUpload<IReadOnlyList<IBrowserFile>>? _fileUpload;
         private bool _isProcessing = false;
-        private const long MaxFileSize = 10 * 1024 * 1024; // 10 MB
+        private const long MaxFileSize = 10_485_760; // 10 MB
 
         private Task OpenFilePickerAsync()
             => _fileUpload?.OpenFilePickerAsync() ?? Task.CompletedTask;
@@ -44,33 +43,44 @@ namespace StarChat.Blazor.Components.Pages.Chat.Dialogs
             errorMessage = null;
             ClearDragClass();
 
-            var existingFileNames = _selectedFiles
-                .Select(f => f.Name)
-                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var existingFileNames = new HashSet<string>(
+                _selectedFiles.Select(f => f.Name),
+                StringComparer.OrdinalIgnoreCase);
 
-            var newFiles = e.GetMultipleFiles()
-                .Where(f => !existingFileNames.Contains(f.Name))
-                .ToList();
+            List<string> invalidFiles = [];
 
-            var validFiles = new List<IBrowserFile>();
-            var invalidFiles = new List<string>();
-
-            foreach (var file in newFiles)
+            foreach (IBrowserFile file in e.GetMultipleFiles())
             {
-                if (IsValidFile(file))
+                if (existingFileNames.Contains(file.Name))
+                    continue;
+
+                if (!IsValidFile(file))
                 {
-                    validFiles.Add(file);
+                    invalidFiles.Add(GetInvalidFileReason(file));
                     continue;
                 }
-                invalidFiles.Add(GetInvalidFileReason(file));
+
+
+                using var stream = file.OpenReadStream(10_485_760);
+                using var ms = new MemoryStream();
+
+                await stream.CopyToAsync(ms);
+
+                _selectedFiles.Add(new UploadAttachment
+                {
+                    Name = file.Name,
+                    ContentType = file.ContentType,
+                    Bytes = ms.ToArray()
+                });
+
+                //_selectedFiles.Add(file);
+                existingFileNames.Add(file.Name);
             }
 
-            if (validFiles.Any())
-                _selectedFiles.AddRange(validFiles);
-
-            if (invalidFiles.Any())
+            if (invalidFiles.Count != 0)
                 errorMessage = BuildErrorMessage(invalidFiles);
         }
+
 
         private string BuildErrorMessage(List<string> invalidFiles)
         {
@@ -129,45 +139,7 @@ namespace StarChat.Blazor.Components.Pages.Chat.Dialogs
             ClearDragClass();
         }
 
-        private async Task ConvertFilesAndClose()
-        {
-            if (!_selectedFiles.Any()) return;
-
-            _isProcessing = true;
-            StateHasChanged();
-
-            try
-            {
-                List<ChatAttachmentDTO> chatMessageFiles = [];
-
-                foreach (IBrowserFile file in _selectedFiles)
-                {
-                    await using var stream = file.OpenReadStream(10_485_760); // 10 MB
-                    using var ms = new MemoryStream();
-                    await stream.CopyToAsync(ms);
-
-                    chatMessageFiles.Add(new ChatAttachmentDTO
-                    {
-                        FileName = file.Name,
-                        ContentType = file.ContentType,
-                        Size = file.Size,
-                        Base64Data = Convert.ToBase64String(ms.ToArray())
-                    });
-                }
-
-                MudDialog.Close(DialogResult.Ok(chatMessageFiles));
-            }
-            catch (IOException)
-            {
-                errorMessage = "Um ou mais arquivos excedem o tamanho máximo permitido (10MB).";
-                _isProcessing = false;
-            }
-            catch (Exception ex)
-            {
-                errorMessage = $"Erro ao processar arquivos: {ex.Message}";
-                _isProcessing = false;
-            }
-        }
+        private void CloseDialog() => MudDialog.Close(DialogResult.Ok(_selectedFiles));
 
         private void SetDragClass()
             => _dragClass = $"{DefaultDragClass} mud-border-primary";

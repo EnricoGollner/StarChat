@@ -9,8 +9,8 @@ using StarChat.Blazor.Components.Pages.Chat.Dialogs;
 using StarChat.Blazor.Data.Entity;
 using StarChat.Blazor.Services;
 using StarChat.Core.Data.DTOs.Authentication;
-using StarChat.Core.Data.DTOs.Chat;
-using System.Net.Mail;
+using StarChat.Core.Entities;
+using System.Net.Http.Headers;
 using System.Security.Claims;
 
 namespace StarChat.Blazor.Components.Pages.Chat
@@ -48,7 +48,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
 
         private MudTextField<string> SendMessageTextField = null!;
         private string messageInput = string.Empty;
-        private List<ChatAttachmentDTO> files = [];
+        private List<UploadAttachment> selectedFiles = [];
 
         private bool _loading = false;
         public bool IsConnected => ChatService.IsConnected;
@@ -72,7 +72,6 @@ namespace StarChat.Blazor.Components.Pages.Chat
             };
 
             string? token = await TokenProvider.GetTokenAsync();
-
             var result = await ChatService.GetMessages(token);
             if (!result.Success)
                 Snackbar.Add(string.Join("\n", result.Errors), Severity.Error);
@@ -87,8 +86,6 @@ namespace StarChat.Blazor.Components.Pages.Chat
 
             await SendMessageTextField.FocusAsync();
             await ScrollToBottom();
-
-            // TODO - VERIFICAR MAIS TRATATIVAS
         }
 
         #endregion
@@ -158,9 +155,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
         private async Task HandleKeyDown(KeyboardEventArgs e)
         {
             if (e.Key == "Enter" && !e.ShiftKey && !string.IsNullOrWhiteSpace(messageInput))
-            {
                 await SendMessage();
-            }
         }
 
         private async Task SignOut()
@@ -172,13 +167,17 @@ namespace StarChat.Blazor.Components.Pages.Chat
 
         #region Files
 
-        private async Task OpenImage(ChatMessageAttachment file)
+        private async Task OpenImage(ChatMessageAttachment attachment)
         {
+            PressignedURL? result = await ValidatePressignedURL(attachment);
+            if (result == null) return;
+
+            attachment.PresignedURL = result;
             await DialogService.ShowAsync<ImagePreviewDialog>(
                 "",
                 new DialogParameters
                 {
-                    { "File", file}
+                    { "Attachment", attachment}
                 },
                 new DialogOptions
                 {
@@ -188,7 +187,32 @@ namespace StarChat.Blazor.Components.Pages.Chat
                 });
         }
 
-        private string GetFileIcon(string contentType) => contentType switch
+        private async Task OpenFile(ChatMessageAttachment attachment)
+        {
+            PressignedURL? result = await ValidatePressignedURL(attachment);
+            if (result == null) return;
+
+            attachment.PresignedURL = result;
+
+            await JSRuntime.InvokeVoidAsync("open", attachment.PresignedURL.URL, "_blank");
+        }
+
+        private async Task<PressignedURL?> ValidatePressignedURL(ChatMessageAttachment attachment)
+        {
+            if (attachment.PresignedURL.ExpirationDate < DateTime.UtcNow)
+            {
+                string? token = await TokenProvider.GetTokenAsync();
+                var result = await ChatService.GetAttachmentURL(attachment.StorageKey, token);
+
+                if (!result.Success)
+                    Snackbar.Add(result.Errors[0], Severity.Error);
+
+                return result.Data;
+            }
+            return attachment.PresignedURL;
+        } 
+
+        private string GetAttachmentIcon(string contentType) => contentType switch
         {
             "application/pdf" => Icons.Material.Filled.PictureAsPdf,
             "application/zip" => Icons.Material.Filled.Archive,
@@ -210,7 +234,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
             return $"{bytes / (1024d * 1024d):F1} MB";
         }
 
-        public async Task ShowUploadFilesDialog()
+        public async Task ShowUploadAttachmentsDialog()
         {
             DialogOptions dialogOptions = new()
             {
@@ -220,14 +244,14 @@ namespace StarChat.Blazor.Components.Pages.Chat
                 BackdropClick = false
             };
 
-            var dialog = await DialogService.ShowAsync<FileUploadDialog>(
+            var dialog = await DialogService.ShowAsync<AttachmentUploadDialog>(
                 "Adicionar Arquivos",
                 dialogOptions
             );
             DialogResult? result = await dialog.Result;
 
             if (result != null && !result.Canceled)
-                files = (List<ChatAttachmentDTO>) result.Data!;
+                selectedFiles = (List<UploadAttachment>) result.Data!;
         }
 
         #endregion
@@ -242,19 +266,38 @@ namespace StarChat.Blazor.Components.Pages.Chat
                 return;
             }
 
-            var result = await ChatService.SendMessage(currentUser!, messageInput, files);
+            MultipartFormDataContent multipartMessage = GenerateMultipartMessage();
+            var result = await ChatService.SendMessage(currentUser!, multipartMessage);
 
             if (!result.Success)
             {
-                Snackbar.Add(string.Join("\n", result.Errors), Severity.Error);
                 _loading = false;
+                Snackbar.Add(result.Errors[0], Severity.Error);
                 return;
             }
 
             messageInput = string.Empty;
-            files.Clear();
+            selectedFiles.Clear();
             await ScrollToBottom();
             _loading = false;
+        }
+
+        private MultipartFormDataContent GenerateMultipartMessage()
+        {
+            var content = new MultipartFormDataContent
+            {
+                { new StringContent(messageInput ?? string.Empty), "textMessage" }
+            };
+
+            foreach (var file in selectedFiles)
+            {
+                var fileContent = new ByteArrayContent(file.Bytes);
+                fileContent.Headers.ContentType = new MediaTypeHeaderValue(file.ContentType);
+
+                content.Add(fileContent, "files", file.Name);
+            }
+
+            return content;
         }
 
         public async ValueTask DisposeAsync()

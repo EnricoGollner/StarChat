@@ -1,4 +1,6 @@
-﻿using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.AspNetCore.Components.Forms;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using StarChat.API.Data;
 using StarChat.API.Data.Entities.Chat;
 using StarChat.API.Data.Entities.Chat.Enums;
@@ -7,15 +9,19 @@ using StarChat.API.Utils;
 using StarChat.Core;
 using StarChat.Core.Data.DTOs;
 using StarChat.Core.Data.DTOs.Chat;
+using StarChat.Core.Entities;
 using System.Net.Mime;
 
 namespace StarChat.API.Services
 {
     public class ChatService(AppDBContext context, IFileStorageService s3Service) : IChatService
     {
+        private const long MaxFileSize = 10_485_760; // 10 MB
+
         public async Task<Result<ChatMessageResponseDTO>> SaveMessage(
             string userId,
-            ChatMessageSendRequestDTO dto,
+            string? textMessage,
+             List<IFormFile> files,
             CancellationToken cancellationToken)
         {
             await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
@@ -23,7 +29,7 @@ namespace StarChat.API.Services
             ChatMessage message = new()
             {
                 UserId = userId,
-                Content = dto.Content,
+                Content = textMessage,
                 SentAt = DateTime.UtcNow,
             };
 
@@ -34,27 +40,25 @@ namespace StarChat.API.Services
                 context.ChatMessages.Add(message);
                 await context.SaveChangesAsync(cancellationToken);
 
-                foreach (var file in dto.Files)
+                foreach (IFormFile file in files)
                 {
-                    byte[] fileBytes = Convert.FromBase64String(file.Base64Data);
-
                     Stream uploadStream;
 
                     if (file.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
                     {
                         uploadStream = await Compressor.CompressImage(
-                            new MemoryStream(fileBytes),
+                            file.OpenReadStream(),
                             file.ContentType
                         );
                     }
                     else
                     {
-                        uploadStream = new MemoryStream(fileBytes);
+                        uploadStream = file.OpenReadStream();
                     }
 
                     var storageKey = await s3Service.UploadFileAsync(
                         uploadStream,
-                        file.FileName,
+                        file.Name,
                         file.ContentType,
                         cancellationToken);
 
@@ -63,9 +67,9 @@ namespace StarChat.API.Services
                     var attachment = new ChatMessageAttachment
                     {
                         ChatMessageId = message.Id,
-                        FileName = file.FileName,
+                        FileName = file.Name,
                         ContentType = file.ContentType,
-                        Size = file.Size,
+                        Size = file.Length,
                         StorageKey = storageKey,
                         UploadedAt = DateTime.UtcNow
                     };
@@ -93,14 +97,14 @@ namespace StarChat.API.Services
                     SentAt = message.SentAt,
                     UserId = message.UserId,
                     UserName = userName!,
-                    Attachments = message.Attachments.Select(a => new ChatAttachmentResponseDTO
+                    Attachments = message.Attachments.Select(a => new ChatMessageAttachmentResponseDTO
                     {
                         Id = a.Id,
-                        FileName = a.FileName,
+                        Name = a.FileName,
                         ContentType = a.ContentType,
                         Size = a.Size,
                         StorageKey = a.StorageKey,
-                        PresignedURL = s3Service.GeneratePreSignedUrl(a.StorageKey)
+                        PresignedURL = s3Service.GeneratePreSignedURL(a.StorageKey)
                     }).ToList()
                 };
 
@@ -133,14 +137,14 @@ namespace StarChat.API.Services
                     SentAt = m.SentAt,
                     UserId = m.UserId,
                     UserName = m.User!.UserName!,
-                    Attachments = m.Attachments.Select(a => new ChatAttachmentResponseDTO
+                    Attachments = m.Attachments.Select(a => new ChatMessageAttachmentResponseDTO
                     {
                         Id = a.Id,
-                        FileName = a.FileName,
+                        Name = a.FileName,
                         ContentType = a.ContentType,
                         Size = a.Size,
                         StorageKey = a.StorageKey,
-                        PresignedURL = s3Service.GeneratePreSignedUrl(a.StorageKey)
+                        PresignedURL = s3Service.GeneratePreSignedURL(a.StorageKey)
                     }).ToList()
                 })
                 .ToListAsync(cancellationToken);
@@ -156,6 +160,20 @@ namespace StarChat.API.Services
                 .Include(m => m.User)
                 .FirstOrDefaultAsync(m => m.Id == id, cancellationToken);
         }
+
+        public Result<PressignedURL> GetPressignedURL(string attachmentKey, CancellationToken cancellationToken)
+        {
+            try
+            {
+                PressignedURL url = s3Service.GeneratePreSignedURL(attachmentKey);
+                return Result<PressignedURL>.Ok(url);
+            }
+            catch (Exception e)
+            {
+                return Result<PressignedURL>.Fail(e.Message);
+            }
+        }
+
 
         public async Task DeleteMessage(ChatMessage message, CancellationToken cancellationToken)
         {

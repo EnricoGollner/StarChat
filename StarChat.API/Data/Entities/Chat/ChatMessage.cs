@@ -12,9 +12,8 @@ namespace StarChat.API.Data.Entities.Chat
         [DatabaseGenerated(DatabaseGeneratedOption.Identity)]
         public long Id { get; set; }
 
-        [Required]
         [MaxLength(1000)]
-        public string Content { get; set; } = null!;
+        public string? Content { get; set; } = null;
 
         public ICollection<ChatMessageAttachment> Attachments { get; set; } = [];
 

@@ -7,9 +7,8 @@ namespace StarChat.Blazor.Data.Entity
     {
         public long Id { get; set; }
 
-        [Required]
         [MaxLength(1000)]
-        public string Content { get; set; } = string.Empty;
+        public string Text { get; set; } = string.Empty;
 
         public ICollection<ChatMessageAttachment> Attachments { get; set; } = [];
 

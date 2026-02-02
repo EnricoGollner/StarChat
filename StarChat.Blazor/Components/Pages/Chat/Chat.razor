@@ -37,23 +37,23 @@
                                         {
                                             <div class="chat-attachments">
                                                 <!-- Imagens -->
-                                                @foreach (var attachment in message.Attachments
+                                                @foreach (ChatMessageAttachment attachment in message.Attachments
                                                                                         .Where(a => a.ContentType.StartsWith("image/")))
                                                 {
-                                                    <MudImage src="@attachment.PresignedURL"
+                                                    <MudImage Src="@attachment.PresignedURL.URL"
                                                               Class="chat-image"
                                                               @onclick="() => OpenImage(attachment)" />
                                                 }
 
                                                 <!-- Outros arquivos -->
-                                                @foreach (var attachment in message.Attachments
+                                                @foreach (ChatMessageAttachment attachment in message.Attachments
                                                                                         .Where(a => !a.ContentType.StartsWith("image/")))
                                                 {
                                                     <div>
                                                         <MudPaper Class="file-attachment" Elevation="1">
                                                             <MudStack Row AlignItems="AlignItems.Center" Spacing="1">
 
-                                                                <MudIcon Icon="@GetFileIcon(attachment.ContentType)"
+                                                                <MudIcon Icon="@GetAttachmentIcon(attachment.ContentType)"
                                                                          Size="Size.Medium" />
 
                                                                 <MudStack Spacing="0">
@@ -70,8 +70,7 @@
 
                                                                 <MudIconButton Icon="@Icons.Material.Filled.Visibility"
                                                                                Color="Color.Primary"
-                                                                               Href="@attachment.PresignedURL"
-                                                                               Target="_blank" />
+                                                                               OnClick="() => OpenFile(attachment)" />
                                                             </MudStack>
                                                         </MudPaper>
                                                     </div>
@@ -80,10 +79,10 @@
                                             </div>
                                         }
 
-                                        @if (!string.IsNullOrWhiteSpace(message.Content))
+                                        @if (!string.IsNullOrWhiteSpace(message.Text))
                                         {
                                             <div class="chat-text">
-                                                @message.Content
+                                                @message.Text
                                             </div>
                                         }
 
@@ -98,10 +97,10 @@
                     </MudVirtualize>
                 </MudPaper>
             </div>
-            
-            @if (files.Count > 0)
+
+            @if (selectedFiles.Count > 0)
             {
-                <MudText Class="my-2">@files.Count arquivo(s) selecionado(s) para envio</MudText>
+                <MudText Class="my-2">@selectedFiles.Count arquivo(s) selecionado(s) para envio</MudText>
             }
 
             <MudPaper Class="d-flex gap-2 mt-2 pa-3" Elevation="2">
@@ -115,22 +114,21 @@
                               Class="flex-grow-1"
                               Immediate="true"
                               OnKeyDown="HandleKeyDown"
-                              Counter="1000",
-                              MaxLength="1000"
-                              />
+                              Counter="1000"
+                              MaxLength="1000" />
 
                 <MudIconButton Icon="@Icons.Material.Filled.Archive"
                                Class="px-7"
                                Variant="Variant.Filled"
                                Color="Color.Info"
-                               OnClick="ShowUploadFilesDialog" />
+                               OnClick="ShowUploadAttachmentsDialog" />
 
                 <MudIconButton Class="px-7"
                                Icon="@(_loading ? null : Icons.Material.Filled.Send)"
                                Variant="Variant.Filled"
                                Color="Color.Primary"
                                OnClick="SendMessage"
-                               Disabled="@(string.IsNullOrWhiteSpace(messageInput) && !files.Any() || _loading)">
+                               Disabled="@(string.IsNullOrWhiteSpace(messageInput) && selectedFiles.Count == 0 || _loading)">
                     @if (_loading)
                     {
                         <MudProgressCircular Size="Size.Small" Indeterminate="true" Color="Color.Surface" />
@@ -172,6 +170,6 @@
             </MudPaper>
         </MudItem>
     </MudGrid>
-    
+
     <MudText Class="mt-10" Align="Align.Center">© 2026 - Todos os direitos reservados - StarDev</MudText>
 </MudContainer>

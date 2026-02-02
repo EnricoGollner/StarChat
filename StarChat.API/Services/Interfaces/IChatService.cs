@@ -1,16 +1,20 @@
-﻿using StarChat.API.Data.Entities.Chat;
+﻿using Microsoft.AspNetCore.Components.Forms;
+using Microsoft.AspNetCore.Mvc;
+using StarChat.API.Data.Entities.Chat;
 using StarChat.API.Utils;
 using StarChat.Core;
 using StarChat.Core.Data.DTOs;
 using StarChat.Core.Data.DTOs.Chat;
+using StarChat.Core.Entities;
 
 namespace StarChat.API.Services.Interfaces
 {
     public interface IChatService
     {
-        Task<Result<ChatMessageResponseDTO>> SaveMessage(string userId, ChatMessageSendRequestDTO dto, CancellationToken cancellationToken);
+        Task<Result<ChatMessageResponseDTO>> SaveMessage(string userId, string? textMessage, List<IFormFile> files, CancellationToken cancellationToken);
         Task<IEnumerable<ChatMessageResponseDTO>> GetMessages(CancellationToken cancellationToken);
         Task<ChatMessage?> GetMessageById(long? id, CancellationToken cancellationToken);
+        Result<PressignedURL> GetPressignedURL(string fileKey, CancellationToken cancellationToken);
         Task DeleteMessage(ChatMessage message, CancellationToken cancellationToken);
         Task DeleteAllMessages(CancellationToken cancellationToken);
     }

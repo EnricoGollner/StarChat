@@ -27,7 +27,6 @@ namespace StarChat.API.Data
             entity.HasKey(e => e.Id);
 
             entity.Property(e => e.Content)
-                  .IsRequired()
                   .HasMaxLength(1000);
 
             entity.Property(e => e.SentAt)
