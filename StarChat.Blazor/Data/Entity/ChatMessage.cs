@@ -8,9 +8,9 @@ namespace StarChat.Blazor.Data.Entity
         public long Id { get; set; }
 
         [MaxLength(1000)]
-        public string Text { get; set; } = string.Empty;
+        public string? Text { get; set; }
 
-        public ICollection<ChatMessageAttachment> Attachments { get; set; } = [];
+        public List<ChatMessageAttachment> Attachments { get; set; } = [];
 
         [Required]
         public DateTime SentAt { get; set; } = DateTime.UtcNow;

@@ -16,8 +16,6 @@ namespace StarChat.API.Services
 {
     public class ChatService(AppDBContext context, IFileStorageService s3Service) : IChatService
     {
-        private const long MaxFileSize = 10_485_760; // 10 MB
-
         public async Task<Result<ChatMessageResponseDTO>> SaveMessage(
             string userId,
             string? textMessage,
@@ -58,7 +56,7 @@ namespace StarChat.API.Services
 
                     var storageKey = await s3Service.UploadFileAsync(
                         uploadStream,
-                        file.Name,
+                        file.FileName,
                         file.ContentType,
                         cancellationToken);
 
@@ -67,7 +65,7 @@ namespace StarChat.API.Services
                     var attachment = new ChatMessageAttachment
                     {
                         ChatMessageId = message.Id,
-                        FileName = file.Name,
+                        FileName = file.FileName,
                         ContentType = file.ContentType,
                         Size = file.Length,
                         StorageKey = storageKey,
@@ -93,7 +91,7 @@ namespace StarChat.API.Services
                 ChatMessageResponseDTO response = new()
                 {
                     Id = message.Id,
-                    Content = message.Content,
+                    Text = message.Content,
                     SentAt = message.SentAt,
                     UserId = message.UserId,
                     UserName = userName!,
@@ -133,7 +131,7 @@ namespace StarChat.API.Services
                 .Select(m => new ChatMessageResponseDTO
                 {
                     Id = m.Id,
-                    Content = m.Content,
+                    Text = m.Content,
                     SentAt = m.SentAt,
                     UserId = m.UserId,
                     UserName = m.User!.UserName!,

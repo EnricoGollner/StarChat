@@ -10,6 +10,7 @@ using StarChat.Blazor.Data.Entity;
 using StarChat.Blazor.Services;
 using StarChat.Core.Data.DTOs.Authentication;
 using StarChat.Core.Entities;
+using System;
 using System.Net.Http.Headers;
 using System.Security.Claims;
 
@@ -155,7 +156,10 @@ namespace StarChat.Blazor.Components.Pages.Chat
         private async Task HandleKeyDown(KeyboardEventArgs e)
         {
             if (e.Key == "Enter" && !e.ShiftKey && !string.IsNullOrWhiteSpace(messageInput))
+            {
                 await SendMessage();
+                await SendMessageTextField.Clear();
+            }
         }
 
         private async Task SignOut()
@@ -167,20 +171,26 @@ namespace StarChat.Blazor.Components.Pages.Chat
 
         #region Files
 
-        private async Task OpenImage(ChatMessageAttachment attachment)
+        private async Task OpenImages(int selectedIndex, List<ChatMessageAttachment> attachments)
         {
-            PressignedURL? result = await ValidatePressignedURL(attachment);
-            if (result == null) return;
+            foreach (ChatMessageAttachment attachment in attachments)
+            {
+                PressignedURL? result = await ValidatePressignedURL(attachment);
+                if (result == null) return;
 
-            attachment.PresignedURL = result;
-            await DialogService.ShowAsync<ImagePreviewDialog>(
+                attachment.PresignedURL = result;
+            }
+
+            await DialogService.ShowAsync<MediaViewerDialog>(
                 "",
                 new DialogParameters
                 {
-                    { "Attachment", attachment}
+                    ["Attachments"] = attachments,
+                    ["InitialIndex"] = selectedIndex
                 },
                 new DialogOptions
                 {
+                    CloseOnEscapeKey = true,
                     MaxWidth = MaxWidth.Medium,
                     FullWidth = true,
                     CloseButton = true
@@ -210,7 +220,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
                 return result.Data;
             }
             return attachment.PresignedURL;
-        } 
+        }
 
         private string GetAttachmentIcon(string contentType) => contentType switch
         {
@@ -238,6 +248,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
         {
             DialogOptions dialogOptions = new()
             {
+                CloseOnEscapeKey = true,
                 CloseButton = true,
                 MaxWidth = MaxWidth.Medium,
                 FullWidth = true,
@@ -251,7 +262,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
             DialogResult? result = await dialog.Result;
 
             if (result != null && !result.Canceled)
-                selectedFiles = (List<UploadAttachment>) result.Data!;
+                selectedFiles = (List<UploadAttachment>)result.Data!;
         }
 
         #endregion

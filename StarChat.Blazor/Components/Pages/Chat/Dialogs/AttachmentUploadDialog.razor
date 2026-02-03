@@ -1,13 +1,17 @@
-﻿@using StarChat.Core.Data.DTOs.Chat
+﻿@using StarChat.Blazor.Data.Entity
+@using StarChat.Core.Data.DTOs.Chat
 @using System.Text
 
 <MudDialog Class="pb-4">
     <DialogContent>
         <MudStack Class="mb-3" Style="width: 100%">
-            <MudFileUpload T="IReadOnlyList<IBrowserFile>" @ref="@_fileUpload" OnFilesChanged="OnFilesChanged"
-                Accept=".png,.jpg,.jpeg,.svg,.pdf,.zip,.rar"
-                AppendMultipleFiles
-                           Hidden="@true"
+            <MudFileUpload T="IReadOnlyList<IBrowserFile>"
+                           @ref="@_attachmentUpload"
+                           OnFilesChanged="OnFilesChanged"
+                           Accept=".png,.jpg,.jpeg,.svg,.pdf,.zip,.rar"
+                           AppendMultipleFiles
+                           Hidden="@false"
+                           InputClass="file-upload-input"
                            @ondrop="@ClearDragClass"
                            @ondragenter="@SetDragClass"
                            @ondragleave="@ClearDragClass"
@@ -15,21 +19,18 @@
                 <ActivatorContent>
                     <MudPaper Height="300px" Outlined="true" Class="@_dragClass">
                         <MudText Typo="Typo.h6">
-                            Arraste arquivos aqui ou clique para selecionar
+                            Arraste os arquivos aqui ou clique para selecionar
                         </MudText>
-                        @foreach (var file in _selectedFiles)
+                        @foreach (UploadAttachment attachment in _selectedAttachments)
                         {
-                            <MudChip T="string" Color="Color.Dark" Text="@file.Name" OnClose="() => RemoveFile(file.Name)" @onclick:stopPropagation />
+                            <MudChip T="string" Class="attachment-chip"
+                                     Color="Color.Dark"
+                                     Text="@attachment.Name"
+                                     OnClose="() => RemoveAttachment(attachment)" />
                         }
                     </MudPaper>
                 </ActivatorContent>
             </MudFileUpload>
-
-            @if (_isProcessing)
-            {
-                <MudProgressLinear Color="Color.Primary" Indeterminate="true" />
-                <MudText Typo="Typo.body2">Processando arquivos...</MudText>
-            }
 
             @if (!string.IsNullOrEmpty(errorMessage))
             {
@@ -45,22 +46,38 @@
     <DialogActions>
         <MudButton Color="Color.Primary"
                    OnClick="@OpenFilePickerAsync"
-                   Variant="Variant.Filled"
-                   Disabled="@_isProcessing">
+                   Variant="Variant.Filled">
             Selecionar
         </MudButton>
         <MudButton StartIcon="@Icons.Material.Filled.Check"
                    Color="Color.Tertiary"
-                   Disabled="@(!_selectedFiles.Any() || _isProcessing)"
+                   Disabled="@(!_selectedAttachments.Any())"
                    OnClick="@CloseDialog"
                    Variant="Variant.Filled">
-            @(_isProcessing ? "Processando..." : "Adicionar")
+            Adicionar
         </MudButton>
         <MudButton StartIcon="@Icons.Material.Filled.Clear" Color="Color.Error"
-                   Disabled="@(!_selectedFiles.Any() || _isProcessing)"
-                   OnClick="@ClearFilesList"
+                   Disabled="@(!_selectedAttachments.Any())"
+                   OnClick="@ClearAttachmentsList"
                    Variant="Variant.Filled">
             Limpar
         </MudButton>
     </DialogActions>
 </MudDialog>
+
+
+<style>
+    .file-upload-input {
+        position: absolute;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        z-index: 10;
+        opacity: 0;
+    }
+
+    .attachment-chip {
+        position: absolute;
+        z-index: 1000;
+    }
+</style>

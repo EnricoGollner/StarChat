@@ -106,7 +106,7 @@ namespace StarChat.Blazor.Services
                     Id = message.Id,
                     UserId = message.UserId,
                     UserName = message.UserName,
-                    Text = message.Content,
+                    Text = message.Text,
                     Attachments = message.Attachments.Select(m => new ChatMessageAttachment()
                     {
                        Name = m.Name,
@@ -177,7 +177,7 @@ namespace StarChat.Blazor.Services
                 Id = messageResponse.Id,
                 UserId = messageResponse.UserId,
                 UserName = messageResponse.UserName,
-                Text = messageResponse.Content,
+                Text = messageResponse.Text,
                 Attachments = messageResponse.Attachments.Select(a => new ChatMessageAttachment
                 {
                     Name = a.Name,

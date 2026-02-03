@@ -32,22 +32,92 @@
                             {
                                 <MudChatBubble Class="chat-bubble">
                                     <div class="chat-content">
-
-                                        @if (message.Attachments?.Any() == true)
+                                        <!-- Imagens -->
+                                        @{
+                                            List<ChatMessageAttachment> messageImages = message.Attachments.Where(a => a.ContentType.StartsWith("image/")).ToList();
+                                        }
+                                        @if (messageImages.Count() > 0)
                                         {
                                             <div class="chat-attachments">
-                                                <!-- Imagens -->
-                                                @foreach (ChatMessageAttachment attachment in message.Attachments
-                                                                                        .Where(a => a.ContentType.StartsWith("image/")))
+                                                @if (messageImages.Count == 1)
                                                 {
+                                                    ChatMessageAttachment attachment = messageImages.First();
                                                     <MudImage Src="@attachment.PresignedURL.URL"
-                                                              Class="chat-image"
-                                                              @onclick="() => OpenImage(attachment)" />
+                                                              Class="chat-image-single"
+                                                              ObjectFit="ObjectFit.Contain"
+                                                              @onclick="() => OpenImages(0, messageImages)" />
+                                                }
+                                                else if (messageImages.Count == 2)
+                                                {
+                                                    <MudGrid Spacing="1" Class="chat-images-grid">
+                                                        @for (int i = 0; i < messageImages.Count; i++)
+                                                        {
+                                                            var index = i;
+                                                            ChatMessageAttachment attachment = messageImages[i];
+                                                            <MudItem xs="6">
+                                                                <MudImage Src="@attachment.PresignedURL.URL"
+                                                                          Class="chat-image-grid"
+                                                                          ObjectFit="ObjectFit.Cover"
+                                                                          @onclick="() => OpenImages(index, messageImages)" />
+                                                            </MudItem>
+                                                        }
+                                                    </MudGrid>
+                                                }
+                                                else if (messageImages.Count == 3)
+                                                {
+                                                    <MudGrid Spacing="1" Class="chat-images-grid">
+                                                        <MudItem xs="12">
+                                                            <MudImage Src="@messageImages[0].PresignedURL.URL"
+                                                                      Class="chat-image-grid"
+                                                                      ObjectFit="ObjectFit.Cover"
+                                                                      @onclick="() => OpenImages(0, messageImages)" />
+                                                        </MudItem>
+                                                        <MudItem xs="6">
+                                                            <MudImage Src="@messageImages[1].PresignedURL.URL"
+                                                                      Class="chat-image-grid"
+                                                                      ObjectFit="ObjectFit.Cover"
+                                                                      @onclick="() => OpenImages(1, messageImages)" />
+                                                        </MudItem>
+                                                        <MudItem xs="6">
+                                                            <MudImage Src="@messageImages[2].PresignedURL.URL"
+                                                                      Class="chat-image-grid"
+                                                                      ObjectFit="ObjectFit.Cover"
+                                                                      @onclick="() => OpenImages(2, messageImages)" />
+                                                        </MudItem>
+                                                    </MudGrid>
+                                                }
+                                                else if (messageImages.Count >= 4)
+                                                {
+                                                    <MudGrid Spacing="1" Class="chat-images-grid">
+                                                        @for (int i = 0; i < Math.Min(4, messageImages.Count); i++)
+                                                        {
+                                                            var attachment = messageImages[i];
+                                                            var index = i;
+                                                            var isLast = i == 3 && messageImages.Count > 4;
+
+                                                            <MudItem xs="6">
+                                                                <div class="chat-image-container">
+                                                                    <MudImage Src="@attachment.PresignedURL.URL"
+                                                                              Class="chat-image-grid"
+                                                                              ObjectFit="ObjectFit.Cover"
+                                                                              @onclick="() => OpenImages(index, messageImages)" />
+
+                                                                    @if (isLast)
+                                                                    {
+                                                                        <div class="chat-image-overlay" @onclick="() => OpenImages(3, messageImages)">
+                                                                            <MudText Typo="Typo.h5" Color="Color.Surface">
+                                                                                +@(messageImages.Count - 4)
+                                                                            </MudText>
+                                                                        </div>
+                                                                    }
+                                                                </div>
+                                                            </MudItem>
+                                                        }
+                                                    </MudGrid>
                                                 }
 
                                                 <!-- Outros arquivos -->
-                                                @foreach (ChatMessageAttachment attachment in message.Attachments
-                                                                                        .Where(a => !a.ContentType.StartsWith("image/")))
+                                                @foreach (ChatMessageAttachment attachment in message.Attachments.Where(a => !a.ContentType.StartsWith("image/")))
                                                 {
                                                     <div>
                                                         <MudPaper Class="file-attachment" Elevation="1">
@@ -120,13 +190,13 @@
                 <MudIconButton Icon="@Icons.Material.Filled.Archive"
                                Class="px-7"
                                Variant="Variant.Filled"
-                               Color="Color.Info"
+                               Color="Color.Primary"
                                OnClick="ShowUploadAttachmentsDialog" />
 
                 <MudIconButton Class="px-7"
                                Icon="@(_loading ? null : Icons.Material.Filled.Send)"
                                Variant="Variant.Filled"
-                               Color="Color.Primary"
+                               Color="Color.Success"
                                OnClick="SendMessage"
                                Disabled="@(string.IsNullOrWhiteSpace(messageInput) && selectedFiles.Count == 0 || _loading)">
                     @if (_loading)

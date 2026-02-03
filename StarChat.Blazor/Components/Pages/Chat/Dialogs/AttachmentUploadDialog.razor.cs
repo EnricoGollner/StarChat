@@ -14,29 +14,27 @@ namespace StarChat.Blazor.Components.Pages.Chat.Dialogs
         string? errorMessage;
         private const string DefaultDragClass = "relative rounded-lg border-2 border-dashed pa-4 mt-4 mud-width-full mud-height-full";
         private string _dragClass = DefaultDragClass;
-        private readonly List<UploadAttachment> _selectedFiles = [];
-        private MudFileUpload<IReadOnlyList<IBrowserFile>>? _fileUpload;
-        private bool _isProcessing = false;
+        private readonly List<UploadAttachment> _selectedAttachments = [];
+        private MudFileUpload<IReadOnlyList<IBrowserFile>>? _attachmentUpload;
+
         private const long MaxFileSize = 10_485_760; // 10 MB
 
         private Task OpenFilePickerAsync()
-            => _fileUpload?.OpenFilePickerAsync() ?? Task.CompletedTask;
+            => _attachmentUpload?.OpenFilePickerAsync() ?? Task.CompletedTask;
 
-        private static readonly HashSet<string> _allowedTypes = new()
-    {
-        "image/png",
-        "image/jpeg",
-        "image/svg+xml",
-        "application/pdf",
-        "application/zip",
-        "application/vnd.rar",
-        "application/x-rar-compressed",
-        "application/octet-stream"
-    };
-        private static readonly HashSet<string> _allowedExtensions = new()
-    {
-        ".png", ".jpg", ".jpeg", ".svg", ".pdf", ".zip", ".rar"
-    };
+        private static readonly HashSet<string> _allowedTypes = [
+            "image/png",
+            "image/jpeg",
+            "image/svg+xml",
+            "application/pdf",
+            "application/zip",
+            "application/vnd.rar",
+            "application/x-rar-compressed",
+            "application/octet-stream"
+        ];
+        private static readonly HashSet<string> _allowedExtensions = [
+            ".png", ".jpg", ".jpeg", ".svg", ".pdf", ".zip", ".rar"
+        ];
 
         private async Task OnFilesChanged(InputFileChangeEventArgs e)
         {
@@ -44,7 +42,7 @@ namespace StarChat.Blazor.Components.Pages.Chat.Dialogs
             ClearDragClass();
 
             var existingFileNames = new HashSet<string>(
-                _selectedFiles.Select(f => f.Name),
+                _selectedAttachments.Select(f => f.Name),
                 StringComparer.OrdinalIgnoreCase);
 
             List<string> invalidFiles = [];
@@ -60,20 +58,18 @@ namespace StarChat.Blazor.Components.Pages.Chat.Dialogs
                     continue;
                 }
 
-
                 using var stream = file.OpenReadStream(10_485_760);
                 using var ms = new MemoryStream();
 
                 await stream.CopyToAsync(ms);
 
-                _selectedFiles.Add(new UploadAttachment
+                _selectedAttachments.Add(new UploadAttachment
                 {
                     Name = file.Name,
                     ContentType = file.ContentType,
                     Bytes = ms.ToArray()
                 });
 
-                //_selectedFiles.Add(file);
                 existingFileNames.Add(file.Name);
             }
 
@@ -126,20 +122,20 @@ namespace StarChat.Blazor.Components.Pages.Chat.Dialogs
                    && _allowedExtensions.Contains(extension) && file.Size <= MaxFileSize;
         }
 
-        private void RemoveFile(string fileName)
+        private void RemoveAttachment(UploadAttachment attachment)
         {
-            _selectedFiles.RemoveAll(f => f.Name == fileName);
+            _selectedAttachments.Remove(attachment);
         }
 
-        private async Task ClearFilesList()
+        private async Task ClearAttachmentsList()
         {
             errorMessage = null;
-            await (_fileUpload?.ClearAsync() ?? Task.CompletedTask);
-            _selectedFiles.Clear();
+            await (_attachmentUpload?.ClearAsync() ?? Task.CompletedTask);
+            _selectedAttachments.Clear();
             ClearDragClass();
         }
 
-        private void CloseDialog() => MudDialog.Close(DialogResult.Ok(_selectedFiles));
+        private void CloseDialog() => MudDialog.Close(DialogResult.Ok(_selectedAttachments));
 
         private void SetDragClass()
             => _dragClass = $"{DefaultDragClass} mud-border-primary";
