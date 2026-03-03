@@ -7,7 +7,6 @@ using StarChat.Data;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
-using static System.Runtime.InteropServices.JavaScript.JSType;
 
 namespace StarChat.API.Controllers
 {
