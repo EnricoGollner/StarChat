@@ -74,14 +74,14 @@ namespace StarChat.Blazor.Components.Pages.Chat
 
             string? token = await TokenProvider.GetTokenAsync();
             var result = await ChatService.GetMessages(token);
-            if (!result.Success)
+            if (result.Success)
+                Messages.AddRange(result.Data!);
+            else
                 Snackbar.Add(string.Join("\n", result.Errors), Severity.Error);
-
-            Messages.AddRange(result.Data!);
 
             var resultJoin = await ChatService.JoinChatAsync(currentUser);
             if (!resultJoin.Success)
-                Snackbar.Add(string.Join("\n", result.Errors), Severity.Error);
+                Snackbar.Add(string.Join("\n", resultJoin.Errors), Severity.Error);
 
             BuildChatGroups();
 

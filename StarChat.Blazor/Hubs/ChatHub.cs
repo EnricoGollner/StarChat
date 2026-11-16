@@ -27,21 +27,20 @@ namespace StarChat.Blazor.Hubs
         {
             UserDTO authenticated = GetAuthenticatedUser();
 
-            Context.Items["UserId"] = authenticated.Id;
-            MyHubUsers.AddUser(authenticated);
-            await Clients.All.SendAsync("UserConnection", authenticated.UserName, true);
+            bool alreadyOnline = MyHubUsers.IsOnline(authenticated.Id);
+            MyHubUsers.AddUser(Context.ConnectionId, authenticated);
+
+            if (!alreadyOnline)
+                await Clients.All.SendAsync("UserConnection", authenticated.UserName, true);
         }
 
         public override async Task OnDisconnectedAsync(Exception? exception)
         {
-            if (Context.Items.TryGetValue("UserId", out var userObj) && userObj is string userId)
-            {
-                UserDTO? user = MyHubUsers.GetUser(userId);
-                MyHubUsers.RemoveUser(userId);
+            UserDTO? user = MyHubUsers.GetUser(Context.ConnectionId);
+            MyHubUsers.RemoveUser(Context.ConnectionId);
 
-                if (user != null)
-                    await Clients.All.SendAsync("UserConnection", user.UserName, false);
-            }
+            if (user != null && !MyHubUsers.IsOnline(user.Id))
+                await Clients.All.SendAsync("UserConnection", user.UserName, false);
 
             await base.OnDisconnectedAsync(exception);
         }

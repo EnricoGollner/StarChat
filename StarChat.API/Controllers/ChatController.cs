@@ -30,6 +30,9 @@ namespace StarChat.API.Controllers
             if (string.IsNullOrWhiteSpace(textMessage) && files.Count == 0)
                 return BadRequest(APIResponse<object>.Fail("Mensagem vazia e sem anexos."));
 
+            if (files.Count > 10)
+                return BadRequest(APIResponse<object>.Fail("Máximo de 10 anexos por mensagem."));
+
             if (files.Any(file => file.Length > 10_485_760))
                 return BadRequest(APIResponse<object>.Fail(
                     "Um ou mais anexos excedem o tamanho máximo permitido de 10 MB."

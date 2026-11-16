@@ -226,6 +226,7 @@ namespace StarChat.API.Services
             catch
             {
                 await transaction.RollbackAsync(cancellationToken);
+                throw;
             }
         }
     }

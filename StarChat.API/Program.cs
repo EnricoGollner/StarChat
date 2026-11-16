@@ -36,13 +36,14 @@ if (app.Environment.IsDevelopment())
     });
     app.MapSwagger();
 
-    using (var scope = app.Services.CreateScope())
-    {
-        var db = scope.ServiceProvider.GetRequiredService<AppDBContext>();
-        db.Database.Migrate();
-    }
-
      app.UseHttpsRedirection();
+}
+
+// As migrations são aplicadas em qualquer ambiente para que o banco seja criado na primeira execução.
+using (var scope = app.Services.CreateScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<AppDBContext>();
+    db.Database.Migrate();
 }
 
 app.UseStatusCodePages();

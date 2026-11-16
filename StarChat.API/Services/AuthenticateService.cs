@@ -22,7 +22,7 @@ namespace StarChat.API.Services
         {
             try
             {
-                var result = await _signInManager.PasswordSignInAsync(userName, password, false, lockoutOnFailure: false);
+                var result = await _signInManager.PasswordSignInAsync(userName, password, false, lockoutOnFailure: true);
 
                 if (result.Succeeded)
                 {

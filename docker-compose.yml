@@ -28,14 +28,17 @@ services:
     build:
       context: .
       dockerfile: StarChat.API/Dockerfile
-    ports:
-      - "5000:5000"
-      # - "5001:5001"
+    # A API não é publicada no host: só o Blazor (8080) a acessa pela rede interna do compose.
     environment:
       ConnectionStrings__Database: ${ConnectionString_Database}
       Jwt__SecretKey: ${JWT_SECRET_KEY}
       Jwt__Issuer: ${JWT_ISSUER}
       Jwt__Audience: ${JWT_AUDIENCE}
+      Jwt__ExpirationMinutes: ${JWT_EXPIRATION_MINUTES:-480}
+      AWS__S3__Region: ${AWS_S3_REGION}
+      AWS__S3__BucketName: ${AWS_S3_BUCKET_NAME}
+      AWS__S3__AccessKey: ${AWS_S3_ACCESS_KEY}
+      AWS__S3__SecretKey: ${AWS_S3_SECRET_KEY}
     depends_on:
       starchat.db:
         condition: service_healthy
@@ -55,8 +58,6 @@ services:
       timeout: 5s
       retries: 5
     restart: unless-stopped
-    ports:
-      - "5432:5432"
     volumes:
       - pg_data:/var/lib/postgresql/data
     networks:

@@ -6,6 +6,7 @@ namespace StarChat.Blazor.Data.Entity
 {
     public class ChatMessageAttachment
     {
+        public long Id { get; set; }
         public string Name { get; set; } = null!;
         public string ContentType { get; set; } = null!;
         public long Size { get; set; }

@@ -1,8 +1,23 @@
 # StarChat
 
+Chat em grupo em tempo real para rodar na rede local. Blazor Server + SignalR (front, porta 8080), API ASP.NET com Identity/JWT, PostgreSQL e AWS S3 para anexos.
+
+## Como rodar
+
+1. Copie `.env.example` para `.env` e preencha os valores (veja abaixo).
+2. Suba os serviços:
+
+```bash
+docker compose up --build
+```
+
+3. Acesse `http://<ip-da-maquina>:8080` de qualquer dispositivo da mesma rede. Somente a porta 8080 é publicada; API e banco ficam na rede interna do Docker.
+
+As migrations do banco são aplicadas automaticamente na inicialização da API.
+
 ## Configuração do Arquivo .env
 
-Crie um arquivo .env na raiz do projeto com a seguinte estrutura:
+Use o `.env.example` como modelo. Estrutura de referência:
 
 ```md
 # ===============================
@@ -48,3 +63,6 @@ JWT_AUDIENCE=StarChat.Clients
 
 > Fora do Docker, defina os mesmos valores com `dotnet user-secrets` nos dois projetos
 > (`Jwt:SecretKey`, `Jwt:Issuer`, `Jwt:Audience`; na API também `ConnectionStrings:Database`).
+
+> Credenciais do S3 (`AWS_S3_*`) são obrigatórias para enviar anexos.
+> O token JWT vale `JWT_EXPIRATION_MINUTES` (padrão 480). Após 5 tentativas de login falhas a conta é bloqueada por 5 minutos.

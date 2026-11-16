@@ -116,7 +116,8 @@ namespace StarChat.API.Controllers
 
             SymmetricSecurityKey privateKey = new(Encoding.UTF8.GetBytes(jwtSecretKey));
             SigningCredentials credentials = new(privateKey, SecurityAlgorithms.HmacSha256);
-            var expiration = DateTime.UtcNow.AddMinutes(10);
+            int expirationMinutes = _configuration.GetValue("Jwt:ExpirationMinutes", 480);
+            var expiration = DateTime.UtcNow.AddMinutes(expirationMinutes);
 
             JwtSecurityToken token = new(
                 issuer: _configuration["Jwt:Issuer"],

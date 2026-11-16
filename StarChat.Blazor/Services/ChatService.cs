@@ -112,6 +112,7 @@ namespace StarChat.Blazor.Services
                     Text = message.Text,
                     Attachments = message.Attachments.Select(m => new ChatMessageAttachment()
                     {
+                       Id = m.Id,
                        Name = m.Name,
                        ContentType = m.ContentType,
                        Size = m.Size,
@@ -183,6 +184,7 @@ namespace StarChat.Blazor.Services
                 Text = messageResponse.Text,
                 Attachments = messageResponse.Attachments.Select(a => new ChatMessageAttachment
                 {
+                    Id = a.Id,
                     Name = a.Name,
                     ContentType = a.ContentType,
                     Size = a.Size,
