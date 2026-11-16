@@ -2,6 +2,8 @@
 
 # Esta fase é usada durante a execução no VS no modo rápido (Padrão para a configuração de Depuração)
 FROM mcr.microsoft.com/dotnet/aspnet:9.0 AS base
+# Diretório das chaves do Data Protection (volume nomeado herda esta permissão na primeira montagem).
+RUN mkdir -p /var/dpkeys && chown $APP_UID /var/dpkeys
 USER $APP_UID
 WORKDIR /app
 EXPOSE 8080

@@ -24,13 +24,19 @@ namespace StarChat.Blazor.Services
 
         public event Action<UserDTO, ChatMessage>? OnMessageReceived;
         public event Action? OnStateChanged;
+        public event Action<long>? OnMessageDeleted;
 
         public ICollection<UserDTO> ConnectedUsers => MyHubUsers.GetAllUsers();
 
         public bool IsConnected => _hubConnection?.State == HubConnectionState.Connected;
 
-        public ChatService(ITokenProvider tokenProvider, IHttpClientFactory httpClientFactory, NavigationManager navigationManager, ISnackbar snackbar)
+        private readonly string _hubBaseUrl;
+
+        public ChatService(ITokenProvider tokenProvider, IHttpClientFactory httpClientFactory, NavigationManager navigationManager, ISnackbar snackbar, IConfiguration configuration)
         {
+            // O hub é acessado pelo próprio servidor Blazor; usar o endereço interno evita depender do host/porta
+            // vistos pelo navegador (que mudam atrás de um proxy reverso).
+            _hubBaseUrl = configuration["HubSettings:InternalUrl"] ?? "http://127.0.0.1:8080";
             _tokenProvider = tokenProvider;
             _httpClient = httpClientFactory.CreateClient("BaseClient");
             _navigationManager = navigationManager;
@@ -40,7 +46,7 @@ namespace StarChat.Blazor.Services
         public async Task InitializeAsync()
         {
             _hubConnection = new HubConnectionBuilder()
-                .WithUrl(_navigationManager.ToAbsoluteUri("/chatHub"), options =>
+                .WithUrl($"{_hubBaseUrl.TrimEnd('/')}/chatHub", options =>
                 {
                     options.AccessTokenProvider = () => _tokenProvider.GetTokenAsync();
                 })
@@ -50,6 +56,12 @@ namespace StarChat.Blazor.Services
             _hubConnection.On<UserDTO, ChatMessage>("ReceiveMessage", (user, chatMessage) =>
             {
                 OnMessageReceived?.Invoke(user, chatMessage);
+                OnStateChanged?.Invoke();
+            });
+
+            _hubConnection.On<long>("MessageDeleted", messageId =>
+            {
+                OnMessageDeleted?.Invoke(messageId);
                 OnStateChanged?.Invoke();
             });
 
@@ -81,13 +93,14 @@ namespace StarChat.Blazor.Services
             return Result.Fail(["Erro ao tentar conectar ao chat."]);
         }
 
-        public async Task<Result<List<ChatMessage>>> GetMessages(string? token)
+        public async Task<Result<List<ChatMessage>>> GetMessages(string? token, long? before = null, int limit = PageSize)
         {
             if (token == null)
                 return Result<List<ChatMessage>>.Fail("Usuário não autenticado.");
 
             _httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
-            var result = await _httpClient.GetAsync("chat");
+            var url = before == null ? $"chat?limit={limit}" : $"chat?before={before}&limit={limit}";
+            var result = await _httpClient.GetAsync(url);
 
             if (!result.IsSuccessStatusCode)
                 return Result<List<ChatMessage>>.Fail(["Não foi possível obter as mensagens salvas."]);
@@ -124,6 +137,27 @@ namespace StarChat.Blazor.Services
             }
 
             return Result<List<ChatMessage>>.Ok(messages);
+        }
+
+        public const int PageSize = 50;
+
+        public async Task<Result> DeleteMessage(long messageId)
+        {
+            string? token = await _tokenProvider.GetTokenAsync();
+            if (token == null)
+                return Result.Fail("Usuário não autenticado.");
+            _httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+            var response = await _httpClient.DeleteAsync($"chat/{messageId}");
+            if (response.StatusCode == System.Net.HttpStatusCode.Forbidden)
+                return Result.Fail("Você só pode excluir suas próprias mensagens.");
+            if (!response.IsSuccessStatusCode)
+                return Result.Fail("Não foi possível excluir a mensagem.");
+
+            if (_hubConnection != null)
+                await _hubConnection.InvokeAsync("DeleteMessage", messageId);
+
+            return Result.Ok();
         }
 
         public async Task<Result<PressignedURL>> GetAttachmentURL(string attachmentKey, string? token)

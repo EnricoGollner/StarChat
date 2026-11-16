@@ -1,17 +1,35 @@
-version: '3.9'
 name: StarChat
 
 services:
+  # Proxy reverso com TLS (certificado de uma CA interna do Caddy) para a LAN.
+  starchat.proxy:
+    image: caddy:2
+    container_name: starchat.proxy
+    environment:
+      STARCHAT_HOST: ${STARCHAT_HOST}
+    ports:
+      - "443:443"   # aplicação (Blazor)
+      - "9443:9443" # armazenamento de anexos (S3 compatível)
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - starchat.blazor
+      - starchat.storage
+    networks:
+      - starchat-network
+    restart: unless-stopped
+
   starchat.blazor:
     image: ${DOCKER_REGISTRY-}starchatblazor
     build:
       context: .
       dockerfile: StarChat.Blazor/Dockerfile
-    ports:
-      - "8080:8080"
-      # - "8081:8081"
+    # Sem "ports": o acesso externo é feito somente pelo proxy (HTTPS).
     environment:
       APISettings__BaseURL: "http://starchat.api:5000"
+      HubSettings__InternalUrl: "http://127.0.0.1:8080"
       Jwt__SecretKey: ${JWT_SECRET_KEY}
       Jwt__Issuer: ${JWT_ISSUER}
       Jwt__Audience: ${JWT_AUDIENCE}
@@ -28,22 +46,51 @@ services:
     build:
       context: .
       dockerfile: StarChat.API/Dockerfile
-    # A API não é publicada no host: só o Blazor (8080) a acessa pela rede interna do compose.
+    # A API não é publicada no host: só o Blazor a acessa pela rede interna do compose.
     environment:
       ConnectionStrings__Database: ${ConnectionString_Database}
       Jwt__SecretKey: ${JWT_SECRET_KEY}
       Jwt__Issuer: ${JWT_ISSUER}
       Jwt__Audience: ${JWT_AUDIENCE}
       Jwt__ExpirationMinutes: ${JWT_EXPIRATION_MINUTES:-480}
-      AWS__S3__Region: ${AWS_S3_REGION}
-      AWS__S3__BucketName: ${AWS_S3_BUCKET_NAME}
-      AWS__S3__AccessKey: ${AWS_S3_ACCESS_KEY}
-      AWS__S3__SecretKey: ${AWS_S3_SECRET_KEY}
+      AWS__S3__ServiceUrl: "http://starchat.storage:9000"
+      AWS__S3__PublicUrl: "https://${STARCHAT_HOST}:9443"
+      AWS__S3__Region: "us-east-1"
+      AWS__S3__BucketName: ${S3_BUCKET_NAME:-starchat}
+      AWS__S3__AccessKey: ${S3_ACCESS_KEY}
+      AWS__S3__SecretKey: ${S3_SECRET_KEY}
     depends_on:
       starchat.db:
         condition: service_healthy
+      starchat.storage:
+        condition: service_started
     networks:
       - starchat-network
+
+  # Armazenamento de anexos compatível com S3 (RustFS). Roda como usuário não-root, por isso o "init" ajusta o volume.
+  starchat.storage.init:
+    image: alpine:3
+    command: chown -R 10001:10001 /data
+    volumes:
+      - storage_data:/data
+
+  starchat.storage:
+    image: rustfs/rustfs:latest
+    container_name: starchat.storage
+    command: /data
+    environment:
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_KEY}
+      RUSTFS_ADDRESS: ":9000"
+      RUSTFS_CONSOLE_ENABLE: "false"
+    depends_on:
+      starchat.storage.init:
+        condition: service_completed_successfully
+    volumes:
+      - storage_data:/data
+    networks:
+      - starchat-network
+    restart: unless-stopped
 
   starchat.db:
     image: postgres:17.0
@@ -66,6 +113,9 @@ services:
 volumes:
   pg_data:
   dp_keys:
+  storage_data:
+  caddy_data:
+  caddy_config:
 
 networks:
   starchat-network:

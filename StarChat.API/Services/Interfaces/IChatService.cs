@@ -12,7 +12,8 @@ namespace StarChat.API.Services.Interfaces
     public interface IChatService
     {
         Task<Result<ChatMessageResponseDTO>> SaveMessage(string userId, string? textMessage, List<IFormFile> files, CancellationToken cancellationToken);
-        Task<IEnumerable<ChatMessageResponseDTO>> GetMessages(CancellationToken cancellationToken);
+        Task<IEnumerable<ChatMessageResponseDTO>> GetMessages(long? beforeId, int limit, CancellationToken cancellationToken);
+        Task<bool> MessageExists(long id, CancellationToken cancellationToken);
         Task<ChatMessage?> GetMessageById(long? id, CancellationToken cancellationToken);
         Result<PressignedURL> GetPressignedURL(string fileKey, CancellationToken cancellationToken);
         Task DeleteMessage(ChatMessage message, CancellationToken cancellationToken);

@@ -52,6 +52,8 @@ namespace StarChat.Blazor.Components.Pages.Chat
         private List<UploadAttachment> selectedFiles = [];
 
         private bool _loading = false;
+        private bool _loadingMore = false;
+        private bool hasMoreMessages = false;
         public bool IsConnected => ChatService.IsConnected;
 
         #endregion
@@ -64,6 +66,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
 
             ChatService.OnMessageReceived += OnMessageReceived;
             ChatService.OnStateChanged += OnStateChanged;
+            ChatService.OnMessageDeleted += OnMessageDeleted;
 
             authState = await AuthStateProvider.GetAuthenticationStateAsync();
             currentUser = new UserDTO
@@ -75,7 +78,10 @@ namespace StarChat.Blazor.Components.Pages.Chat
             string? token = await TokenProvider.GetTokenAsync();
             var result = await ChatService.GetMessages(token);
             if (result.Success)
+            {
                 Messages.AddRange(result.Data!);
+                hasMoreMessages = result.Data!.Count >= ChatService.PageSize;
+            }
             else
                 Snackbar.Add(string.Join("\n", result.Errors), Severity.Error);
 
@@ -101,6 +107,50 @@ namespace StarChat.Blazor.Components.Pages.Chat
         }
 
         public void OnStateChanged() => InvokeAsync(StateHasChanged);
+
+        public void OnMessageDeleted(long messageId)
+        {
+            Messages.RemoveAll(m => m.Id == messageId);
+            BuildChatGroups();
+            InvokeAsync(StateHasChanged);
+        }
+
+        private async Task LoadOlderMessages()
+        {
+            if (_loadingMore || Messages.Count == 0) return;
+            _loadingMore = true;
+
+            string? token = await TokenProvider.GetTokenAsync();
+            var result = await ChatService.GetMessages(token, before: Messages.Min(m => m.Id));
+
+            if (result.Success)
+            {
+                Messages.InsertRange(0, result.Data!);
+                hasMoreMessages = result.Data!.Count >= ChatService.PageSize;
+                BuildChatGroups();
+            }
+            else
+            {
+                Snackbar.Add(string.Join("\n", result.Errors), Severity.Error);
+            }
+
+            _loadingMore = false;
+        }
+
+        private async Task DeleteMessage(ChatMessage message)
+        {
+            bool? confirmed = await DialogService.ShowMessageBox(
+                "Excluir mensagem",
+                "Esta mensagem e seus anexos serão removidos para todos. Deseja continuar?",
+                yesText: "Excluir",
+                cancelText: "Cancelar");
+
+            if (confirmed != true) return;
+
+            var result = await ChatService.DeleteMessage(message.Id);
+            if (!result.Success)
+                Snackbar.Add(result.Errors[0], Severity.Error);
+        }
 
         #endregion
 
@@ -315,6 +365,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
         {
             ChatService.OnMessageReceived -= OnMessageReceived;
             ChatService.OnStateChanged -= OnStateChanged;
+            ChatService.OnMessageDeleted -= OnMessageDeleted;
 
             await ChatService.DisposeAsync();
         }

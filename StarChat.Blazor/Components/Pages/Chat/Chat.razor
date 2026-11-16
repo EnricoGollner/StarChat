@@ -17,6 +17,14 @@
         <MudItem xs="12" md="8">
             <div>
                 <MudPaper Class="chat-messages pa-3" Elevation="2">
+                    @if (hasMoreMessages)
+                    {
+                        <div class="d-flex justify-center mb-2">
+                            <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="LoadOlderMessages" Disabled="_loadingMore">
+                                @(_loadingMore ? "Carregando..." : "Carregar mensagens anteriores")
+                            </MudButton>
+                        </div>
+                    }
                     <MudVirtualize T="List<ChatMessage>" Items="ChatGroups" Context="group">
                         @{
                             var firstGroup = group.First();
@@ -158,6 +166,13 @@
 
                                         <div class="chat-time">
                                             @message.SentAt.ToShortTimeString()
+                                            @if (isMine)
+                                            {
+                                                <MudIconButton Icon="@Icons.Material.Filled.DeleteOutline"
+                                                               Size="Size.Small"
+                                                               Title="Excluir mensagem"
+                                                               OnClick="() => DeleteMessage(message)" />
+                                            }
                                         </div>
 
                                     </div>

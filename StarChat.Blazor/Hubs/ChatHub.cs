@@ -8,7 +8,7 @@ using System.Security.Claims;
 namespace StarChat.Blazor.Hubs
 {
     [Authorize(AuthenticationSchemes = JwtBearerDefaults.AuthenticationScheme)]
-    public class ChatHub : Hub
+    public class ChatHub(IHttpClientFactory httpClientFactory) : Hub
     {
         public async Task SendMessage(UserDTO user, ChatMessage message)
         {
@@ -21,6 +21,35 @@ namespace StarChat.Blazor.Hubs
             message.UserName = sender.UserName;
 
             await Clients.All.SendAsync("ReceiveMessage", sender, message);
+        }
+
+        /// <summary>
+        /// Avisa os demais clientes que uma mensagem foi excluída. Antes de propagar, confirma na API que ela
+        /// realmente não existe mais, para que um cliente não consiga esconder mensagens alheias.
+        /// </summary>
+        public async Task DeleteMessage(long messageId)
+        {
+            GetAuthenticatedUser();
+
+            HttpClient client = httpClientFactory.CreateClient("BaseClient");
+            client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", GetAccessToken());
+
+            var response = await client.GetAsync($"chat/{messageId}");
+            if (response.StatusCode != System.Net.HttpStatusCode.NotFound)
+                throw new HubException("A mensagem ainda existe.");
+
+            await Clients.All.SendAsync("MessageDeleted", messageId);
+        }
+
+        private string GetAccessToken()
+        {
+            HttpContext? http = Context.GetHttpContext();
+            string? header = http?.Request.Headers.Authorization.FirstOrDefault();
+
+            if (header != null && header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+                return header["Bearer ".Length..];
+
+            return http?.Request.Query["access_token"].FirstOrDefault() ?? throw new HubException("Usuário não autenticado.");
         }
 
         public async Task JoinChat(UserDTO user)

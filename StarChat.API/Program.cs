@@ -44,6 +44,23 @@ using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppDBContext>();
     db.Database.Migrate();
+
+    // Em S3 compatível (RustFS) o bucket é criado automaticamente. O storage pode demorar a ficar pronto,
+    // então tenta algumas vezes; uma falha aqui não impede a API de subir.
+    var storage = scope.ServiceProvider.GetRequiredService<StarChat.API.Services.Interfaces.IFileStorageService>();
+    for (int attempt = 1; attempt <= 10; attempt++)
+    {
+        try
+        {
+            await storage.EnsureBucketAsync();
+            break;
+        }
+        catch (Exception exception)
+        {
+            app.Logger.LogWarning(exception, "Não foi possível garantir o bucket de anexos (tentativa {Attempt}/10).", attempt);
+            if (attempt < 10) await Task.Delay(TimeSpan.FromSeconds(3));
+        }
+    }
 }
 
 app.UseStatusCodePages();

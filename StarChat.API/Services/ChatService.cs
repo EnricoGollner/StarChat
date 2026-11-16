@@ -121,13 +121,23 @@ namespace StarChat.API.Services
             }
         }
 
-        public async Task<IEnumerable<ChatMessageResponseDTO>> GetMessages(CancellationToken cancellationToken)
+        public async Task<bool> MessageExists(long id, CancellationToken cancellationToken)
         {
-            return await context
+            return await context.ChatMessages.AsNoTracking().AnyAsync(m => m.Id == id, cancellationToken);
+        }
+
+        /// <summary>
+        /// Retorna até <paramref name="limit"/> mensagens anteriores a <paramref name="beforeId"/> (ou as mais recentes),
+        /// em ordem cronológica crescente.
+        /// </summary>
+        public async Task<IEnumerable<ChatMessageResponseDTO>> GetMessages(long? beforeId, int limit, CancellationToken cancellationToken)
+        {
+            var page = await context
                 .ChatMessages
                 .AsNoTracking()
-                .Include(m => m.Attachments)
-                .OrderBy(m => m.SentAt)
+                .Where(m => beforeId == null || m.Id < beforeId)
+                .OrderByDescending(m => m.Id)
+                .Take(limit)
                 .Select(m => new ChatMessageResponseDTO
                 {
                     Id = m.Id,
@@ -146,6 +156,9 @@ namespace StarChat.API.Services
                     }).ToList()
                 })
                 .ToListAsync(cancellationToken);
+
+            page.Reverse();
+            return page;
         }
 
         public async Task<ChatMessage?> GetMessageById(long? id, CancellationToken cancellationToken)
@@ -179,16 +192,21 @@ namespace StarChat.API.Services
 
             try
             {
-                if (!context.Entry(message).Collection(m => m.Attachments).IsLoaded)
+                // A entidade recebida pode ter vindo de uma consulta sem rastreamento (com User e anexos já carregados).
+                // Recarrega uma instância rastreada para remover só a mensagem e seus anexos, sem tocar no usuário.
+                ChatMessage? tracked = await context.ChatMessages
+                    .Include(m => m.Attachments)
+                    .FirstOrDefaultAsync(m => m.Id == message.Id, cancellationToken);
+
+                if (tracked == null)
                 {
-                    await context.Entry(message)
-                        .Collection(m => m.Attachments)
-                        .LoadAsync(cancellationToken);
+                    await transaction.RollbackAsync(cancellationToken);
+                    return;
                 }
 
-                var s3Keys = message.Attachments?.Select(a => a.StorageKey).ToList() ?? [];
+                var s3Keys = tracked.Attachments.Select(a => a.StorageKey).ToList();
 
-                context.Remove(message);
+                context.ChatMessages.Remove(tracked);
                 await context.SaveChangesAsync(cancellationToken);
                 
                 await transaction.CommitAsync(cancellationToken);

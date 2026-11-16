@@ -1,0 +1,18 @@
+{
+	# CA interna do Caddy: os dispositivos da rede precisam confiar no certificado raiz (veja o README).
+	local_certs
+	# Permite acesso direto por IP (clientes não enviam SNI quando o endereço é um IP).
+	default_sni {$STARCHAT_HOST}
+}
+
+# Aplicação (Blazor Server + SignalR/WebSocket)
+https://{$STARCHAT_HOST}:443 {
+	tls internal
+	reverse_proxy starchat.blazor:8080
+}
+
+# Armazenamento de anexos (S3 compatível): URLs pré-assinadas são servidas por aqui.
+https://{$STARCHAT_HOST}:9443 {
+	tls internal
+	reverse_proxy starchat.storage:9000
+}

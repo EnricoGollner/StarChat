@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.AspNetCore.Mvc;
 using StarChat.API.Data.Entities.Chat;
 using StarChat.API.Services.Interfaces;
+using StarChat.API.Utils;
 using StarChat.Core;
 using StarChat.Core.Data.DTOs;
 using StarChat.Core.Data.DTOs.Chat;
@@ -38,6 +39,13 @@ namespace StarChat.API.Controllers
                     "Um ou mais anexos excedem o tamanho máximo permitido de 10 MB."
                 ));
 
+            foreach (IFormFile file in files)
+            {
+                string? validationError = await FileValidator.ValidateAsync(file, cancellationToken);
+                if (validationError != null)
+                    return BadRequest(APIResponse<object>.Fail(validationError));
+            }
+
             var result = await chatService.SaveMessage(userId, textMessage, files, cancellationToken);
 
             if (!result.Success)
@@ -50,13 +58,21 @@ namespace StarChat.API.Controllers
         }
 
         [HttpGet]
-        public async Task<ActionResult<IEnumerable<ChatMessageResponseDTO>>> GetMessages(CancellationToken cancellationToken)
+        public async Task<ActionResult<IEnumerable<ChatMessageResponseDTO>>> GetMessages([FromQuery] long? before, [FromQuery] int limit = 50, CancellationToken cancellationToken = default)
         {
-            var messages = await chatService.GetMessages(cancellationToken);
+            limit = Math.Clamp(limit, 1, 100);
+            var messages = await chatService.GetMessages(before, limit, cancellationToken);
             if (messages == null)
                 return NotFound("Mensagens não encontradas");
 
             return Ok(messages);
+        }
+
+        /// <summary>Indica se a mensagem ainda existe (200) ou não (404). Usado pelo hub para confirmar exclusões.</summary>
+        [HttpGet("{id:long}")]
+        public async Task<ActionResult> MessageExists(long id, CancellationToken cancellationToken)
+        {
+            return await chatService.MessageExists(id, cancellationToken) ? Ok() : NotFound();
         }
 
         [HttpGet("attachment/{*attachmentKey}")]

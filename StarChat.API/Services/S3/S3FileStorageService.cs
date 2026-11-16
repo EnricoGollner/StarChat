@@ -1,13 +1,19 @@
 ﻿using Amazon.S3;
 using Amazon.S3.Model;
+using Amazon.S3.Util;
 using Microsoft.Extensions.Options;
 using StarChat.API.Services.Interfaces;
 using StarChat.Core.Entities;
 
 namespace StarChat.API.Services.S3
 {
-    public class S3FileStorageService(IOptions<S3Settings> settings, IAmazonS3 s3Client) : IFileStorageService
+    public class S3FileStorageService(
+        IOptions<S3Settings> settings,
+        IAmazonS3 s3Client,
+        [FromKeyedServices(S3FileStorageService.PublicClientKey)] IAmazonS3 publicS3Client) : IFileStorageService
     {
+        public const string PublicClientKey = "public";
+
         public async Task<string> UploadFileAsync(Stream compressedStream, string fileName, string contentType, CancellationToken cancellationToken = default)
         {
             string key = $"chat/{DateTime.UtcNow:yyyy/MM}/{Guid.NewGuid()}_{SanitizeFileName(fileName)}";
@@ -23,6 +29,18 @@ namespace StarChat.API.Services.S3
             await s3Client.PutObjectAsync(request, cancellationToken);
 
             return key;
+        }
+
+        /// <summary>
+        /// Cria o bucket quando o armazenamento é um S3 compatível (ex.: RustFS) e ele ainda não existe.
+        /// </summary>
+        public async Task EnsureBucketAsync(CancellationToken cancellationToken = default)
+        {
+            if (string.IsNullOrWhiteSpace(settings.Value.ServiceUrl))
+                return;
+
+            if (!await AmazonS3Util.DoesS3BucketExistV2Async(s3Client, settings.Value.BucketName))
+                await s3Client.PutBucketAsync(settings.Value.BucketName, cancellationToken);
         }
 
         /// <summary>
@@ -47,7 +65,7 @@ namespace StarChat.API.Services.S3
                 Expires = expirationDate
             };
 
-            string url = s3Client.GetPreSignedURL(request);
+            string url = publicS3Client.GetPreSignedURL(request);
             return new()
             {
                 URL = url,

@@ -42,21 +42,14 @@ namespace StarChat.API.Extensions
             // AWS S3
             var awsS3Settings = configuration.GetSection("AWS:S3");
             services.Configure<S3Settings>(awsS3Settings);
-            services.AddSingleton<IAmazonS3>(sp =>
+            // Cliente interno: upload e exclusão (ex.: http://minio:9000).
+            services.AddSingleton<IAmazonS3>(sp => CreateS3Client(sp.GetRequiredService<IOptions<S3Settings>>().Value, sp.GetRequiredService<IOptions<S3Settings>>().Value.ServiceUrl));
+
+            // Cliente "público": apenas assina URLs de download com o endereço que os navegadores enxergam.
+            services.AddKeyedSingleton<IAmazonS3>(S3FileStorageService.PublicClientKey, (sp, _) =>
             {
                 var settings = sp.GetRequiredService<IOptions<S3Settings>>().Value;
-
-                var credentials = new BasicAWSCredentials(
-                    settings.AccessKey,
-                    settings.SecretKey
-                );
-
-                var s3Config = new AmazonS3Config
-                {
-                    RegionEndpoint = Amazon.RegionEndpoint.GetBySystemName(settings.Region)
-                };
-
-                return new AmazonS3Client(credentials, s3Config);
+                return CreateS3Client(settings, string.IsNullOrWhiteSpace(settings.PublicUrl) ? settings.ServiceUrl : settings.PublicUrl);
             });
 
             services.AddScoped<IFileStorageService, S3FileStorageService>();
@@ -65,6 +58,26 @@ namespace StarChat.API.Extensions
             services.AddScoped<IChatService, ChatService>();
 
             return services;
+        }
+
+        private static AmazonS3Client CreateS3Client(S3Settings settings, string? serviceUrl)
+        {
+            var credentials = new BasicAWSCredentials(settings.AccessKey, settings.SecretKey);
+            var s3Config = new AmazonS3Config();
+
+            if (string.IsNullOrWhiteSpace(serviceUrl))
+            {
+                s3Config.RegionEndpoint = RegionEndpoint.GetBySystemName(settings.Region);
+            }
+            else
+            {
+                // S3 compatível (ex.: RustFS): endpoint próprio e URLs no formato path-style.
+                s3Config.ServiceURL = serviceUrl;
+                s3Config.ForcePathStyle = true;
+                s3Config.AuthenticationRegion = string.IsNullOrWhiteSpace(settings.Region) ? "us-east-1" : settings.Region;
+            }
+
+            return new AmazonS3Client(credentials, s3Config);
         }
     }
 }
