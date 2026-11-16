@@ -40,7 +40,10 @@ namespace StarChat.Blazor.Services
         public async Task InitializeAsync()
         {
             _hubConnection = new HubConnectionBuilder()
-                .WithUrl(_navigationManager.ToAbsoluteUri("/chatHub"))
+                .WithUrl(_navigationManager.ToAbsoluteUri("/chatHub"), options =>
+                {
+                    options.AccessTokenProvider = () => _tokenProvider.GetTokenAsync();
+                })
                 .WithAutomaticReconnect()
                 .Build();
 

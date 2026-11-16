@@ -6,6 +6,7 @@ using MudBlazor;
 using MudBlazor.Services;
 using StarChat.Blazor.Components;
 using StarChat.Blazor.Components.Pages.Authentication.Token;
+using StarChat.Blazor.Extensions;
 using StarChat.Blazor.Hubs;
 using StarChat.Blazor.Services;
 
@@ -43,6 +44,9 @@ builder.Services.ConfigureApplicationCookie(options =>
     options.AccessDeniedPath = "/";
 });
 
+builder.Services.AddInfrastructureHubJWT(builder.Configuration);
+
+// As chaves ficam fora do wwwroot (que é servido como arquivo estático) e em um volume dedicado.
 builder.Services.AddDataProtection()
     .PersistKeysToFileSystem(new DirectoryInfo("/var/dpkeys/"))
     .SetApplicationName("StarChat");

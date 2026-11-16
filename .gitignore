@@ -363,3 +363,5 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+# Chaves do Data Protection (nunca versionar)
+key-*.xml

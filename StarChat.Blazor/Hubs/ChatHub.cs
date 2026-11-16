@@ -1,21 +1,35 @@
-﻿using Microsoft.AspNetCore.SignalR;
+﻿using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.SignalR;
 using StarChat.Core.Data.DTOs.Authentication;
 using StarChat.Blazor.Data.Entity;
+using System.Security.Claims;
 
 namespace StarChat.Blazor.Hubs
 {
+    [Authorize(AuthenticationSchemes = JwtBearerDefaults.AuthenticationScheme)]
     public class ChatHub : Hub
     {
         public async Task SendMessage(UserDTO user, ChatMessage message)
         {
-            await Clients.All.SendAsync("ReceiveMessage", user, message);
+            UserDTO sender = GetAuthenticatedUser();
+
+            // A identidade vem do token validado, nunca do que o cliente informa.
+            if (message.UserId != sender.Id)
+                throw new HubException("Não é permitido enviar mensagens em nome de outro usuário.");
+
+            message.UserName = sender.UserName;
+
+            await Clients.All.SendAsync("ReceiveMessage", sender, message);
         }
 
         public async Task JoinChat(UserDTO user)
         {
-            Context.Items["UserId"] = user.Id;
-            MyHubUsers.AddUser(user);
-            await Clients.All.SendAsync("UserConnection", user.UserName, true);
+            UserDTO authenticated = GetAuthenticatedUser();
+
+            Context.Items["UserId"] = authenticated.Id;
+            MyHubUsers.AddUser(authenticated);
+            await Clients.All.SendAsync("UserConnection", authenticated.UserName, true);
         }
 
         public override async Task OnDisconnectedAsync(Exception? exception)
@@ -24,10 +38,23 @@ namespace StarChat.Blazor.Hubs
             {
                 UserDTO? user = MyHubUsers.GetUser(userId);
                 MyHubUsers.RemoveUser(userId);
-                await Clients.All.SendAsync("UserConnection", user!.UserName, false);
+
+                if (user != null)
+                    await Clients.All.SendAsync("UserConnection", user.UserName, false);
             }
 
             await base.OnDisconnectedAsync(exception);
+        }
+
+        private UserDTO GetAuthenticatedUser()
+        {
+            string? id = Context.User?.FindFirstValue(ClaimTypes.NameIdentifier);
+            string? userName = Context.User?.FindFirstValue(ClaimTypes.Name);
+
+            if (string.IsNullOrEmpty(id) || string.IsNullOrEmpty(userName))
+                throw new HubException("Usuário não autenticado.");
+
+            return new UserDTO { Id = id, UserName = userName };
         }
     }
 }

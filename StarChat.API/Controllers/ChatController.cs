@@ -74,13 +74,23 @@ namespace StarChat.API.Controllers
             if (message == null)
                 return NotFound("Mensagem não encontrada");
 
+            // Somente o autor pode apagar a própria mensagem.
+            if (message.UserId != User.FindFirstValue(ClaimTypes.NameIdentifier))
+                return Forbid();
+
             await chatService.DeleteMessage(message, cancellationToken);
             return NoContent();
         }
 
+        /// <summary>
+        /// Apaga todo o histórico. Não existe perfil de administrador, então fica disponível apenas em Desenvolvimento.
+        /// </summary>
         [HttpDelete]
-        public async Task<ActionResult> DeleteAllMessages(CancellationToken cancellationToken)
+        public async Task<ActionResult> DeleteAllMessages([FromServices] IWebHostEnvironment environment, CancellationToken cancellationToken)
         {
+            if (!environment.IsDevelopment())
+                return NotFound();
+
             await chatService.DeleteAllMessages(cancellationToken);
             return NoContent();
         }
