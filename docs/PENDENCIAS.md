@@ -15,8 +15,10 @@ Itens que ainda **não** foram feitos, em ordem de prioridade.
 
 ## Dependências
 
-4. **Atualizar `SixLabors.ImageSharp` (3.1.12) e `Microsoft.OpenApi` (2.3.0)**: ambos com vulnerabilidades conhecidas
-   (avisos NU1902/NU1903 no build da API). Atualizar e testar a compressão de imagens.
+4. **Validar em runtime as dependências atualizadas** (ainda não testado em Docker): `SixLabors.ImageSharp` 3.2.0
+   (a 4.x exige licença comercial e quebra o build) e `Swashbuckle.AspNetCore` 11.0.1; o pacote
+   `Microsoft.AspNetCore.OpenApi` (`AddOpenApi`/`MapOpenApi`, redundante com o Swagger) foi removido porque
+   dependia do `Microsoft.OpenApi` 2.x vulnerável. Conferir upload/compressão de imagens e `/swagger`.
 5. **Fixar a versão da imagem `rustfs/rustfs`** (hoje `latest`). O MinIO deixou de publicar imagens no Docker Hub/Quay,
    por isso o storage é o RustFS; avaliar maturidade ou migrar para SeaweedFS/Garage se necessário.
 
