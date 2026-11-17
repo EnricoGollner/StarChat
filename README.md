@@ -1,85 +1,240 @@
 # StarChat
 
-Chat em grupo em tempo real para rodar na rede local. Blazor Server + SignalR (front), API ASP.NET com Identity/JWT,
-PostgreSQL e armazenamento de anexos compatível com S3 (RustFS), tudo atrás de um proxy reverso com TLS (Caddy).
+Chat em grupo em tempo real para rodar **na rede local** (LAN). Cadastro e login de usuários, mensagens ao vivo,
+anexos (imagens, PDF, ZIP...), aviso de quem entra e sai e um perfil de administrador. Tudo sobe com um único
+`docker compose up`.
 
-## Como rodar
+## Sumário
 
-1. Gere o `.env` com segredos aleatórios (informe o IP ou nome da máquina como os outros dispositivos a acessam):
+- [Como funciona](#como-funciona)
+- [Instalação rápida](#instalação-rápida)
+- [Usando o chat](#usando-o-chat)
+- [Administrador](#administrador)
+- [Configuração (.env)](#configuração-env)
+- [Dia a dia](#dia-a-dia)
+- [Problemas comuns](#problemas-comuns)
+- [Segurança](#segurança)
+- [Desenvolvimento e testes](#desenvolvimento-e-testes)
+- [Backup e rotação de segredos](#backup-e-rotação-de-segredos)
+
+## Como funciona
+
+```
+ Navegadores da rede
+        │  HTTPS 443 (app)      HTTPS 9443 (download de anexos)
+        ▼
+ ┌──────────────┐
+ │ Caddy (proxy)│  TLS com CA interna; também serve o certificado em /ca.crt
+ └──┬────────┬──┘
+    │        │
+    ▼        ▼
+ ┌────────┐ ┌─────────────────┐
+ │ Blazor │ │ RustFS (S3)     │  anexos; os links de download são
+ │ Server │ │ storage         │  URLs pré-assinadas e temporárias
+ │+SignalR│ └────────▲────────┘
+ └───┬────┘          │
+     │ HTTP          │
+     ▼               │
+ ┌────────┐          │
+ │  API   │──────────┘      ┌────────────┐
+ │ ASP.NET│────────────────▶│ PostgreSQL │
+ └────────┘                 └────────────┘
+```
+
+| Serviço | Projeto / imagem | Papel |
+|---|---|---|
+| `starchat.proxy` | `caddy:2` | Único ponto de entrada (portas 443 e 9443), HTTPS com certificado de uma CA interna |
+| `starchat.blazor` | `StarChat.Blazor` | Interface (Blazor Server + MudBlazor) e hub SignalR (`/chatHub`) para o tempo real |
+| `starchat.api` | `StarChat.API` | Regras de negócio: Identity, JWT, mensagens, anexos, migrations |
+| `starchat.db` | `postgres:17` | Usuários e mensagens |
+| `starchat.storage` | `rustfs/rustfs` | Armazenamento de anexos compatível com S3 |
+| — | `StarChat.Core` | DTOs e `Result<T>` compartilhados |
+| — | `StarChat.Tests` | Testes de unidade (xUnit) |
+
+Só as portas **443** e **9443** ficam abertas na máquina; API, banco e storage ficam na rede interna do Docker.
+Migrations do banco e criação do bucket de anexos são feitas sozinhas quando a API sobe.
+
+## Instalação rápida
+
+### O que você precisa
+
+- **Docker** com Docker Compose (Docker Desktop no Windows/macOS ou Docker Engine no Linux).
+- **Um IP fixo (ou nome) para a máquina** que vai rodar o chat, que os outros dispositivos usarão para acessá-la
+  (ex.: `192.168.0.10`). Reserve esse IP no roteador, porque o certificado e os links de anexos são ligados a ele.
+- Portas **443** e **9443** liberadas no firewall da máquina.
+- PowerShell para o script do passo 2 (já vem no Windows). Sem PowerShell, copie `.env.example` para `.env` e preencha à mão.
+
+### Passo a passo
+
+**1. Baixe o projeto**
+
+```bash
+git clone https://github.com/EnricoGollner/StarChat.git
+cd StarChat
+```
+
+**2. Gere o `.env`** com segredos aleatórios (troque pelo IP da sua máquina):
 
 ```powershell
 ./scripts/new-env.ps1 -HostName 192.168.0.10
 ```
 
-   Ou copie `.env.example` para `.env` e preencha os valores manualmente.
+O arquivo `.env` fica só na sua máquina (está no `.gitignore`). Ele inclui a senha do administrador:
+abra o `.env` e veja `ADMIN_USERNAME` e `ADMIN_PASSWORD`.
 
-2. Suba os serviços:
-
-```bash
-docker compose up --build
-```
-
-3. Acesse `https://<STARCHAT_HOST>` de qualquer dispositivo da mesma rede. Só as portas **443** (app) e **9443**
-   (download de anexos) são publicadas; API, banco e storage ficam na rede interna do Docker.
-
-As migrations do banco e a criação do bucket são feitas automaticamente na inicialização da API.
-
-## Certificado TLS (confiar na CA interna)
-
-O Caddy gera uma CA própria. Para o navegador não alertar, instale o certificado raiz (público, sem chave privada) em cada dispositivo.
-O próprio proxy o serve: abra `https://<STARCHAT_HOST>/ca.crt` no dispositivo (o navegador alerta só nesse primeiro download),
-baixe o arquivo e importe-o como autoridade raiz confiável no sistema/navegador. Isso vale também para a porta 9443,
-senão imagens e anexos não carregam.
-
-No Windows (PowerShell como administrador): `certutil -addstore -f "ROOT" starchat-ca.crt`.
-
-Alternativa pela linha de comando, na máquina do Docker:
+**3. Suba tudo**
 
 ```bash
-docker compose cp starchat.proxy:/data/caddy/pki/authorities/local/root.crt ./caddy-root.crt
+docker compose up -d --build
 ```
 
-Se o volume `caddy_data` for apagado, a CA é recriada e os dispositivos precisam instalar o certificado de novo.
+Na primeira vez demora alguns minutos (build das imagens). Confira se tudo ficou saudável:
+
+```bash
+docker compose ps
+```
+
+**4. Confie no certificado** em cada dispositivo (próxima seção). Sem isso o navegador mostra um aviso
+de segurança e as imagens e anexos não carregam.
+
+**5. Acesse** `https://<IP-configurado>` (ex.: `https://192.168.0.10`), crie sua conta e converse.
+
+### Confiar no certificado (uma vez por dispositivo)
+
+O Caddy cria uma autoridade certificadora própria. Cada dispositivo precisa confiar nela:
+
+1. No dispositivo, abra `https://<IP>/ca.crt`. O navegador avisa de certificado não confiável só neste primeiro
+   download; aceite e baixe o arquivo `starchat-ca.crt` (é só a parte pública, sem chave privada).
+2. Instale como **autoridade raiz confiável**:
+   - **Windows** (PowerShell como administrador): `certutil -addstore -f "ROOT" starchat-ca.crt`
+   - **Android:** Configurações > Segurança > Instalar certificado > Certificado de CA
+   - **iPhone/iPad:** abra o arquivo, instale o perfil e ative em Ajustes > Geral > Sobre > Configurações de Certificado
+   - **Firefox:** Configurações > Certificados > Ver certificados > Autoridades > Importar
+3. Feche e abra o navegador de novo.
+
+Alternativa na máquina do Docker: `docker compose cp starchat.proxy:/data/caddy/pki/authorities/local/root.crt ./caddy-root.crt`.
+
+> Se o volume `caddy_data` for apagado (`docker compose down -v`), a CA é recriada e todos os dispositivos
+> precisam instalar o certificado de novo.
+
+## Usando o chat
+
+- **Cadastro/login:** senha com no mínimo 8 caracteres, com letra minúscula e número. Após 5 tentativas erradas o
+  login fica bloqueado por 5 minutos.
+- **Mensagens:** chegam ao vivo para todos. O histórico é paginado (50 por vez) com o botão "Carregar mensagens anteriores".
+- **Anexos:** até 10 por mensagem, 10 MB cada. Tipos aceitos: PNG, JPG, SVG (sem scripts), PDF, ZIP e RAR. O servidor
+  confere extensão, tipo MIME e o conteúdo real do arquivo. Imagens grandes são reduzidas (até 1280 px) para economizar espaço.
+- **Excluir:** cada pessoa exclui só as próprias mensagens (ícone de lixeira), e os anexos são removidos junto.
+- **Online:** o chat avisa quando alguém entra ou sai.
+- **Sessão:** o login dura 8 horas e é renovado sozinho enquanto você usa o chat.
+
+## Administrador
+
+O administrador pode **apagar todo o chat** (mensagens e anexos) pelo botão "Apagar chat" no topo da tela, que pede confirmação.
+
+- É definido no `.env` por `ADMIN_USERNAME` e `ADMIN_PASSWORD`; o usuário é criado quando a API sobe.
+- Para **promover um usuário que já existe**, coloque o nome dele em `ADMIN_USERNAME` e reinicie a API
+  (`docker compose restart starchat.api`). A senha dele não é alterada.
+- Quem se cadastra pela tela nunca vira administrador.
+- Deixando `ADMIN_USERNAME` em branco, nenhum administrador é criado.
 
 ## Configuração (.env)
 
-Veja `.env.example`. Principais variáveis: `STARCHAT_HOST`, `POSTGRES_*`, `ConnectionString_Database`,
-`JWT_SECRET_KEY` / `JWT_ISSUER` / `JWT_AUDIENCE` / `JWT_EXPIRATION_MINUTES` (padrão 480) e `S3_ACCESS_KEY` /
-`S3_SECRET_KEY` / `S3_BUCKET_NAME`.
+O modelo está em `.env.example`. O `new-env.ps1` preenche tudo com segredos aleatórios.
 
-Fora do Docker, defina os mesmos valores com `dotnet user-secrets` nos dois projetos
-(`Jwt:SecretKey`, `Jwt:Issuer`, `Jwt:Audience`; na API também `ConnectionStrings:Database` e `AWS:S3:*`).
+| Variável | Para quê |
+|---|---|
+| `STARCHAT_HOST` | IP/nome da máquina, como os dispositivos a acessam. Vira o endereço do certificado e dos links de anexos |
+| `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | Banco de dados |
+| `ConnectionString_Database` | String de conexão usada pela API (o host é `starchat.db`) |
+| `JWT_SECRET_KEY` | Segredo de assinatura dos tokens, 32+ caracteres aleatórios. Compartilhado entre API e Blazor |
+| `JWT_ISSUER`, `JWT_AUDIENCE` | Identificação do token |
+| `JWT_EXPIRATION_MINUTES` | Validade do login (opcional, padrão 480) |
+| `ADMIN_USERNAME`, `ADMIN_PASSWORD` | Administrador (opcional) |
+| `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_BUCKET_NAME` | Credenciais e bucket do storage de anexos |
 
-## Segurança e regras
+Se o IP da máquina mudar, atualize `STARCHAT_HOST` e rode `docker compose up -d`: o Caddy emite o certificado para o
+novo endereço e os links de anexos passam a usá-lo. A CA continua a mesma, então os dispositivos não precisam reinstalá-la.
 
-- Login bloqueado por 5 minutos após 5 tentativas falhas.
-- Anexos: até 10 por mensagem, 10 MB cada; tipos PNG, JPG, SVG (sem scripts), PDF, ZIP e RAR, validados no servidor
-  por extensão, MIME e assinatura do conteúdo.
-- Só o autor exclui a própria mensagem. Apagar todo o chat (`DELETE /api/v1/chat`, botão "Apagar chat") é restrito ao papel `Admin`.
-- Administrador: defina `ADMIN_USERNAME` e `ADMIN_PASSWORD` no `.env`; o usuário é criado na subida da API (se já existir, só recebe o papel,
-  sem trocar a senha). Para promover um usuário existente, coloque o nome dele em `ADMIN_USERNAME` e reinicie a API.
-- Histórico paginado (50 mensagens por vez, botão "Carregar mensagens anteriores").
+## Dia a dia
 
-## Testes
+```bash
+docker compose up -d                       # iniciar
+docker compose down                        # parar (os dados continuam nos volumes)
+docker compose logs -f starchat.api        # ver logs (troque pelo serviço desejado)
+docker compose ps                          # estado dos serviços
+git pull && docker compose up -d --build   # atualizar para uma versão nova
+```
+
+Os dados ficam em volumes do Docker: `pg_data` (banco), `storage_data` (anexos), `caddy_data` (a CA) e `dp_keys`
+(chaves de sessão do Blazor). **`docker compose down -v` apaga todos eles**, incluindo o histórico do chat.
+
+## Problemas comuns
+
+| Sintoma | Causa provável e solução |
+|---|---|
+| Navegador alerta "conexão não segura" | Falta instalar a CA do Caddy no dispositivo (veja [Confiar no certificado](#confiar-no-certificado-uma-vez-por-dispositivo)) |
+| O texto aparece, mas imagens e anexos não carregam | A porta 9443 está bloqueada no firewall, ou o `STARCHAT_HOST` não é o endereço que o dispositivo usa |
+| Outro dispositivo não abre o site | Libere as portas 443 e 9443 no firewall da máquina e confira se o IP é o mesmo de `STARCHAT_HOST` |
+| Container reinicia ou não fica `healthy` | `docker compose logs <serviço>`. Na primeira subida a API espera o banco e o storage; aguarde 1–2 minutos |
+| Erro de senha no banco depois de trocar `POSTGRES_PASSWORD` | O Postgres só aplica a senha ao criar o volume. Troque com `ALTER USER` ou recrie o volume (apaga os dados) |
+| Não consigo entrar como administrador | Confira `ADMIN_USERNAME`/`ADMIN_PASSWORD` no `.env` e reinicie a API. Se o usuário já existia com outra senha, vale a senha antiga |
+| Erro 429 no login | Muitas tentativas em pouco tempo (limite global de 30 por minuto). Aguarde um minuto |
+
+## Segurança
+
+- Segredos só no `.env` (fora do git). O histórico do repositório já foi limpo de segredos antigos.
+- Tudo trafega por HTTPS; o hub SignalR exige token JWT e a identidade de quem envia vem do token, não do cliente.
+- Anexos validados no servidor; SVG com scripts, `javascript:` ou eventos `on*` é recusado.
+- Downloads usam URLs pré-assinadas e temporárias do storage.
+- Login com bloqueio por tentativas, senha forte e limite de requisições em login, cadastro e renovação.
+- Apagar todo o chat exige o papel `Admin` (`DELETE /api/v1/chat`).
+- O projeto é pensado para uma **rede local confiável**. Para expor na internet seria preciso um domínio com
+  certificado público e uma revisão de segurança própria.
+
+## Desenvolvimento e testes
+
+Rodar os testes (xUnit; cobrem validação de anexos, compressão de imagens, `Result`, `ChatService` e a criação do
+administrador, usando SQLite em memória e storage simulado):
 
 ```bash
 dotnet test StarChat.Tests
 ```
 
-Cobrem validação de anexos, compressão de imagens, `Result` e o `ChatService` (SQLite em memória, storage simulado).
+Estrutura:
 
-## Operação
+```
+StarChat.API/      API (controllers, serviços, EF Core + migrations, S3)
+StarChat.Blazor/   Interface Blazor Server, hub SignalR e serviços de chat/autenticação
+StarChat.Core/     DTOs e tipos compartilhados
+StarChat.Tests/    Testes de unidade
+Caddyfile          Configuração do proxy (HTTPS, /ca.crt)
+docker-compose.yml Serviços e volumes
+scripts/           new-env.ps1 (gera o .env)
+```
 
-- **Backup** dos dados (banco e anexos):
+Observações:
+
+- `docker compose up` carrega também o `docker-compose.override.yml`, que roda API e Blazor em modo *Development*.
+  Para rodar como produção, use `docker compose -f docker-compose.yml up -d --build`.
+- Fora do Docker, informe os mesmos valores do `.env` com `dotnet user-secrets` nos projetos API e Blazor
+  (`Jwt:SecretKey`, `Jwt:Issuer`, `Jwt:Audience`; na API também `ConnectionStrings:Database`, `AWS:S3:*` e,
+  opcionalmente, `Admin:UserName`/`Admin:Password`). Será preciso ter PostgreSQL e um storage S3 acessíveis.
+- Imagens são comprimidas com SkiaSharp (licença permissiva).
+
+## Backup e rotação de segredos
+
+**Backup** do banco e dos anexos:
 
 ```bash
 docker compose exec starchat.db pg_dump -U <POSTGRES_USER> <POSTGRES_DB> > backup.sql
 docker run --rm -v starchat_storage_data:/data -v "$PWD:/backup" alpine tar czf /backup/storage.tgz -C /data .
 ```
 
-- **Rotação de segredos:** `./scripts/new-env.ps1 -HostName <ip> -Force` gera um `.env` novo. O Postgres só aplica
-  `POSTGRES_PASSWORD` ao criar o volume; em banco existente use `ALTER USER` ou recrie o volume (apaga os dados).
-- **Sessão:** o token JWT é renovado automaticamente (`POST /api/v1/auth/refresh`) quando falta menos de 1 hora para
-  expirar, inclusive nas reconexões do hub.
-- **Senha:** mínimo de 8 caracteres, com letra minúscula e número. Login/cadastro/refresh têm limite de requisições.
-- **Imagens:** são comprimidas com SkiaSharp (licença permissiva), sem dependência de licença comercial.
+**Rotação de segredos:** `./scripts/new-env.ps1 -HostName <ip> -Force` gera um `.env` novo. Como o Postgres só aplica
+`POSTGRES_PASSWORD` ao criar o volume, em um banco existente troque a senha com `ALTER USER` (ou recrie o volume, o
+que apaga os dados). Trocar `JWT_SECRET_KEY` desloga todos os usuários.
+
+## Licença
+
+Veja `LICENSE.txt`.
