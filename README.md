@@ -26,14 +26,20 @@ As migrations do banco e a criação do bucket são feitas automaticamente na in
 
 ## Certificado TLS (confiar na CA interna)
 
-O Caddy gera uma CA própria. Para o navegador não alertar, instale o certificado raiz em cada dispositivo:
+O Caddy gera uma CA própria. Para o navegador não alertar, instale o certificado raiz (público, sem chave privada) em cada dispositivo.
+O próprio proxy o serve: abra `https://<STARCHAT_HOST>/ca.crt` no dispositivo (o navegador alerta só nesse primeiro download),
+baixe o arquivo e importe-o como autoridade raiz confiável no sistema/navegador. Isso vale também para a porta 9443,
+senão imagens e anexos não carregam.
+
+No Windows (PowerShell como administrador): `certutil -addstore -f "ROOT" starchat-ca.crt`.
+
+Alternativa pela linha de comando, na máquina do Docker:
 
 ```bash
 docker compose cp starchat.proxy:/data/caddy/pki/authorities/local/root.crt ./caddy-root.crt
 ```
 
-Importe `caddy-root.crt` como autoridade raiz confiável no sistema/navegador. Isso vale também para a porta 9443,
-senão imagens e anexos não carregam.
+Se o volume `caddy_data` for apagado, a CA é recriada e os dispositivos precisam instalar o certificado de novo.
 
 ## Configuração (.env)
 

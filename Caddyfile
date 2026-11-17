@@ -8,7 +8,19 @@
 # Aplicação (Blazor Server + SignalR/WebSocket)
 https://{$STARCHAT_HOST}:443 {
 	tls internal
-	reverse_proxy starchat.blazor:8080
+
+	# Certificado raiz público (sem chave privada) para instalar nos dispositivos: https://HOST/ca.crt
+	handle /ca.crt {
+		root * /data/caddy/pki/authorities/local
+		rewrite * /root.crt
+		header Content-Type application/x-x509-ca-cert
+		header Content-Disposition `attachment; filename="starchat-ca.crt"`
+		file_server
+	}
+
+	handle {
+		reverse_proxy starchat.blazor:8080
+	}
 }
 
 # Armazenamento de anexos (S3 compatível): URLs pré-assinadas são servidas por aqui.

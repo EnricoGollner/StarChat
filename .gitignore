@@ -365,3 +365,6 @@ MigrationBackup/
 FodyWeavers.xsd
 # Chaves do Data Protection (nunca versionar)
 key-*.xml
+
+# Certificado raiz do Caddy exportado localmente
+caddy-root.crt
