@@ -52,6 +52,14 @@ Fora do Docker, defina os mesmos valores com `dotnet user-secrets` nos dois proj
 - Só o autor exclui a própria mensagem; `DELETE /api/v1/chat` (apagar tudo) só responde em Development.
 - Histórico paginado (50 mensagens por vez, botão "Carregar mensagens anteriores").
 
+## Testes
+
+```bash
+dotnet test StarChat.Tests
+```
+
+Cobrem validação de anexos, compressão de imagens, `Result` e o `ChatService` (SQLite em memória, storage simulado).
+
 ## Operação
 
 - **Backup** dos dados (banco e anexos):

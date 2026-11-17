@@ -5,4 +5,5 @@
   <Project Path="StarChat.API/StarChat.API.csproj" Id="70482fe4-1cc0-41fb-8e96-ca9932188dc7" />
   <Project Path="StarChat.Blazor/StarChat.Blazor.csproj" />
   <Project Path="StarChat.Core/StarChat.Core.csproj" Id="e28b1f11-f5bd-4577-ab90-df0750165a8a" />
+  <Project Path="StarChat.Tests/StarChat.Tests.csproj" />
 </Solution>
