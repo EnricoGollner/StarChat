@@ -60,6 +60,8 @@ services:
       Jwt__SecretKey: ${JWT_SECRET_KEY}
       Jwt__Issuer: ${JWT_ISSUER}
       Jwt__Audience: ${JWT_AUDIENCE}
+      Admin__UserName: ${ADMIN_USERNAME:-}
+      Admin__Password: ${ADMIN_PASSWORD:-}
       Jwt__ExpirationMinutes: ${JWT_EXPIRATION_MINUTES:-480}
       AWS__S3__ServiceUrl: "http://starchat.storage:9000"
       AWS__S3__PublicUrl: "https://${STARCHAT_HOST}:9443"

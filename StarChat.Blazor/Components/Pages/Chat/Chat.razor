@@ -11,6 +11,12 @@
     <MudContainer Class="d-flex mb-4">
         <MudImage Src="images/star_chat_icon.png" Height="50" Alt="Logo" />
         <MudText Typo="Typo.h6" Class="pa-3 border-bottom">Chat Público</MudText>
+        @if (IsAdmin)
+        {
+            <MudSpacer />
+            <MudButton Variant="Variant.Outlined" Color="Color.Error" Size="Size.Small" StartIcon="@Icons.Material.Filled.DeleteSweep"
+                       OnClick="ClearChat" Class="align-self-center">Apagar chat</MudButton>
+        }
     </MudContainer>
 
     <MudGrid>

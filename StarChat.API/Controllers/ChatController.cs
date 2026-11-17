@@ -101,15 +101,11 @@ namespace StarChat.API.Controllers
             return NoContent();
         }
 
-        /// <summary>
-        /// Apaga todo o histórico. Não existe perfil de administrador, então fica disponível apenas em Desenvolvimento.
-        /// </summary>
+        /// <summary>Apaga todo o histórico e os anexos. Restrito ao perfil de administrador.</summary>
         [HttpDelete]
-        public async Task<ActionResult> DeleteAllMessages([FromServices] IWebHostEnvironment environment, CancellationToken cancellationToken)
+        [Authorize(Roles = AppRoles.Admin)]
+        public async Task<ActionResult> DeleteAllMessages(CancellationToken cancellationToken)
         {
-            if (!environment.IsDevelopment())
-                return NotFound();
-
             await chatService.DeleteAllMessages(cancellationToken);
             return NoContent();
         }

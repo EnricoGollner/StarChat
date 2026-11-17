@@ -25,6 +25,7 @@ namespace StarChat.Blazor.Services
         public event Action<UserDTO, ChatMessage>? OnMessageReceived;
         public event Action? OnStateChanged;
         public event Action<long>? OnMessageDeleted;
+        public event Action? OnChatCleared;
 
         public ICollection<UserDTO> ConnectedUsers => MyHubUsers.GetAllUsers();
 
@@ -62,6 +63,12 @@ namespace StarChat.Blazor.Services
             _hubConnection.On<long>("MessageDeleted", messageId =>
             {
                 OnMessageDeleted?.Invoke(messageId);
+                OnStateChanged?.Invoke();
+            });
+
+            _hubConnection.On("ChatCleared", () =>
+            {
+                OnChatCleared?.Invoke();
                 OnStateChanged?.Invoke();
             });
 
@@ -195,6 +202,26 @@ namespace StarChat.Blazor.Services
 
             if (_hubConnection != null)
                 await _hubConnection.InvokeAsync("DeleteMessage", messageId);
+
+            return Result.Ok();
+        }
+
+        /// <summary>Apaga todo o histórico (somente administradores) e avisa os demais clientes.</summary>
+        public async Task<Result> ClearChat()
+        {
+            string? token = await GetValidTokenAsync();
+            if (token == null)
+                return Result.Fail("Usuário não autenticado.");
+            _httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+            var response = await _httpClient.DeleteAsync("chat");
+            if (response.StatusCode == System.Net.HttpStatusCode.Forbidden)
+                return Result.Fail("Somente administradores podem apagar o chat.");
+            if (!response.IsSuccessStatusCode)
+                return Result.Fail("Não foi possível apagar o chat.");
+
+            if (_hubConnection != null)
+                await _hubConnection.InvokeAsync("ClearChat");
 
             return Result.Ok();
         }

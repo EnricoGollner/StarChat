@@ -55,7 +55,9 @@ Fora do Docker, defina os mesmos valores com `dotnet user-secrets` nos dois proj
 - Login bloqueado por 5 minutos após 5 tentativas falhas.
 - Anexos: até 10 por mensagem, 10 MB cada; tipos PNG, JPG, SVG (sem scripts), PDF, ZIP e RAR, validados no servidor
   por extensão, MIME e assinatura do conteúdo.
-- Só o autor exclui a própria mensagem; `DELETE /api/v1/chat` (apagar tudo) só responde em Development.
+- Só o autor exclui a própria mensagem. Apagar todo o chat (`DELETE /api/v1/chat`, botão "Apagar chat") é restrito ao papel `Admin`.
+- Administrador: defina `ADMIN_USERNAME` e `ADMIN_PASSWORD` no `.env`; o usuário é criado na subida da API (se já existir, só recebe o papel,
+  sem trocar a senha). Para promover um usuário existente, coloque o nome dele em `ADMIN_USERNAME` e reinicie a API.
 - Histórico paginado (50 mensagens por vez, botão "Carregar mensagens anteriores").
 
 ## Testes

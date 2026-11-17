@@ -53,6 +53,8 @@ using (var scope = app.Services.CreateScope())
     var db = scope.ServiceProvider.GetRequiredService<AppDBContext>();
     db.Database.Migrate();
 
+    await StarChat.API.Extensions.AdminSeeder.EnsureAdminAsync(scope.ServiceProvider, app.Configuration, app.Logger);
+
     // Em S3 compatível (RustFS) o bucket é criado automaticamente. O storage pode demorar a ficar pronto,
     // então tenta algumas vezes; uma falha aqui não impede a API de subir.
     var storage = scope.ServiceProvider.GetRequiredService<StarChat.API.Services.Interfaces.IFileStorageService>();

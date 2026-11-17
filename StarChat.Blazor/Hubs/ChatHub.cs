@@ -41,6 +41,23 @@ namespace StarChat.Blazor.Hubs
             await Clients.All.SendAsync("MessageDeleted", messageId);
         }
 
+        /// <summary>
+        /// Avisa os clientes que o histórico foi apagado. Só administradores, e somente depois de a API
+        /// confirmar que não restou nenhuma mensagem.
+        /// </summary>
+        [Authorize(Roles = StarChat.Core.AppRoles.Admin, AuthenticationSchemes = JwtBearerDefaults.AuthenticationScheme)]
+        public async Task ClearChat()
+        {
+            HttpClient client = httpClientFactory.CreateClient("BaseClient");
+            client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", GetAccessToken());
+
+            var response = await client.GetAsync("chat?limit=1");
+            if (!response.IsSuccessStatusCode || (await response.Content.ReadAsStringAsync()).Trim() != "[]")
+                throw new HubException("O histórico não foi apagado.");
+
+            await Clients.All.SendAsync("ChatCleared");
+        }
+
         private string GetAccessToken()
         {
             HttpContext? http = Context.GetHttpContext();

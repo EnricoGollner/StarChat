@@ -53,7 +53,7 @@ namespace StarChat.API.Controllers
             }
 
             var user = result.Data!;
-            var token = GenerateToken(user.Id, user.UserName!);
+            var token = GenerateToken(user.Id, user.UserName!, await _authentication.GetRoles(user));
 
             return Ok(new APIResponse<UserToken> {
                 Message = "Login realizado com sucesso",
@@ -110,7 +110,7 @@ namespace StarChat.API.Controllers
         [HttpPost("refresh")]
         [Authorize]
         [EnableRateLimiting("auth")]
-        public IActionResult Refresh()
+        public async Task<IActionResult> Refresh()
         {
             string? id = User.FindFirstValue(ClaimTypes.NameIdentifier);
             string? userName = User.FindFirstValue(ClaimTypes.Name);
@@ -118,15 +118,21 @@ namespace StarChat.API.Controllers
             if (string.IsNullOrEmpty(id) || string.IsNullOrEmpty(userName))
                 return Unauthorized();
 
-            return Ok(new APIResponse<UserToken> { Message = "Token renovado", Data = GenerateToken(id, userName) });
+            // Os papéis são relidos do banco: uma mudança de perfil vale na próxima renovação e usuário removido perde o acesso.
+            IList<string>? roles = await _authentication.GetRoles(id);
+            if (roles == null)
+                return Unauthorized();
+
+            return Ok(new APIResponse<UserToken> { Message = "Token renovado", Data = GenerateToken(id, userName, roles) });
         }
 
-        private UserToken GenerateToken(string userId, string userName)
+        private UserToken GenerateToken(string userId, string userName, IEnumerable<string> roles)
         {
-            Claim[] claims =
+            List<Claim> claims =
             [
                 new Claim(ClaimTypes.NameIdentifier, userId),
                 new Claim(ClaimTypes.Name, userName),
+                .. roles.Select(role => new Claim(ClaimTypes.Role, role)),
             ];
 
             string? jwtSecretKey = _configuration["Jwt:SecretKey"];

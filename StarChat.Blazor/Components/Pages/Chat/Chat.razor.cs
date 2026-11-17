@@ -67,6 +67,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
             ChatService.OnMessageReceived += OnMessageReceived;
             ChatService.OnStateChanged += OnStateChanged;
             ChatService.OnMessageDeleted += OnMessageDeleted;
+            ChatService.OnChatCleared += OnChatCleared;
 
             authState = await AuthStateProvider.GetAuthenticationStateAsync();
             currentUser = new UserDTO
@@ -113,6 +114,31 @@ namespace StarChat.Blazor.Components.Pages.Chat
             Messages.RemoveAll(m => m.Id == messageId);
             BuildChatGroups();
             InvokeAsync(StateHasChanged);
+        }
+
+        public void OnChatCleared()
+        {
+            Messages.Clear();
+            hasMoreMessages = false;
+            BuildChatGroups();
+            InvokeAsync(StateHasChanged);
+        }
+
+        private bool IsAdmin => authState?.User.IsInRole(StarChat.Core.AppRoles.Admin) == true;
+
+        private async Task ClearChat()
+        {
+            bool? confirmed = await DialogService.ShowMessageBox(
+                "Apagar todo o chat",
+                "Todas as mensagens e anexos serão removidos para todos e não poderão ser recuperados. Deseja continuar?",
+                yesText: "Apagar tudo",
+                cancelText: "Cancelar");
+
+            if (confirmed != true) return;
+
+            var result = await ChatService.ClearChat();
+            if (!result.Success)
+                Snackbar.Add(result.Errors[0], Severity.Error);
         }
 
         private async Task LoadOlderMessages()
@@ -374,6 +400,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
             ChatService.OnMessageReceived -= OnMessageReceived;
             ChatService.OnStateChanged -= OnStateChanged;
             ChatService.OnMessageDeleted -= OnMessageDeleted;
+            ChatService.OnChatCleared -= OnChatCleared;
 
             await ChatService.DisposeAsync();
         }

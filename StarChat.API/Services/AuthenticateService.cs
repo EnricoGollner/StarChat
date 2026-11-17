@@ -54,6 +54,14 @@ namespace StarChat.API.Services
             return Result.Fail(errors);
         }
 
+        public async Task<IList<string>?> GetRoles(string userId)
+        {
+            ApplicationUser? user = await _userManager.FindByIdAsync(userId);
+            return user == null ? null : await _userManager.GetRolesAsync(user);
+        }
+
+        public Task<IList<string>> GetRoles(ApplicationUser user) => _userManager.GetRolesAsync(user);
+
         public async Task Logout()
         {
             await _signInManager.SignOutAsync();
