@@ -1,7 +1,5 @@
-﻿using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Formats.Jpeg;
-using SixLabors.ImageSharp.Formats.Png;
-using SixLabors.ImageSharp.Processing;
+﻿using SkiaSharp;
+
 namespace StarChat.API.Utils
 {
     public static class Compressor
@@ -15,53 +13,53 @@ namespace StarChat.API.Utils
             if (!contentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("CompressImage só aceita imagens.");
 
+            var buffer = new MemoryStream();
             input.Position = 0;
+            await input.CopyToAsync(buffer);
 
             if (contentType == "image/svg+xml")
             {
-                var svgOutput = new MemoryStream();
-                await input.CopyToAsync(svgOutput);
-                svgOutput.Position = 0;
-                return svgOutput;
+                buffer.Position = 0;
+                return buffer;
             }
 
-            using var image = await Image.LoadAsync(input);
-
-            if (image.Width > maxWidth)
+            SKEncodedImageFormat format = contentType switch
             {
-                image.Mutate(x =>
-                    x.Resize(new ResizeOptions
-                    {
-                        Mode = ResizeMode.Max,
-                        Size = new Size(maxWidth, 0)
-                    })
-                );
-            }
+                "image/jpeg" or "image/jpg" => SKEncodedImageFormat.Jpeg,
+                "image/png" => SKEncodedImageFormat.Png,
+                _ => throw new NotSupportedException("Formato de imagem não suportado")
+            };
 
-            var output = new MemoryStream();
+            buffer.Position = 0;
+            using SKBitmap source = SKBitmap.Decode(buffer)
+                ?? throw new InvalidDataException("Não foi possível ler a imagem enviada.");
 
-            switch (contentType)
+            SKBitmap bitmap = source;
+            SKBitmap? resized = null;
+
+            if (source.Width > maxWidth)
             {
-                case "image/jpeg":
-                case "image/jpg":
-                    await image.SaveAsync(output, new JpegEncoder
-                    {
-                        Quality = quality
-                    });
-                    break;
-
-                case "image/png":
-                    await image.SaveAsync(output, new PngEncoder
-                    {
-                        CompressionLevel = PngCompressionLevel.BestCompression
-                    });
-                    break;
-                default:
-                    throw new NotSupportedException("Formato de imagem não suportado");
+                int height = (int)Math.Round(source.Height * (maxWidth / (double)source.Width));
+                resized = source.Resize(new SKImageInfo(maxWidth, Math.Max(1, height)), new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
+                if (resized != null)
+                    bitmap = resized;
             }
 
-            output.Position = 0;
-            return output;
+            try
+            {
+                using SKImage image = SKImage.FromBitmap(bitmap);
+                // PNG é sem perdas: o parâmetro de qualidade só vale para JPEG.
+                using SKData encoded = image.Encode(format, format == SKEncodedImageFormat.Jpeg ? quality : 100);
+
+                var output = new MemoryStream();
+                encoded.SaveTo(output);
+                output.Position = 0;
+                return output;
+            }
+            finally
+            {
+                resized?.Dispose();
+            }
         }
     }
 }

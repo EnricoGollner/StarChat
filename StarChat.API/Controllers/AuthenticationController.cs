@@ -1,4 +1,6 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.IdentityModel.Tokens;
 using StarChat.API.Services.Interfaces;
 using StarChat.Core.Data.DTOs;
@@ -23,6 +25,7 @@ namespace StarChat.API.Controllers
             _configuration = configuration;
         }
         [HttpPost]
+        [EnableRateLimiting("auth")]
         public async Task<IActionResult> Login([FromBody] LoginDTO dto)
         {
             if (!ModelState.IsValid)
@@ -50,7 +53,7 @@ namespace StarChat.API.Controllers
             }
 
             var user = result.Data!;
-            var token = GenerateToken(user);
+            var token = GenerateToken(user.Id, user.UserName!);
 
             return Ok(new APIResponse<UserToken> {
                 Message = "Login realizado com sucesso",
@@ -59,6 +62,7 @@ namespace StarChat.API.Controllers
         }
 
         [HttpPost("register")]
+        [EnableRateLimiting("auth")]
         public async Task<IActionResult> CreateUser([FromBody] RegisterDTO dto)
         {
             if (!ModelState.IsValid)
@@ -102,12 +106,27 @@ namespace StarChat.API.Controllers
             });
         }
 
-        private UserToken GenerateToken(ApplicationUser user)
+        /// <summary>Renova o token enquanto o atual ainda e valido (sessao deslizante).</summary>
+        [HttpPost("refresh")]
+        [Authorize]
+        [EnableRateLimiting("auth")]
+        public IActionResult Refresh()
+        {
+            string? id = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            string? userName = User.FindFirstValue(ClaimTypes.Name);
+
+            if (string.IsNullOrEmpty(id) || string.IsNullOrEmpty(userName))
+                return Unauthorized();
+
+            return Ok(new APIResponse<UserToken> { Message = "Token renovado", Data = GenerateToken(id, userName) });
+        }
+
+        private UserToken GenerateToken(string userId, string userName)
         {
             Claim[] claims =
             [
-                new Claim(ClaimTypes.NameIdentifier, user.Id),
-                new Claim(ClaimTypes.Name, user.UserName!),
+                new Claim(ClaimTypes.NameIdentifier, userId),
+                new Claim(ClaimTypes.Name, userName),
             ];
 
             string? jwtSecretKey = _configuration["Jwt:SecretKey"];

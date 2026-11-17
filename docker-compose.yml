@@ -15,8 +15,10 @@ services:
       - caddy_data:/data
       - caddy_config:/config
     depends_on:
-      - starchat.blazor
-      - starchat.storage
+      starchat.blazor:
+        condition: service_healthy
+      starchat.storage:
+        condition: service_healthy
     networks:
       - starchat-network
     restart: unless-stopped
@@ -34,7 +36,13 @@ services:
       Jwt__Issuer: ${JWT_ISSUER}
       Jwt__Audience: ${JWT_AUDIENCE}
     depends_on:
-      - starchat.api
+      starchat.api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/127.0.0.1/8080' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
     volumes:
       - dp_keys:/var/dpkeys/
     networks:
@@ -63,7 +71,12 @@ services:
       starchat.db:
         condition: service_healthy
       starchat.storage:
-        condition: service_started
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/127.0.0.1/5000' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
     networks:
       - starchat-network
 
@@ -75,7 +88,8 @@ services:
       - storage_data:/data
 
   starchat.storage:
-    image: rustfs/rustfs:latest
+    # Versão fixada por digest para builds reprodutíveis (atualize conscientemente ao subir de versão).
+    image: rustfs/rustfs@sha256:ee717072290bec9b11abfc0365f8310b00df1cd9b3639943edae47bdef05044a
     container_name: starchat.storage
     command: /data
     environment:
@@ -83,6 +97,11 @@ services:
       RUSTFS_SECRET_KEY: ${S3_SECRET_KEY}
       RUSTFS_ADDRESS: ":9000"
       RUSTFS_CONSOLE_ENABLE: "false"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:9000/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
     depends_on:
       starchat.storage.init:
         condition: service_completed_successfully

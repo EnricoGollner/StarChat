@@ -48,7 +48,7 @@ namespace StarChat.Blazor.Services
             _hubConnection = new HubConnectionBuilder()
                 .WithUrl($"{_hubBaseUrl.TrimEnd('/')}/chatHub", options =>
                 {
-                    options.AccessTokenProvider = () => _tokenProvider.GetTokenAsync();
+                    options.AccessTokenProvider = () => GetValidTokenAsync();
                 })
                 .WithAutomaticReconnect()
                 .Build();
@@ -73,6 +73,45 @@ namespace StarChat.Blazor.Services
                     _snackbar.Add($"{userName} saiu do chat", Severity.Error);
                 OnStateChanged?.Invoke();
             });
+        }
+
+        /// <summary>
+        /// Devolve o token atual, renovando-o na API quando falta menos de 1 hora para expirar. Assim a reconexão
+        /// do hub e o envio de mensagens não falham durante uma sessão longa.
+        /// </summary>
+        private async Task<string?> GetValidTokenAsync()
+        {
+            string? token = await _tokenProvider.GetTokenAsync();
+            if (token == null) return null;
+
+            try
+            {
+                string? exp = JWTParser.ParseClaimsFromJwt(token).FirstOrDefault(c => c.Type == "exp")?.Value;
+
+                if (long.TryParse(exp, out long seconds)
+                    && DateTimeOffset.FromUnixTimeSeconds(seconds) - DateTimeOffset.UtcNow < TimeSpan.FromHours(1))
+                {
+                    using var request = new HttpRequestMessage(HttpMethod.Post, "auth/refresh");
+                    request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+                    var response = await _httpClient.SendAsync(request);
+                    if (response.IsSuccessStatusCode)
+                    {
+                        var body = await response.Content.ReadFromJsonAsync<APIResponse<UserToken>>();
+                        if (!string.IsNullOrEmpty(body?.Data?.Token))
+                        {
+                            await _tokenProvider.SetTokenAsync(body.Data.Token);
+                            return body.Data.Token;
+                        }
+                    }
+                }
+            }
+            catch
+            {
+                // Falha na renovação: segue com o token atual.
+            }
+
+            return token;
         }
 
         public async Task<Result> JoinChatAsync(UserDTO user)
@@ -192,7 +231,7 @@ namespace StarChat.Blazor.Services
 
         public async Task<Result<ChatMessage>> PersistMessage(MultipartFormDataContent multipartMessage)
         {
-            string? token = await _tokenProvider.GetTokenAsync();
+            string? token = await GetValidTokenAsync();
             if (token == null)
                 return Result<ChatMessage>.Fail("Usuário não autenticado.");
             _httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);

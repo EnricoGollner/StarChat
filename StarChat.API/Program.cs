@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using StarChat.API.Extensions;
 using StarChat.API.Data;
@@ -16,6 +17,18 @@ builder.Services.AddInfrastructureSwagger();
 
 builder.Services.AddControllers();
 
+// Limita login/cadastro/refresh. Todas as chamadas chegam do Blazor (mesmo IP), então o limite é global.
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddFixedWindowLimiter("auth", limiter =>
+    {
+        limiter.PermitLimit = 30;
+        limiter.Window = TimeSpan.FromMinutes(1);
+        limiter.QueueLimit = 0;
+    });
+});
+
 builder.Services.AddEndpointsApiExplorer();
 
 var app = builder.Build();
@@ -32,7 +45,6 @@ if (app.Environment.IsDevelopment())
     });
     app.MapSwagger();
 
-     app.UseHttpsRedirection();
 }
 
 // As migrations são aplicadas em qualquer ambiente para que o banco seja criado na primeira execução.
@@ -61,6 +73,7 @@ using (var scope = app.Services.CreateScope())
 
 app.UseStatusCodePages();
 app.UseRouting();
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 

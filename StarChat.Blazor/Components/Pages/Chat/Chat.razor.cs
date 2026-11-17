@@ -120,6 +120,10 @@ namespace StarChat.Blazor.Components.Pages.Chat
             if (_loadingMore || Messages.Count == 0) return;
             _loadingMore = true;
 
+            // Guarda a altura atual para manter a posição de leitura depois de inserir mensagens no topo.
+            double previousHeight = await JSRuntime.InvokeAsync<double>("eval",
+                "(function(){const el=document.querySelector('.chat-messages');return el?el.scrollHeight:0;})()");
+
             string? token = await TokenProvider.GetTokenAsync();
             var result = await ChatService.GetMessages(token, before: Messages.Min(m => m.Id));
 
@@ -128,6 +132,10 @@ namespace StarChat.Blazor.Components.Pages.Chat
                 Messages.InsertRange(0, result.Data!);
                 hasMoreMessages = result.Data!.Count >= ChatService.PageSize;
                 BuildChatGroups();
+
+                StateHasChanged();
+                await JSRuntime.InvokeVoidAsync("eval",
+                    $"setTimeout(() => {{ const el = document.querySelector('.chat-messages'); if (el) el.scrollTop += el.scrollHeight - {previousHeight.ToString(System.Globalization.CultureInfo.InvariantCulture)}; }}, 80)");
             }
             else
             {

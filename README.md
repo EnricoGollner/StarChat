@@ -52,6 +52,18 @@ Fora do Docker, defina os mesmos valores com `dotnet user-secrets` nos dois proj
 - Só o autor exclui a própria mensagem; `DELETE /api/v1/chat` (apagar tudo) só responde em Development.
 - Histórico paginado (50 mensagens por vez, botão "Carregar mensagens anteriores").
 
-## Pendências
+## Operação
 
-Veja [docs/PENDENCIAS.md](docs/PENDENCIAS.md).
+- **Backup** dos dados (banco e anexos):
+
+```bash
+docker compose exec starchat.db pg_dump -U <POSTGRES_USER> <POSTGRES_DB> > backup.sql
+docker run --rm -v starchat_storage_data:/data -v "$PWD:/backup" alpine tar czf /backup/storage.tgz -C /data .
+```
+
+- **Rotação de segredos:** `./scripts/new-env.ps1 -HostName <ip> -Force` gera um `.env` novo. O Postgres só aplica
+  `POSTGRES_PASSWORD` ao criar o volume; em banco existente use `ALTER USER` ou recrie o volume (apaga os dados).
+- **Sessão:** o token JWT é renovado automaticamente (`POST /api/v1/auth/refresh`) quando falta menos de 1 hora para
+  expirar, inclusive nas reconexões do hub.
+- **Senha:** mínimo de 8 caracteres, com letra minúscula e número. Login/cadastro/refresh têm limite de requisições.
+- **Imagens:** são comprimidas com SkiaSharp (licença permissiva), sem dependência de licença comercial.
