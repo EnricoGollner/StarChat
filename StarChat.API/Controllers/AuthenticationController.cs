@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Authorization;
+Ôªøusing Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.IdentityModel.Tokens;
@@ -37,7 +37,7 @@ namespace StarChat.API.Controllers
 
                 return BadRequest(new APIResponse<List<string>>
                 {
-                    Message = "Dados inv·lidos",
+                    Message = "Dados inv√°lidos",
                     Data = errors
                 });
             }
@@ -47,7 +47,7 @@ namespace StarChat.API.Controllers
             {
                 return Unauthorized(new APIResponse<List<string>>
                 {
-                    Message = "Usu·rio ou senha inv·lidos",
+                    Message = "Usu√°rio ou senha inv√°lidos",
                     Data = result.Errors.ToList()
                 });
             }
@@ -74,7 +74,7 @@ namespace StarChat.API.Controllers
 
                 return BadRequest(new APIResponse<List<string>>
                 {
-                    Message = "Dados inv·lidos",
+                    Message = "Dados inv√°lidos",
                     Data = errors
                 });
             }
@@ -82,8 +82,8 @@ namespace StarChat.API.Controllers
             if (dto.Password != dto.ConfirmPassword)
             {
                 return BadRequest(new APIResponse<List<string>> {
-                    Message = "Erro de validaÁ„o",
-                    Data = ["As senhas n„o conferem"]
+                    Message = "Erro de valida√ß√£o",
+                    Data = ["As senhas n√£o conferem"]
                 });
             }
 
@@ -95,13 +95,13 @@ namespace StarChat.API.Controllers
                     StatusCodes.Status201Created,
                     new APIResponse<object>
                     {
-                        Message = "Usu·rio criado com sucesso"
+                        Message = "Usu√°rio criado com sucesso"
                     }
                 );
             }
 
             return BadRequest(new APIResponse<List<string>> {
-                Message = "Erro ao criar usu·rio",
+                Message = "Erro ao criar usu√°rio",
                 Data = result.Errors.ToList()
             });
         }
@@ -118,7 +118,7 @@ namespace StarChat.API.Controllers
             if (string.IsNullOrEmpty(id) || string.IsNullOrEmpty(userName))
                 return Unauthorized();
 
-            // Os papÈis s„o relidos do banco: uma mudanÁa de perfil vale na prÛxima renovaÁ„o e usu·rio removido perde o acesso.
+            // Os pap√©is s√£o relidos do banco: uma mudan√ßa de perfil vale na pr√≥xima renova√ß√£o e usu√°rio removido perde o acesso.
             IList<string>? roles = await _authentication.GetRoles(id);
             if (roles == null)
                 return Unauthorized();
@@ -137,7 +137,7 @@ namespace StarChat.API.Controllers
 
             string? jwtSecretKey = _configuration["Jwt:SecretKey"];
             if (string.IsNullOrWhiteSpace(jwtSecretKey))
-                throw new InvalidOperationException("ConfiguraÁ„o 'Jwt:SecretKey' n„o foi definida ou est· vazia");
+                throw new InvalidOperationException("Configura√ß√£o 'Jwt:SecretKey' n√£o foi definida ou est√° vazia");
 
             SymmetricSecurityKey privateKey = new(Encoding.UTF8.GetBytes(jwtSecretKey));
             SigningCredentials credentials = new(privateKey, SecurityAlgorithms.HmacSha256);

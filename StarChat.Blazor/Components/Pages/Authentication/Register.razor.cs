@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Components;
+﻿using Microsoft.AspNetCore.Components;
 using MudBlazor;
 using StarChat.Blazor.Services;
 using StarChat.Core.Data.DTOs.Authentication;
@@ -76,7 +76,7 @@ namespace StarChat.Blazor.Components.Pages.Authentication
 
             if (!result.Success)
             {
-                Snackbar.Add("Erro ao autenticar usu�rio.", Severity.Error);
+                Snackbar.Add("Erro ao autenticar usuário.", Severity.Error);
                 _loading = false;
                 Navigation.NavigateTo("/");
                 return;

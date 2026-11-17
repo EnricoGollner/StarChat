@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Components;
+Ôªøusing Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 using MudBlazor;
 using StarChat.Blazor.Data.Entity;
@@ -81,7 +81,7 @@ namespace StarChat.Blazor.Components.Pages.Chat.Dialogs
         private string BuildErrorMessage(List<string> invalidFiles)
         {
             var sb = new StringBuilder();
-            sb.AppendLine("<strong>Arquivo(s) inv·lido(s):</strong>");
+            sb.AppendLine("<strong>Arquivo(s) inv√°lido(s):</strong>");
 
             sb.AppendLine("<ul style='margin: 8px 0; padding-left: 20px;'>");
             foreach (var file in invalidFiles)
@@ -91,7 +91,7 @@ namespace StarChat.Blazor.Components.Pages.Chat.Dialogs
             sb.AppendLine("</ul>");
 
             sb.AppendLine("<strong>Tipos permitidos:</strong> PNG, JPG, SVG, PDF, ZIP, RAR");
-            sb.AppendLine("<strong>Tamanho m·ximo:</strong> 10 MB");
+            sb.AppendLine("<strong>Tamanho m√°ximo:</strong> 10 MB");
 
             return sb.ToString();
         }
@@ -105,9 +105,9 @@ namespace StarChat.Blazor.Components.Pages.Chat.Dialogs
 
             var extension = Path.GetExtension(file.Name).ToLowerInvariant();
             if (!_allowedExtensions.Contains(extension))
-                reasons.Add("extens„o n„o permitida");
+                reasons.Add("extens√£o n√£o permitida");
             else if (!_allowedTypes.Contains(file.ContentType))
-                reasons.Add("tipo MIME n„o permitido");
+                reasons.Add("tipo MIME n√£o permitido");
 
             return reasons.Any()
                 ? $"{file.Name} ({string.Join(", ", reasons)})"
