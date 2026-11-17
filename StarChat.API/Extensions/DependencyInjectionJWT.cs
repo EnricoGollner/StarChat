@@ -1,5 +1,7 @@
 ﻿using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
+using StarChat.API.Services.Interfaces;
+using System.Security.Claims;
 using System.Text;
 
 namespace StarChat.API.Extensions
@@ -31,9 +33,44 @@ namespace StarChat.API.Extensions
                     IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSecretKey)),
                     ClockSkew = TimeSpan.Zero
                 };
+
+                // Os papéis do token podem estar desatualizados (o token dura horas): a cada requisição eles são relidos
+                // do banco, então promover/rebaixar um usuário vale na hora e usuário removido perde o acesso.
+                options.Events = new JwtBearerEvents
+                {
+                    OnTokenValidated = async context =>
+                    {
+                        var authentication = context.HttpContext.RequestServices.GetRequiredService<IAuthenticateService>();
+
+                        if (!await SyncRolesAsync(context.Principal, authentication.GetRoles))
+                            context.Fail("Usuário não existe mais.");
+                    }
+                };
             });
 
             return services;
+        }
+
+        /// <summary>
+        /// Troca os papéis do token pelos papéis atuais do banco. Retorna false quando o usuário não existe mais.
+        /// </summary>
+        public static async Task<bool> SyncRolesAsync(ClaimsPrincipal? principal, Func<string, Task<IList<string>?>> getRoles)
+        {
+            string? userId = principal?.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (principal?.Identity is not ClaimsIdentity identity || string.IsNullOrEmpty(userId))
+                return false;
+
+            IList<string>? roles = await getRoles(userId);
+            if (roles == null)
+                return false;
+
+            foreach (Claim stale in identity.FindAll(identity.RoleClaimType).ToList())
+                identity.RemoveClaim(stale);
+
+            foreach (string role in roles)
+                identity.AddClaim(new Claim(identity.RoleClaimType, role));
+
+            return true;
         }
     }
 }

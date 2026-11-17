@@ -141,6 +141,13 @@ namespace StarChat.Blazor.Components.Pages.Chat
                 Snackbar.Add(result.Errors[0], Severity.Error);
         }
 
+        private async Task ShowManageAdminsDialog()
+        {
+            await DialogService.ShowAsync<ManageAdminsDialog>(
+                "Administradores",
+                new DialogOptions { CloseOnEscapeKey = true, CloseButton = true, MaxWidth = MaxWidth.Small, FullWidth = true });
+        }
+
         private async Task LoadOlderMessages()
         {
             if (_loadingMore || Messages.Count == 0) return;

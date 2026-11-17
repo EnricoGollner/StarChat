@@ -56,6 +56,7 @@ namespace StarChat.API.Extensions
 
             services.AddScoped<IAuthenticateService, AuthenticateService>();
             services.AddScoped<IChatService, ChatService>();
+            services.AddScoped<IUserAdminService, UserAdminService>();
 
             return services;
         }

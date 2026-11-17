@@ -60,6 +60,7 @@ builder.Services.AddHttpClient("BaseClient", client =>
 
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<ChatService>();
+builder.Services.AddScoped<UserAdminService>();
 
 builder.Services.AddScoped<ITokenProvider, TokenProvider>();
 builder.Services.AddScoped<AuthenticationStateProvider, APIAuthenticationStateProvider>();

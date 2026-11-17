@@ -14,6 +14,8 @@
         @if (IsAdmin)
         {
             <MudSpacer />
+            <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" StartIcon="@Icons.Material.Filled.AdminPanelSettings"
+                       OnClick="ShowManageAdminsDialog" Class="align-self-center mr-2">Administradores</MudButton>
             <MudButton Variant="Variant.Outlined" Color="Color.Error" Size="Size.Small" StartIcon="@Icons.Material.Filled.DeleteSweep"
                        OnClick="ClearChat" Class="align-self-center">Apagar chat</MudButton>
         }
