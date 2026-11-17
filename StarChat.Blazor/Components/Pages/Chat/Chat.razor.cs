@@ -95,8 +95,21 @@ namespace StarChat.Blazor.Components.Pages.Chat
 
             BuildChatGroups();
 
+            await BlockEnterNewLineAsync();
             await SendMessageTextField.FocusAsync();
             await ScrollToBottom();
+        }
+
+        /// <summary>Impede que o Enter (sem Shift) insira uma quebra de linha no campo; o envio é feito em <see cref="HandleKeyDown"/>.</summary>
+        private async Task BlockEnterNewLineAsync()
+        {
+            await JSRuntime.InvokeVoidAsync("eval",
+                @"if (!window.__chatEnterBlocked) {
+                    window.__chatEnterBlocked = true;
+                    document.addEventListener('keydown', e => {
+                        if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.target.closest && e.target.closest('.chat-input')) e.preventDefault();
+                    }, true);
+                }");
         }
 
         #endregion
@@ -265,7 +278,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
             if (e.Key == "Enter" && !e.ShiftKey && !string.IsNullOrWhiteSpace(messageInput))
             {
                 await SendMessage();
-                await SendMessageTextField.Clear();
+                await SendMessageTextField.FocusAsync();
             }
         }
 

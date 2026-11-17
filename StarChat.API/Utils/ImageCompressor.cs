@@ -25,7 +25,7 @@ namespace StarChat.API.Utils
 
             SKEncodedImageFormat format = contentType switch
             {
-                "image/jpeg" or "image/jpg" => SKEncodedImageFormat.Jpeg,
+                "image/jpeg" or "image/jpg" or "image/pjpeg" or "image/jfif" => SKEncodedImageFormat.Jpeg,
                 "image/png" => SKEncodedImageFormat.Png,
                 _ => throw new NotSupportedException("Formato de imagem não suportado")
             };

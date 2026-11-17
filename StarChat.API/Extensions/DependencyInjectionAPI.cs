@@ -24,6 +24,7 @@ namespace StarChat.API.Extensions
             services.AddIdentity<ApplicationUser, IdentityRole>(options =>
             {
                 options.User.RequireUniqueEmail = false;
+                options.User.AllowedUserNameCharacters = string.Empty; // qualquer caractere é aceito no nome de usuário
                 options.SignIn.RequireConfirmedAccount = false;
                 options.Password.RequireDigit = true;
                 options.Password.RequireLowercase = true;

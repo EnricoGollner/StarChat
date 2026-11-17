@@ -40,7 +40,7 @@
                         }
 
                         <MudChat ChatPosition="@(isMine? ChatBubblePosition.End: ChatBubblePosition.Start)">
-                            <MudAvatar Variant="Variant.Filled" Color="Color.Primary">@firstGroup.UserName.Substring(0, 2).ToUpper()</MudAvatar>
+                            <MudAvatar Variant="Variant.Filled" Color="Color.Primary">@(firstGroup.UserName.Length > 2 ? firstGroup.UserName[..2].ToUpper() : firstGroup.UserName.ToUpper())</MudAvatar>
 
                             <MudChatHeader Name="@firstGroup.UserName.ToUpper()" />
 
@@ -204,7 +204,7 @@
                               Lines=1
                               MaxLines=4
                               Variant="Variant.Outlined"
-                              Class="flex-grow-1"
+                              Class="flex-grow-1 chat-input"
                               Immediate="true"
                               OnKeyDown="HandleKeyDown"
                               Counter="1000"

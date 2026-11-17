@@ -8,8 +8,10 @@ services:
     environment:
       STARCHAT_HOST: ${STARCHAT_HOST}
     ports:
+      - "80:80"     # aplicação (Blazor) por HTTP
       - "443:443"   # aplicação (Blazor)
       - "9443:9443" # armazenamento de anexos (S3 compatível)
+      - "9080:9080" # anexos por HTTP
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data

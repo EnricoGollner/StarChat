@@ -182,7 +182,7 @@ namespace StarChat.Blazor.Services
                        ContentType = m.ContentType,
                        Size = m.Size,
                        StorageKey = m.StorageKey,
-                       PresignedURL = m.PresignedURL
+                       PresignedURL = AdaptUrlToPageScheme(m.PresignedURL)
                     }).ToList(),
                     SentAt = message.SentAt,
                 });
@@ -264,6 +264,22 @@ namespace StarChat.Blazor.Services
                 await _hubConnection.InvokeAsync("NotifyRolesChanged", userId);
         }
 
+        /// <summary>
+        /// Quando a página é acessada por HTTP, o navegador bloqueia anexos vindos de HTTPS (conteúdo misto);
+        /// nesse caso troca o endereço assinado (https:9443) pelo equivalente HTTP do proxy (http:9080).
+        /// </summary>
+        private PressignedURL AdaptUrlToPageScheme(PressignedURL url)
+        {
+            if (_navigationManager.BaseUri.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+                && url.URL.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+                && url.URL.Contains(":9443/", StringComparison.Ordinal))
+            {
+                url.URL = "http://" + url.URL["https://".Length..].Replace(":9443/", ":9080/", StringComparison.Ordinal);
+            }
+
+            return url;
+        }
+
         public async Task<Result<PressignedURL>> GetAttachmentURL(string attachmentKey, string? token)
         {
             _httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
@@ -276,7 +292,7 @@ namespace StarChat.Blazor.Services
             if (response == null)
                 return Result<PressignedURL>.Fail("Resposta inválida vinda do servidor.");
 
-            return Result<PressignedURL>.Ok(response);
+            return Result<PressignedURL>.Ok(AdaptUrlToPageScheme(response));
         }
 
         public async Task<Result> SendMessage(UserDTO user, MultipartFormDataContent multipartMessage)
@@ -327,7 +343,7 @@ namespace StarChat.Blazor.Services
                     ContentType = a.ContentType,
                     Size = a.Size,
                     StorageKey = a.StorageKey,
-                    PresignedURL = a.PresignedURL
+                    PresignedURL = AdaptUrlToPageScheme(a.PresignedURL)
                 }).ToList(),
                 SentAt = messageResponse.SentAt,
             });

@@ -51,7 +51,7 @@ anexos (imagens, PDF, ZIP...), aviso de quem entra e sai e um perfil de administ
 | — | `StarChat.Core` | DTOs e `Result<T>` compartilhados |
 | — | `StarChat.Tests` | Testes de unidade (xUnit) |
 
-Só as portas **443** e **9443** ficam abertas na máquina; API, banco e storage ficam na rede interna do Docker.
+Só as portas **80**, **443**, **9080** e **9443** ficam abertas na máquina (80 e 9080 = acesso por HTTP; 443 e 9443 = HTTPS); API, banco e storage ficam na rede interna do Docker.
 Migrations do banco e criação do bucket de anexos são feitas sozinhas quando a API sobe.
 
 ## Instalação rápida
@@ -61,7 +61,7 @@ Migrations do banco e criação do bucket de anexos são feitas sozinhas quando 
 - **Docker** com Docker Compose (Docker Desktop no Windows/macOS ou Docker Engine no Linux).
 - **Um IP fixo (ou nome) para a máquina** que vai rodar o chat, que os outros dispositivos usarão para acessá-la
   (ex.: `192.168.0.10`). Reserve esse IP no roteador, porque o certificado e os links de anexos são ligados a ele.
-- Portas **443** e **9443** liberadas no firewall da máquina.
+- Portas **80**, **443**, **9080** e **9443** liberadas no firewall da máquina.
 - PowerShell para o script do passo 2 (já vem no Windows). Sem PowerShell, copie `.env.example` para `.env` e preencha à mão.
 
 ### Passo a passo
@@ -175,7 +175,7 @@ Os dados ficam em volumes do Docker: `pg_data` (banco), `storage_data` (anexos),
 |---|---|
 | Navegador alerta "conexão não segura" | Falta instalar a CA do Caddy no dispositivo (veja [Confiar no certificado](#confiar-no-certificado-uma-vez-por-dispositivo)) |
 | O texto aparece, mas imagens e anexos não carregam | A porta 9443 está bloqueada no firewall, ou o `STARCHAT_HOST` não é o endereço que o dispositivo usa |
-| Outro dispositivo não abre o site | Libere as portas 443 e 9443 no firewall da máquina e confira se o IP é o mesmo de `STARCHAT_HOST` |
+| Outro dispositivo não abre o site | Libere as portas 80, 443, 9080 e 9443 no firewall da máquina e confira se o IP é o mesmo de `STARCHAT_HOST` |
 | Container reinicia ou não fica `healthy` | `docker compose logs <serviço>`. Na primeira subida a API espera o banco e o storage; aguarde 1–2 minutos |
 | Erro de senha no banco depois de trocar `POSTGRES_PASSWORD` | O Postgres só aplica a senha ao criar o volume. Troque com `ALTER USER` ou recrie o volume (apaga os dados) |
 | Não consigo entrar como administrador | Confira `ADMIN_USERNAME`/`ADMIN_PASSWORD` no `.env` e reinicie a API. Se o usuário já existia com outra senha, vale a senha antiga |

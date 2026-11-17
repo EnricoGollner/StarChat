@@ -5,7 +5,22 @@
 	default_sni {$STARCHAT_HOST}
 }
 
-# Aplicação (Blazor Server + SignalR/WebSocket)
+# Aplicação (Blazor Server + SignalR/WebSocket) também por HTTP simples (sem redirecionar para HTTPS).
+http://{$STARCHAT_HOST}:80 {
+	handle /ca.crt {
+		root * /data/caddy/pki/authorities/local
+		rewrite * /root.crt
+		header Content-Type application/x-x509-ca-cert
+		header Content-Disposition `attachment; filename="starchat-ca.crt"`
+		file_server
+	}
+
+	handle {
+		reverse_proxy starchat.blazor:8080
+	}
+}
+
+# Aplicação (Blazor Server + SignalR/WebSocket) por HTTPS
 https://{$STARCHAT_HOST}:443 {
 	tls internal
 
@@ -27,4 +42,12 @@ https://{$STARCHAT_HOST}:443 {
 https://{$STARCHAT_HOST}:9443 {
 	tls internal
 	reverse_proxy starchat.storage:9000
+}
+
+# Anexos por HTTP (páginas HTTP não podem carregar anexos HTTPS). A URL é assinada para o host:9443,
+# então o Host é reescrito para o mesmo valor para a assinatura continuar válida.
+http://{$STARCHAT_HOST}:9080 {
+	reverse_proxy starchat.storage:9000 {
+		header_up Host {$STARCHAT_HOST}:9443
+	}
 }

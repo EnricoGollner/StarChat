@@ -15,6 +15,7 @@ namespace StarChat.API.Utils
             [".png"] = ["image/png"],
             [".jpg"] = ["image/jpeg", "image/jpg"],
             [".jpeg"] = ["image/jpeg", "image/jpg"],
+            [".jfif"] = ["image/jpeg", "image/jpg", "image/pjpeg", "image/jfif"],
             [".svg"] = ["image/svg+xml"],
             [".pdf"] = ["application/pdf"],
             [".zip"] = [Zip, "application/x-zip-compressed", Octet],
@@ -26,12 +27,13 @@ namespace StarChat.API.Utils
             [".png"] = [[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]],
             [".jpg"] = [[0xFF, 0xD8, 0xFF]],
             [".jpeg"] = [[0xFF, 0xD8, 0xFF]],
+            [".jfif"] = [[0xFF, 0xD8, 0xFF]],
             [".pdf"] = [[0x25, 0x50, 0x44, 0x46, 0x2D]],
             [".zip"] = [[0x50, 0x4B, 0x03, 0x04], [0x50, 0x4B, 0x05, 0x06]],
             [".rar"] = [[0x52, 0x61, 0x72, 0x21, 0x1A, 0x07]],
         };
 
-        public static string AllowedExtensionsDescription => "PNG, JPG, SVG, PDF, ZIP, RAR";
+        public static string AllowedExtensionsDescription => "PNG, JPG, JFIF, SVG, PDF, ZIP, RAR";
 
         /// <returns>Mensagem de erro, ou null quando o arquivo é válido.</returns>
         public static async Task<string?> ValidateAsync(IFormFile file, CancellationToken cancellationToken)

@@ -25,6 +25,8 @@ namespace StarChat.Blazor.Components.Pages.Chat.Dialogs
         private static readonly HashSet<string> _allowedTypes = [
             "image/png",
             "image/jpeg",
+            "image/pjpeg",
+            "image/jfif",
             "image/svg+xml",
             "application/pdf",
             "application/zip",
@@ -33,7 +35,7 @@ namespace StarChat.Blazor.Components.Pages.Chat.Dialogs
             "application/octet-stream"
         ];
         private static readonly HashSet<string> _allowedExtensions = [
-            ".png", ".jpg", ".jpeg", ".svg", ".pdf", ".zip", ".rar"
+            ".png", ".jpg", ".jpeg", ".jfif", ".svg", ".pdf", ".zip", ".rar"
         ];
 
         private async Task OnFilesChanged(InputFileChangeEventArgs e)
