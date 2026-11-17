@@ -26,6 +26,7 @@ namespace StarChat.Blazor.Services
         public event Action? OnStateChanged;
         public event Action<long>? OnMessageDeleted;
         public event Action? OnChatCleared;
+        public event Action? OnRolesChanged;
 
         public ICollection<UserDTO> ConnectedUsers => MyHubUsers.GetAllUsers();
 
@@ -70,6 +71,11 @@ namespace StarChat.Blazor.Services
             {
                 OnChatCleared?.Invoke();
                 OnStateChanged?.Invoke();
+            });
+
+            _hubConnection.On("RolesChanged", () =>
+            {
+                OnRolesChanged?.Invoke();
             });
 
             _hubConnection.On<string, bool>("UserConnection", (userName, join) =>
@@ -224,6 +230,38 @@ namespace StarChat.Blazor.Services
                 await _hubConnection.InvokeAsync("ClearChat");
 
             return Result.Ok();
+        }
+
+        /// <summary>Papéis atuais do usuário, consultados na API (o token pode estar desatualizado).</summary>
+        public async Task<Result<IReadOnlyList<string>>> GetRolesAsync()
+        {
+            try
+            {
+                string? token = await GetValidTokenAsync();
+                if (token == null)
+                    return Result<IReadOnlyList<string>>.Fail("Usuário não autenticado.");
+
+                using var request = new HttpRequestMessage(HttpMethod.Get, "auth/roles");
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+                var response = await _httpClient.SendAsync(request);
+                if (!response.IsSuccessStatusCode)
+                    return Result<IReadOnlyList<string>>.Fail("Não foi possível consultar o perfil do usuário.");
+
+                var body = await response.Content.ReadFromJsonAsync<APIResponse<List<string>>>();
+                return Result<IReadOnlyList<string>>.Ok(body?.Data ?? []);
+            }
+            catch (Exception ex)
+            {
+                return Result<IReadOnlyList<string>>.Fail(ex.Message);
+            }
+        }
+
+        /// <summary>Avisa o usuário de que o perfil dele mudou, para a tela dele se atualizar na hora.</summary>
+        public async Task NotifyRolesChangedAsync(string userId)
+        {
+            if (_hubConnection?.State == HubConnectionState.Connected)
+                await _hubConnection.InvokeAsync("NotifyRolesChanged", userId);
         }
 
         public async Task<Result<PressignedURL>> GetAttachmentURL(string attachmentKey, string? token)

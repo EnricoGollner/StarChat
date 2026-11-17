@@ -126,6 +126,15 @@ namespace StarChat.API.Controllers
             return Ok(new APIResponse<UserToken> { Message = "Token renovado", Data = GenerateToken(id, userName, roles) });
         }
 
+        /// <summary>Papéis atuais do usuário autenticado (lidos do banco), para a interface refletir mudanças de perfil na hora.</summary>
+        [HttpGet("roles")]
+        [Authorize]
+        public IActionResult GetRoles()
+        {
+            List<string> roles = User.FindAll(ClaimTypes.Role).Select(c => c.Value).ToList();
+            return Ok(new APIResponse<List<string>> { Message = "Sucesso", Data = roles });
+        }
+
         private UserToken GenerateToken(string userId, string userName, IEnumerable<string> roles)
         {
             List<Claim> claims =

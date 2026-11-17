@@ -58,6 +58,16 @@ namespace StarChat.Blazor.Hubs
             await Clients.All.SendAsync("ChatCleared");
         }
 
+        /// <summary>
+        /// Avisa o usuário (em todas as abas) que o perfil dele mudou, para a interface reler os papéis. O aviso
+        /// não carrega dado nenhum: o cliente confirma os papéis na API, então não dá para forçar permissões por aqui.
+        /// </summary>
+        [Authorize(Roles = StarChat.Core.AppRoles.Admin, AuthenticationSchemes = JwtBearerDefaults.AuthenticationScheme)]
+        public async Task NotifyRolesChanged(string userId)
+        {
+            await Clients.User(userId).SendAsync("RolesChanged");
+        }
+
         private string GetAccessToken()
         {
             HttpContext? http = Context.GetHttpContext();

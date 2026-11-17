@@ -68,8 +68,11 @@ namespace StarChat.Blazor.Components.Pages.Chat
             ChatService.OnStateChanged += OnStateChanged;
             ChatService.OnMessageDeleted += OnMessageDeleted;
             ChatService.OnChatCleared += OnChatCleared;
+            ChatService.OnRolesChanged += OnRolesChanged;
 
             authState = await AuthStateProvider.GetAuthenticationStateAsync();
+            _isAdmin = authState.User.IsInRole(StarChat.Core.AppRoles.Admin);
+            await RefreshAdminStatus();
             currentUser = new UserDTO
             {
                 Id = authState.User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? string.Empty,
@@ -124,7 +127,20 @@ namespace StarChat.Blazor.Components.Pages.Chat
             InvokeAsync(StateHasChanged);
         }
 
-        private bool IsAdmin => authState?.User.IsInRole(StarChat.Core.AppRoles.Admin) == true;
+        // Começa pelo papel do token e é corrigido com o que a API diz (o token pode estar desatualizado).
+        private bool _isAdmin;
+        private bool IsAdmin => _isAdmin;
+
+        private async Task RefreshAdminStatus()
+        {
+            var result = await ChatService.GetRolesAsync();
+            if (!result.Success) return;
+
+            _isAdmin = result.Data!.Contains(StarChat.Core.AppRoles.Admin);
+            await InvokeAsync(StateHasChanged);
+        }
+
+        private void OnRolesChanged() => _ = RefreshAdminStatus();
 
         private async Task ClearChat()
         {
@@ -408,6 +424,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
             ChatService.OnStateChanged -= OnStateChanged;
             ChatService.OnMessageDeleted -= OnMessageDeleted;
             ChatService.OnChatCleared -= OnChatCleared;
+            ChatService.OnRolesChanged -= OnRolesChanged;
 
             await ChatService.DisposeAsync();
         }

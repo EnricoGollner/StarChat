@@ -14,6 +14,9 @@ namespace StarChat.Blazor.Components.Pages.Chat.Dialogs
         UserAdminService UserAdminService { get; set; } = null!;
 
         [Inject]
+        ChatService ChatService { get; set; } = null!;
+
+        [Inject]
         ISnackbar Snackbar { get; set; } = null!;
 
         private List<UserSummaryDTO> _users = [];
@@ -39,6 +42,7 @@ namespace StarChat.Blazor.Components.Pages.Chat.Dialogs
             if (result.Success)
             {
                 user.IsAdmin = true;
+                await NotifyRolesChanged(user);
                 Snackbar.Add($"{user.UserName} agora é administrador.", Severity.Success);
             }
             else
@@ -55,12 +59,26 @@ namespace StarChat.Blazor.Components.Pages.Chat.Dialogs
             if (result.Success)
             {
                 user.IsAdmin = false;
+                await NotifyRolesChanged(user);
                 Snackbar.Add($"{user.UserName} não é mais administrador.", Severity.Success);
             }
             else
                 Snackbar.Add(result.Errors[0], Severity.Error);
 
             _busyId = null;
+        }
+
+        /// <summary>Faz a tela do usuário afetado se atualizar na hora. Se falhar, a mudança já valeu na API.</summary>
+        private async Task NotifyRolesChanged(UserSummaryDTO user)
+        {
+            try
+            {
+                await ChatService.NotifyRolesChangedAsync(user.Id);
+            }
+            catch
+            {
+                // Sem o aviso, o usuário só vê a mudança ao recarregar a página.
+            }
         }
 
         private void Close() => MudDialog.Close();
