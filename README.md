@@ -132,11 +132,15 @@ Alternativa na máquina do Docker: `docker compose cp starchat.proxy:/data/caddy
 
 O administrador pode **apagar todo o chat** (mensagens e anexos) pelo botão "Apagar chat" no topo da tela, que pede confirmação.
 
-- É definido no `.env` por `ADMIN_USERNAME` e `ADMIN_PASSWORD`; o usuário é criado quando a API sobe.
-- Para **promover um usuário que já existe**, coloque o nome dele em `ADMIN_USERNAME` e reinicie a API
-  (`docker compose restart starchat.api`). A senha dele não é alterada.
-- Quem se cadastra pela tela nunca vira administrador.
+- O **administrador principal** é definido no `.env` por `ADMIN_USERNAME` e `ADMIN_PASSWORD`; o usuário é criado quando a API sobe.
+- Essas duas variáveis **só valem no primeiro boot**, enquanto ainda não existe administrador principal. Depois disso ele é
+  identificado pelo papel `MasterAdmin` (e não pelo nome): alterar `ADMIN_USERNAME` ou `ADMIN_PASSWORD` no `.env` não tem mais efeito.
+- O administrador principal **pode trocar o próprio nome** pela interface, como qualquer usuário, e não pode ser rebaixado.
+- Para **promover um usuário que já existe** a administrador principal na primeira subida, coloque o nome dele em `ADMIN_USERNAME`
+  e reinicie a API (`docker compose restart starchat.api`). A senha dele não é alterada.
+- Quem se cadastra pela tela nunca vira administrador. O principal pode promover e rebaixar outros administradores pela interface.
 - Deixando `ADMIN_USERNAME` em branco, nenhum administrador é criado.
+- Atualizando de uma versão anterior, o usuário que ainda tem o nome de `ADMIN_USERNAME` vira o administrador principal no primeiro boot.
 
 ## Configuração (.env)
 
@@ -150,7 +154,7 @@ O modelo está em `.env.example`. O `new-env.ps1` preenche tudo com segredos ale
 | `JWT_SECRET_KEY` | Segredo de assinatura dos tokens, 32+ caracteres aleatórios. Compartilhado entre API e Blazor |
 | `JWT_ISSUER`, `JWT_AUDIENCE` | Identificação do token |
 | `JWT_EXPIRATION_MINUTES` | Validade do login (opcional, padrão 480) |
-| `ADMIN_USERNAME`, `ADMIN_PASSWORD` | Administrador (opcional) |
+| `ADMIN_USERNAME`, `ADMIN_PASSWORD` | Administrador principal (opcional). Só valem no primeiro boot |
 | `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_BUCKET_NAME` | Credenciais e bucket do storage de anexos |
 
 Se o IP da máquina mudar, atualize `STARCHAT_HOST` e rode `docker compose up -d`: o Caddy emite o certificado para o
@@ -178,7 +182,7 @@ Os dados ficam em volumes do Docker: `pg_data` (banco), `storage_data` (anexos),
 | Outro dispositivo não abre o site | Libere as portas 80, 443, 9080 e 9443 no firewall da máquina e confira se o IP é o mesmo de `STARCHAT_HOST` |
 | Container reinicia ou não fica `healthy` | `docker compose logs <serviço>`. Na primeira subida a API espera o banco e o storage; aguarde 1–2 minutos |
 | Erro de senha no banco depois de trocar `POSTGRES_PASSWORD` | O Postgres só aplica a senha ao criar o volume. Troque com `ALTER USER` ou recrie o volume (apaga os dados) |
-| Não consigo entrar como administrador | Confira `ADMIN_USERNAME`/`ADMIN_PASSWORD` no `.env` e reinicie a API. Se o usuário já existia com outra senha, vale a senha antiga |
+| Não consigo entrar como administrador | Confira `ADMIN_USERNAME`/`ADMIN_PASSWORD` no `.env` e reinicie a API. Se o usuário já existia com outra senha, vale a senha antiga. Se o administrador principal já foi criado (ou renomeado), o `.env` é ignorado: entre com o nome e a senha atuais dele |
 | Erro 429 no login | Muitas tentativas em pouco tempo (limite global de 30 por minuto). Aguarde um minuto |
 
 ## Segurança
