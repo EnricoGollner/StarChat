@@ -69,6 +69,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
             ChatService.OnMessageDeleted += OnMessageDeleted;
             ChatService.OnChatCleared += OnChatCleared;
             ChatService.OnRolesChanged += OnRolesChanged;
+            ChatService.OnUserRenamed += OnUserRenamed;
 
             authState = await AuthStateProvider.GetAuthenticationStateAsync();
             _isAdmin = authState.User.IsInRole(StarChat.Core.AppRoles.Admin);
@@ -168,6 +169,56 @@ namespace StarChat.Blazor.Components.Pages.Chat
             var result = await ChatService.ClearChat();
             if (!result.Success)
                 Snackbar.Add(result.Errors[0], Severity.Error);
+        }
+
+        /// <summary>Atualiza o nome nas mensagens já exibidas (o histórico salvo já vem com o nome atual da API).</summary>
+        private void OnUserRenamed(string userId, string oldName, string newName)
+        {
+            foreach (ChatMessage message in Messages.Where(m => m.UserId == userId))
+                message.UserName = newName;
+
+            if (userId == currentUser?.Id)
+                currentUser.UserName = newName;
+            else
+                Snackbar.Add($"{oldName} agora se chama {newName}", Severity.Info);
+
+            InvokeAsync(StateHasChanged);
+        }
+
+        private async Task ShowChangeUserNameDialog()
+        {
+            var dialog = await DialogService.ShowAsync<ChangeUserNameDialog>(
+                "Alterar nome",
+                new DialogParameters { [nameof(ChangeUserNameDialog.CurrentUserName)] = currentUser.UserName },
+                new DialogOptions { CloseOnEscapeKey = true, CloseButton = true, MaxWidth = MaxWidth.ExtraSmall, FullWidth = true });
+
+            DialogResult? result = await dialog.Result;
+            if (result == null || result.Canceled || result.Data is not string newName) return;
+
+            Snackbar.Add("Nome alterado com sucesso.", Severity.Success);
+
+            try
+            {
+                await ChatService.NotifyUserRenamedAsync();
+            }
+            catch
+            {
+                // O nome já mudou na API; os outros verão o nome novo ao recarregar.
+            }
+
+            // Garante a tela local atualizada mesmo se o aviso pelo hub falhar.
+            OnUserRenamed(currentUser.Id, currentUser.UserName, newName);
+        }
+
+        /// <summary>Até duas "letras" do nome, contando emojis e acentos compostos como um caractere só.</summary>
+        private static string GetInitials(string userName)
+        {
+            var enumerator = System.Globalization.StringInfo.GetTextElementEnumerator(userName.Trim());
+            System.Text.StringBuilder initials = new();
+            for (int i = 0; i < 2 && enumerator.MoveNext(); i++)
+                initials.Append(enumerator.GetTextElement());
+
+            return initials.ToString().ToUpper();
         }
 
         private async Task ShowManageAdminsDialog()
@@ -438,6 +489,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
             ChatService.OnMessageDeleted -= OnMessageDeleted;
             ChatService.OnChatCleared -= OnChatCleared;
             ChatService.OnRolesChanged -= OnRolesChanged;
+            ChatService.OnUserRenamed -= OnUserRenamed;
 
             await ChatService.DisposeAsync();
         }

@@ -68,6 +68,29 @@ namespace StarChat.Blazor.Hubs
             await Clients.User(userId).SendAsync("RolesChanged");
         }
 
+        /// <summary>
+        /// Avisa todos que o usuário trocou de nome. O novo nome é lido da API (nunca do cliente), e passa a valer
+        /// nesta conexão mesmo que o token usado para conectar ainda tenha o nome antigo.
+        /// </summary>
+        public async Task UserRenamed()
+        {
+            UserDTO authenticated = GetAuthenticatedUser();
+
+            HttpClient client = httpClientFactory.CreateClient("BaseClient");
+            client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", GetAccessToken());
+
+            var response = await client.GetAsync("auth/me");
+            if (!response.IsSuccessStatusCode)
+                throw new HubException("Não foi possível confirmar o novo nome.");
+
+            var body = await response.Content.ReadFromJsonAsync<StarChat.Core.Data.DTOs.APIResponse<UserDTO>>();
+            if (body?.Data == null || body.Data.Id != authenticated.Id)
+                throw new HubException("Não foi possível confirmar o novo nome.");
+
+            MyHubUsers.Rename(authenticated.Id, body.Data.UserName);
+            await Clients.All.SendAsync("UserRenamed", authenticated.Id, authenticated.UserName, body.Data.UserName);
+        }
+
         private string GetAccessToken()
         {
             HttpContext? http = Context.GetHttpContext();
@@ -108,6 +131,11 @@ namespace StarChat.Blazor.Hubs
 
             if (string.IsNullOrEmpty(id) || string.IsNullOrEmpty(userName))
                 throw new HubException("Usuário não autenticado.");
+
+            // Depois de uma troca de nome a conexão continua com o token antigo; o nome confirmado fica em MyHubUsers.
+            UserDTO? connected = MyHubUsers.GetUser(Context.ConnectionId);
+            if (connected != null && connected.Id == id)
+                userName = connected.UserName;
 
             return new UserDTO { Id = id, UserName = userName };
         }

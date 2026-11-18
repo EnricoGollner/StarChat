@@ -5,9 +5,9 @@
               Class="d-flex align-center justify-center"
               Style="height: 100vh">
 
-    <MudPaper Elevation="8" Class="pa-6 mx-auto">
+    <MudPaper Elevation="8" Class="pa-6 mx-auto anim-fade-up">
         <MudStack AlignItems="AlignItems.Center">
-            <MudImage Src="images/star_chat_logo.png" Height="300" Alt="Logo" />
+            <MudImage Src="images/star_chat_logo.png" Height="300" Alt="Logo" Class="anim-float" />
         </MudStack>
 
         <MudText Typo="Typo.h4" Class="mb-4">Bem-vindo</MudText>
@@ -72,7 +72,7 @@
 
         @if (errors.Any())
         {
-            <MudAlert Severity="Severity.Error" Class="mt-4">
+            <MudAlert Severity="Severity.Error" Class="mt-4 anim-shake">
                 <MudList T="string" class="mb-0">
                     @foreach (var error in errors)
                     {

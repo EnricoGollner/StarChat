@@ -42,7 +42,7 @@ namespace StarChat.API.Controllers
                 });
             }
 
-            var result = await _authentication.Authenticate(dto.UserName, dto.Password);
+            var result = await _authentication.Authenticate(UserNameRules.Normalize(dto.UserName), dto.Password);
             if (!result.Success)
             {
                 return Unauthorized(new APIResponse<List<string>>
@@ -87,7 +87,11 @@ namespace StarChat.API.Controllers
                 });
             }
 
-            var result = await _authentication.RegisterUser(dto.UserName, dto.Password);
+            string userName = UserNameRules.Normalize(dto.UserName);
+            if (userName.Length == 0)
+                return BadRequest(new APIResponse<List<string>> { Message = "Erro de validação", Data = ["O nome de usuário é obrigatório"] });
+
+            var result = await _authentication.RegisterUser(userName, dto.Password);
 
             if (result.Success)
             {
@@ -124,6 +128,44 @@ namespace StarChat.API.Controllers
                 return Unauthorized();
 
             return Ok(new APIResponse<UserToken> { Message = "Token renovado", Data = GenerateToken(id, userName, roles) });
+        }
+
+        /// <summary>Dados atuais do usuário autenticado, lidos do banco (o nome no token pode estar desatualizado).</summary>
+        [HttpGet("me")]
+        [Authorize]
+        public async Task<IActionResult> Me()
+        {
+            string? id = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            ApplicationUser? user = string.IsNullOrEmpty(id) ? null : await _authentication.GetUser(id);
+            if (user == null)
+                return Unauthorized();
+
+            return Ok(new APIResponse<UserDTO> { Message = "Sucesso", Data = new UserDTO { Id = user.Id, UserName = user.UserName! } });
+        }
+
+        /// <summary>Troca o nome do usuário autenticado e devolve um token novo já com o nome atualizado.</summary>
+        [HttpPut("username")]
+        [Authorize]
+        [EnableRateLimiting("auth")]
+        public async Task<IActionResult> ChangeUserName([FromBody] ChangeUserNameDTO dto)
+        {
+            string? id = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrEmpty(id))
+                return Unauthorized();
+
+            string userName = UserNameRules.Normalize(dto.UserName);
+            if (!ModelState.IsValid || userName.Length == 0)
+            {
+                List<string> errors = ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage).ToList();
+                return BadRequest(new APIResponse<List<string>> { Message = "Dados inválidos", Data = errors.Count > 0 ? errors : ["O nome de usuário é obrigatório"] });
+            }
+
+            var result = await _authentication.ChangeUserName(id, userName);
+            if (!result.Success)
+                return BadRequest(new APIResponse<List<string>> { Message = "Erro ao alterar o nome", Data = result.Errors.ToList() });
+
+            ApplicationUser user = result.Data!;
+            return Ok(new APIResponse<UserToken> { Message = "Nome alterado com sucesso", Data = GenerateToken(user.Id, user.UserName!, await _authentication.GetRoles(user)) });
         }
 
         /// <summary>Papéis atuais do usuário autenticado (lidos do banco), para a interface refletir mudanças de perfil na hora.</summary>

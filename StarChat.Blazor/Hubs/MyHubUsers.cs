@@ -29,6 +29,16 @@ namespace StarChat.Blazor.Hubs
             return _hubUsers.TryRemove(connectionId, out _);
         }
 
+        /// <summary>Atualiza o nome em todas as conexões do usuário (todas as abas).</summary>
+        public static void Rename(string userId, string newUserName)
+        {
+            foreach (var (connectionId, user) in _hubUsers)
+            {
+                if (user.Id == userId)
+                    _hubUsers[connectionId] = new UserDTO { Id = user.Id, UserName = newUserName };
+            }
+        }
+
         /// <summary>Indica se o usuário ainda tem alguma conexão ativa.</summary>
         public static bool IsOnline(string userId)
         {

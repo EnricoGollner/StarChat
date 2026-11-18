@@ -27,6 +27,8 @@ namespace StarChat.Blazor.Services
         public event Action<long>? OnMessageDeleted;
         public event Action? OnChatCleared;
         public event Action? OnRolesChanged;
+        /// <summary>Usuário trocou de nome: id, nome antigo e nome novo.</summary>
+        public event Action<string, string, string>? OnUserRenamed;
 
         public ICollection<UserDTO> ConnectedUsers => MyHubUsers.GetAllUsers();
 
@@ -76,6 +78,12 @@ namespace StarChat.Blazor.Services
             _hubConnection.On("RolesChanged", () =>
             {
                 OnRolesChanged?.Invoke();
+            });
+
+            _hubConnection.On<string, string, string>("UserRenamed", (userId, oldName, newName) =>
+            {
+                OnUserRenamed?.Invoke(userId, oldName, newName);
+                OnStateChanged?.Invoke();
             });
 
             _hubConnection.On<string, bool>("UserConnection", (userName, join) =>
@@ -258,6 +266,13 @@ namespace StarChat.Blazor.Services
         }
 
         /// <summary>Avisa o usuário de que o perfil dele mudou, para a tela dele se atualizar na hora.</summary>
+        /// <summary>Avisa os demais clientes que o usuário atual trocou de nome (o hub confirma o nome na API).</summary>
+        public async Task NotifyUserRenamedAsync()
+        {
+            if (_hubConnection?.State == HubConnectionState.Connected)
+                await _hubConnection.InvokeAsync("UserRenamed");
+        }
+
         public async Task NotifyRolesChangedAsync(string userId)
         {
             if (_hubConnection?.State == HubConnectionState.Connected)

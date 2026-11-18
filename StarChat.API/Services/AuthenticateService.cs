@@ -10,12 +10,14 @@ namespace StarChat.API.Services
     {
         private readonly UserManager<ApplicationUser> _userManager;
         private readonly SignInManager<ApplicationUser> _signInManager;
+        private readonly string? _masterUserName;
 
         public AuthenticateService(UserManager<ApplicationUser> userManager,
-            SignInManager<ApplicationUser> signInManager)
+            SignInManager<ApplicationUser> signInManager, IConfiguration configuration)
         {
             _signInManager = signInManager;
             _userManager = userManager;
+            _masterUserName = configuration["Admin:UserName"];
         }
 
         public async Task<Result<ApplicationUser>> Authenticate(string userName, string password)
@@ -53,6 +55,27 @@ namespace StarChat.API.Services
             var errors = result.Errors.Select(e => e.Description);
             return Result.Fail(errors);
         }
+
+        public async Task<Result<ApplicationUser>> ChangeUserName(string userId, string newUserName)
+        {
+            ApplicationUser? user = await _userManager.FindByIdAsync(userId);
+            if (user == null)
+                return Result<ApplicationUser>.Fail("Usuário não encontrado");
+
+            if (!string.IsNullOrWhiteSpace(_masterUserName) && string.Equals(user.UserName, _masterUserName, StringComparison.OrdinalIgnoreCase))
+                return Result<ApplicationUser>.Fail("O nome do administrador principal é definido na configuração (Admin:UserName) e não pode ser alterado aqui");
+
+            if (user.UserName == newUserName)
+                return Result<ApplicationUser>.Ok(user);
+
+            IdentityResult result = await _userManager.SetUserNameAsync(user, newUserName);
+            if (!result.Succeeded)
+                return Result<ApplicationUser>.Fail(result.Errors.Select(e => e.Description));
+
+            return Result<ApplicationUser>.Ok(user);
+        }
+
+        public Task<ApplicationUser?> GetUser(string userId) => _userManager.FindByIdAsync(userId);
 
         public async Task<IList<string>?> GetRoles(string userId)
         {

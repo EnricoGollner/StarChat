@@ -8,8 +8,8 @@
 <PageTitle>StarChat</PageTitle>
 
 <MudContainer Class="d-flex flex-column justify-center" Style="height: 100vh">
-    <MudContainer Class="d-flex mb-4">
-        <MudImage Src="images/star_chat_icon.png" Height="50" Alt="Logo" />
+    <MudContainer Class="d-flex mb-4 anim-fade-down">
+        <MudImage Src="images/star_chat_icon.png" Height="50" Alt="Logo" Class="anim-float" />
         <MudText Typo="Typo.h6" Class="pa-3 border-bottom">Chat Público</MudText>
         @if (IsAdmin)
         {
@@ -40,13 +40,13 @@
                         }
 
                         <MudChat ChatPosition="@(isMine? ChatBubblePosition.End: ChatBubblePosition.Start)">
-                            <MudAvatar Variant="Variant.Filled" Color="Color.Primary">@(firstGroup.UserName.Length > 2 ? firstGroup.UserName[..2].ToUpper() : firstGroup.UserName.ToUpper())</MudAvatar>
+                            <MudAvatar Variant="Variant.Filled" Color="Color.Primary">@GetInitials(firstGroup.UserName)</MudAvatar>
 
-                            <MudChatHeader Name="@firstGroup.UserName.ToUpper()" />
+                            <MudChatHeader Name="@firstGroup.UserName" />
 
                             @foreach (ChatMessage message in group)
                             {
-                                <MudChatBubble Class="chat-bubble">
+                                <MudChatBubble @key="message.Id" Class="@(isMine ? "chat-bubble anim-msg-mine" : "chat-bubble anim-msg-theirs")">
                                     <div class="chat-content">
                                         <!-- Imagens -->
                                         @{
@@ -193,10 +193,10 @@
 
             @if (selectedFiles.Count > 0)
             {
-                <MudText Class="my-2">@selectedFiles.Count arquivo(s) selecionado(s) para envio</MudText>
+                <MudText Class="my-2 anim-fade-in">@selectedFiles.Count arquivo(s) selecionado(s) para envio</MudText>
             }
 
-            <MudPaper Class="d-flex gap-2 mt-2 pa-3" Elevation="2">
+            <MudPaper Class="d-flex gap-2 mt-2 pa-3 anim-fade-up anim-delay-1" Elevation="2">
                 <MudTextField @ref="@SendMessageTextField"
                               @bind-Value="messageInput"
                               Placeholder="Digite sua mensagem..."
@@ -231,15 +231,16 @@
         </MudItem>
 
         <MudItem xs="12" md="4">
-            <MudPaper Class="pa-3" Elevation="2">
+            <MudPaper Class="pa-3 anim-fade-up anim-delay-1" Elevation="2">
                 <MudText Typo="Typo.h6" Class="mb-3">Usuários Conectados</MudText>
                 @if (ChatService.ConnectedUsers.Any())
                 {
                     @foreach (UserDTO user in ChatService.ConnectedUsers)
                     {
-                        <div class="d-flex align-center mb-2">
+                        <div class="d-flex align-center mb-2 online-user" @key="user.Id">
+                            <span class="online-dot"></span>
                             <MudText Typo="Typo.body2" Class="@(GetUserChipClass(user.Id))">
-                                @user.UserName @(user.UserName == currentUser!.UserName! ? "(Você)" : "")
+                                @user.UserName @(user.Id == currentUser!.Id ? "(Você)" : "")
                             </MudText>
                         </div>
                     }
@@ -250,16 +251,23 @@
                 }
             </MudPaper>
 
-            <MudPaper Class="pa-3 mt-2" Elevation="2">
+            <MudPaper Class="pa-3 mt-2 anim-fade-up anim-delay-2" Elevation="2">
                 <MudText Typo="Typo.body2" Class="text-muted">
-                    Logado como: <strong>@currentUser!.UserName</strong>
+                    Logado como: <strong class="user-name" @key="currentUser!.UserName">@currentUser!.UserName</strong>
                 </MudText>
-                <MudButton Variant="Variant.Text"
-                           Color="Color.Secondary"
-                           OnClick="SignOut"
-                           Class="mt-2">
-                    Sair do Chat
-                </MudButton>
+                <div class="d-flex flex-wrap gap-2 mt-2">
+                    <MudButton Variant="Variant.Text"
+                               Color="Color.Primary"
+                               StartIcon="@Icons.Material.Filled.Edit"
+                               OnClick="ShowChangeUserNameDialog">
+                        Alterar nome
+                    </MudButton>
+                    <MudButton Variant="Variant.Text"
+                               Color="Color.Secondary"
+                               OnClick="SignOut">
+                        Sair do Chat
+                    </MudButton>
+                </div>
             </MudPaper>
         </MudItem>
     </MudGrid>
