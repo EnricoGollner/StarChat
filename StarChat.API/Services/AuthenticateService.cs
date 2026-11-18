@@ -10,14 +10,12 @@ namespace StarChat.API.Services
     {
         private readonly UserManager<ApplicationUser> _userManager;
         private readonly SignInManager<ApplicationUser> _signInManager;
-        private readonly string? _masterUserName;
 
         public AuthenticateService(UserManager<ApplicationUser> userManager,
-            SignInManager<ApplicationUser> signInManager, IConfiguration configuration)
+            SignInManager<ApplicationUser> signInManager)
         {
             _signInManager = signInManager;
             _userManager = userManager;
-            _masterUserName = configuration["Admin:UserName"];
         }
 
         public async Task<Result<ApplicationUser>> Authenticate(string userName, string password)
@@ -61,9 +59,6 @@ namespace StarChat.API.Services
             ApplicationUser? user = await _userManager.FindByIdAsync(userId);
             if (user == null)
                 return Result<ApplicationUser>.Fail("Usuário não encontrado");
-
-            if (!string.IsNullOrWhiteSpace(_masterUserName) && string.Equals(user.UserName, _masterUserName, StringComparison.OrdinalIgnoreCase))
-                return Result<ApplicationUser>.Fail("O nome do administrador principal é definido na configuração (Admin:UserName) e não pode ser alterado aqui");
 
             if (user.UserName == newUserName)
                 return Result<ApplicationUser>.Ok(user);

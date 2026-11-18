@@ -1,10 +1,10 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using StarChat.API.Data;
 using StarChat.API.Services;
+using StarChat.Core;
 using StarChat.Core.Data.DTOs.Authentication;
 using StarChat.Data;
 
@@ -41,10 +41,9 @@ namespace StarChat.Tests.Services
             _connection.Dispose();
         }
 
-        private AuthenticateService CreateService(IServiceScope scope, string? master = null) => new(
+        private AuthenticateService CreateService(IServiceScope scope) => new(
             scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>(),
-            scope.ServiceProvider.GetRequiredService<SignInManager<ApplicationUser>>(),
-            new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Admin:UserName"] = master }).Build());
+            scope.ServiceProvider.GetRequiredService<SignInManager<ApplicationUser>>());
 
         private async Task<string> CreateUser(string name)
         {
@@ -80,14 +79,21 @@ namespace StarChat.Tests.Services
         }
 
         [Fact]
-        public async Task Administrador_principal_nao_pode_trocar_de_nome()
+        public async Task Administrador_principal_pode_trocar_de_nome()
         {
             string id = await CreateUser("admin");
-            using var scope = _provider.CreateScope();
+            using (var scope = _provider.CreateScope())
+            {
+                await scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>().CreateAsync(new IdentityRole(AppRoles.MasterAdmin));
+                var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+                await users.AddToRoleAsync((await users.FindByIdAsync(id))!, AppRoles.MasterAdmin);
+            }
 
-            var result = await CreateService(scope, master: "admin").ChangeUserName(id, "outro");
+            using var check = _provider.CreateScope();
+            var result = await CreateService(check).ChangeUserName(id, "chefe");
 
-            Assert.False(result.Success);
+            Assert.True(result.Success);
+            Assert.Equal("chefe", result.Data!.UserName);
         }
 
         [Fact]

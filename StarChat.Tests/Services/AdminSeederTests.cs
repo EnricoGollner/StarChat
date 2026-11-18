@@ -118,6 +118,47 @@ namespace StarChat.Tests.Services
         }
 
         [Fact]
+        public async Task Administrador_configurado_recebe_Admin_e_MasterAdmin()
+        {
+            await Seed("admin", "senha1234");
+
+            using var scope = _provider.CreateScope();
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+            var user = (await users.FindByNameAsync("admin"))!;
+            Assert.True(await users.IsInRoleAsync(user, AppRoles.Admin));
+            Assert.True(await users.IsInRoleAsync(user, AppRoles.MasterAdmin));
+        }
+
+        [Fact]
+        public async Task Renomeado_o_principal_o_boot_seguinte_nao_recria_o_admin_do_env()
+        {
+            await Seed("admin", "senha1234");
+
+            using (var scope = _provider.CreateScope())
+            {
+                var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+                await users.SetUserNameAsync((await users.FindByNameAsync("admin"))!, "chefe");
+            }
+
+            await Seed("admin", "senha1234");
+
+            Assert.Null((await Find("admin")).User);
+            using var check = _provider.CreateScope();
+            Assert.Equal(1, await check.ServiceProvider.GetRequiredService<AppDBContext>().Users.CountAsync());
+            var manager = check.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+            Assert.Single(await manager.GetUsersInRoleAsync(AppRoles.MasterAdmin));
+        }
+
+        [Fact]
+        public async Task Com_principal_existente_mudar_o_ADMIN_USERNAME_nao_tem_efeito()
+        {
+            await Seed("admin", "senha1234");
+            await Seed("outro", "senha1234");
+
+            Assert.Null((await Find("outro")).User);
+        }
+
+        [Fact]
         public async Task Executar_duas_vezes_nao_duplica_nada()
         {
             await Seed("admin", "senha1234");

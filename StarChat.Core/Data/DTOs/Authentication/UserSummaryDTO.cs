@@ -6,7 +6,7 @@ namespace StarChat.Core.Data.DTOs.Authentication
         public string Id { get; set; } = null!;
         public string UserName { get; set; } = null!;
         public bool IsAdmin { get; set; }
-        /// <summary>Administrador principal (definido em Admin:UserName): não pode ser rebaixado.</summary>
+        /// <summary>Administrador principal (papel MasterAdmin): não pode ser rebaixado.</summary>
         public bool IsMaster { get; set; }
     }
 }

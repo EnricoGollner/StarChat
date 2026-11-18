@@ -5,8 +5,10 @@ using StarChat.Data;
 namespace StarChat.API.Extensions
 {
     /// <summary>
-    /// Garante o papel Admin e, quando configurado (Admin:UserName e Admin:Password), o usuário administrador.
-    /// Um usuário existente com esse nome apenas recebe o papel; a senha dele nunca é alterada.
+    /// Garante os papéis Admin e MasterAdmin e, quando configurado (Admin:UserName e Admin:Password), cria o administrador principal.
+    /// A configuração só vale enquanto não existir um MasterAdmin: depois disso o principal é identificado pelo papel (e não pelo nome),
+    /// então ele pode trocar de nome e uma mudança em Admin:UserName é ignorada.
+    /// Um usuário existente com esse nome apenas recebe os papéis; a senha dele nunca é alterada.
     /// </summary>
     public static class AdminSeeder
     {
@@ -15,8 +17,14 @@ namespace StarChat.API.Extensions
             var roleManager = services.GetRequiredService<RoleManager<IdentityRole>>();
             var userManager = services.GetRequiredService<UserManager<ApplicationUser>>();
 
-            if (!await roleManager.RoleExistsAsync(AppRoles.Admin))
-                await roleManager.CreateAsync(new IdentityRole(AppRoles.Admin));
+            foreach (string role in new[] { AppRoles.Admin, AppRoles.MasterAdmin })
+            {
+                if (!await roleManager.RoleExistsAsync(role))
+                    await roleManager.CreateAsync(new IdentityRole(role));
+            }
+
+            if ((await userManager.GetUsersInRoleAsync(AppRoles.MasterAdmin)).Count > 0)
+                return;
 
             string? userName = configuration["Admin:UserName"];
             string? password = configuration["Admin:Password"];
@@ -43,11 +51,14 @@ namespace StarChat.API.Extensions
                     return;
                 }
 
-                logger.LogInformation("Administrador '{UserName}' criado.", userName);
+                logger.LogInformation("Administrador principal '{UserName}' criado.", userName);
             }
 
-            if (!await userManager.IsInRoleAsync(user, AppRoles.Admin))
-                await userManager.AddToRoleAsync(user, AppRoles.Admin);
+            foreach (string role in new[] { AppRoles.Admin, AppRoles.MasterAdmin })
+            {
+                if (!await userManager.IsInRoleAsync(user, role))
+                    await userManager.AddToRoleAsync(user, role);
+            }
         }
     }
 }

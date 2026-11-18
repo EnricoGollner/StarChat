@@ -11,7 +11,7 @@ namespace StarChat.API.Services.Interfaces
         /// <summary>Concede o perfil de administrador ao usuário. Não faz nada se ele já for administrador.</summary>
         Task<Result> PromoteToAdmin(string userId);
 
-        /// <summary>Remove o perfil de administrador. O administrador principal (Admin:UserName) nunca pode ser rebaixado.</summary>
+        /// <summary>Remove o perfil de administrador. O administrador principal (papel MasterAdmin) nunca pode ser rebaixado.</summary>
         Task<Result> DemoteFromAdmin(string userId);
     }
 }

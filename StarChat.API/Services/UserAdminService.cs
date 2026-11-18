@@ -13,27 +13,20 @@ namespace StarChat.API.Services
         private readonly UserManager<ApplicationUser> _userManager;
         private readonly RoleManager<IdentityRole> _roleManager;
 
-        private readonly string? _masterUserName;
-
-        public UserAdminService(UserManager<ApplicationUser> userManager, RoleManager<IdentityRole> roleManager, IConfiguration configuration)
+        public UserAdminService(UserManager<ApplicationUser> userManager, RoleManager<IdentityRole> roleManager)
         {
             _userManager = userManager;
             _roleManager = roleManager;
-            _masterUserName = configuration["Admin:UserName"];
         }
-
-        /// <summary>O administrador principal é o usuário configurado em Admin:UserName (o criado pelo AdminSeeder).</summary>
-        private bool IsMaster(ApplicationUser user) =>
-            !string.IsNullOrWhiteSpace(_masterUserName)
-            && string.Equals(user.UserName, _masterUserName, StringComparison.OrdinalIgnoreCase);
 
         public async Task<IReadOnlyList<UserSummaryDTO>> ListUsers(CancellationToken cancellationToken = default)
         {
             HashSet<string> adminIds = (await _userManager.GetUsersInRoleAsync(AppRoles.Admin)).Select(u => u.Id).ToHashSet();
+            HashSet<string> masterIds = (await _userManager.GetUsersInRoleAsync(AppRoles.MasterAdmin)).Select(u => u.Id).ToHashSet();
 
             List<ApplicationUser> users = await _userManager.Users.OrderBy(u => u.UserName).ToListAsync(cancellationToken);
 
-            return [.. users.Select(u => new UserSummaryDTO { Id = u.Id, UserName = u.UserName ?? string.Empty, IsAdmin = adminIds.Contains(u.Id), IsMaster = IsMaster(u) })];
+            return [.. users.Select(u => new UserSummaryDTO { Id = u.Id, UserName = u.UserName ?? string.Empty, IsAdmin = adminIds.Contains(u.Id), IsMaster = masterIds.Contains(u.Id) })];
         }
 
         public async Task<Result> PromoteToAdmin(string userId)
@@ -58,13 +51,13 @@ namespace StarChat.API.Services
             if (user == null)
                 return Result.Fail("Usuário não encontrado.");
 
-            if (IsMaster(user))
+            if (await _userManager.IsInRoleAsync(user, AppRoles.MasterAdmin))
                 return Result.Fail("O administrador principal não pode ser rebaixado.");
 
             if (!await _userManager.IsInRoleAsync(user, AppRoles.Admin))
                 return Result.Ok();
 
-            // Sem administrador principal configurado, ainda assim nunca se remove o último admin.
+            // Sem administrador principal, ainda assim nunca se remove o último admin.
             if ((await _userManager.GetUsersInRoleAsync(AppRoles.Admin)).Count <= 1)
                 return Result.Fail("Não é possível rebaixar o único administrador.");
 

@@ -1,7 +1,6 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using StarChat.API.Data;
 using StarChat.API.Services;
@@ -49,10 +48,22 @@ namespace StarChat.Tests.Services
             return user.Id;
         }
 
-        private UserAdminService CreateService(IServiceScope scope, string? master = null) => new(
+        private UserAdminService CreateService(IServiceScope scope) => new(
             scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>(),
-            scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>(),
-            new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Admin:UserName"] = master }).Build());
+            scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>());
+
+        /// <summary>Dá ao usuário os papéis Admin e MasterAdmin, como o AdminSeeder faz.</summary>
+        private async Task MakeMaster(IServiceScope scope, string id)
+        {
+            var roles = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+            foreach (string role in new[] { AppRoles.Admin, AppRoles.MasterAdmin })
+            {
+                if (!await roles.RoleExistsAsync(role))
+                    await roles.CreateAsync(new IdentityRole(role));
+            }
+            await users.AddToRolesAsync((await users.FindByIdAsync(id))!, [AppRoles.Admin, AppRoles.MasterAdmin]);
+        }
 
         [Fact]
         public async Task Promover_usuario_concede_o_papel_Admin()
@@ -112,8 +123,8 @@ namespace StarChat.Tests.Services
             string master = await CreateUser("admin");
             string ana = await CreateUser("ana");
             using var scope = _provider.CreateScope();
-            var service = CreateService(scope, "admin");
-            await service.PromoteToAdmin(master);
+            var service = CreateService(scope);
+            await MakeMaster(scope, master);
             await service.PromoteToAdmin(ana);
 
             Assert.True((await service.DemoteFromAdmin(ana)).Success);
@@ -124,18 +135,18 @@ namespace StarChat.Tests.Services
         [Fact]
         public async Task Administrador_principal_nunca_e_rebaixado()
         {
-            string master = await CreateUser("Admin");
+            string master = await CreateUser("chefe");
             string ana = await CreateUser("ana");
             using var scope = _provider.CreateScope();
-            var service = CreateService(scope, "admin");
-            await service.PromoteToAdmin(master);
+            var service = CreateService(scope);
+            await MakeMaster(scope, master);
             await service.PromoteToAdmin(ana);
 
             Assert.False((await service.DemoteFromAdmin(master)).Success);
 
             var list = await service.ListUsers();
-            Assert.True(list.Single(u => u.UserName == "Admin").IsAdmin);
-            Assert.True(list.Single(u => u.UserName == "Admin").IsMaster);
+            Assert.True(list.Single(u => u.UserName == "chefe").IsAdmin);
+            Assert.True(list.Single(u => u.UserName == "chefe").IsMaster);
             Assert.False(list.Single(u => u.UserName == "ana").IsMaster);
         }
 
@@ -155,7 +166,7 @@ namespace StarChat.Tests.Services
         {
             string ana = await CreateUser("ana");
             using var scope = _provider.CreateScope();
-            var service = CreateService(scope, "admin");
+            var service = CreateService(scope);
 
             Assert.True((await service.DemoteFromAdmin(ana)).Success);
             Assert.False((await service.DemoteFromAdmin("nao-existe")).Success);
