@@ -180,3 +180,18 @@
     60% { opacity: 1; transform: scale(0.96); filter: blur(0); }
     100% { opacity: 1; transform: scale(1); }
 }
+
+/* Banner de promoção a administrador: mesma estrutura do banimento, em amarelo e sem o filtro cinza */
+.admin-overlay {
+    backdrop-filter: blur(2px);
+}
+
+.admin-overlay .ban-title {
+    color: #ffc107;
+    text-shadow: 0 0 24px rgba(255, 193, 7, 0.55), 0 4px 0 #4a3600;
+}
+
+.admin-overlay .ban-button {
+    color: #ffc107 !important;
+    border-color: #ffc107 !important;
+}

@@ -278,16 +278,45 @@ namespace StarChat.Blazor.Components.Pages.Chat
         private bool _isAdmin;
         private bool IsAdmin => _isAdmin;
 
-        private async Task RefreshAdminStatus()
+        /// <summary>Exibe o banner de promoção a administrador.</summary>
+        private bool _adminPromoted;
+
+        /// <summary>Tempo que o banner de promoção fica na tela antes de fechar sozinho.</summary>
+        private static readonly TimeSpan AdminPromotedDuration = TimeSpan.FromSeconds(10);
+
+        /// <param name="announcePromotion">Só vale quando a mudança acabou de ser feita por um administrador (evento ao vivo): na carga inicial, quem já era admin não vê o banner.</param>
+        private async Task RefreshAdminStatus(bool announcePromotion = false)
         {
             var result = await ChatService.GetRolesAsync();
             if (!result.Success) return;
 
+            bool wasAdmin = _isAdmin;
             _isAdmin = result.Data!.Contains(StarChat.Core.AppRoles.Admin);
             await InvokeAsync(StateHasChanged);
+
+            if (announcePromotion && !wasAdmin && _isAdmin)
+                await ShowAdminPromotedAsync();
         }
 
-        private void OnRolesChanged() => _ = RefreshAdminStatus();
+        private async Task ShowAdminPromotedAsync()
+        {
+            _adminPromoted = true;
+            await InvokeAsync(StateHasChanged);
+
+            // Fecha sozinho; se o usuário já fechou (ou foi promovido de novo), não faz nada.
+            await Task.Delay(AdminPromotedDuration);
+            await DismissAdminPromoted();
+        }
+
+        private Task DismissAdminPromoted()
+        {
+            if (!_adminPromoted) return Task.CompletedTask;
+
+            _adminPromoted = false;
+            return InvokeAsync(StateHasChanged);
+        }
+
+        private void OnRolesChanged() => _ = RefreshAdminStatus(announcePromotion: true);
 
         private async Task ClearChat()
         {

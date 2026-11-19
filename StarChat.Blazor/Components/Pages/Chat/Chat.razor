@@ -18,6 +18,15 @@
         <MudButton Variant="Variant.Outlined" Color="Color.Default" Class="ban-button" OnClick="LeaveAfterBan">Voltar ao login</MudButton>
     </div>
 }
+else if (_adminPromoted)
+{
+    <div class="ban-overlay admin-overlay" role="alert">
+        <div class="ban-title">ADMIN</div>
+        <div class="ban-subtitle">Você agora é administrador</div>
+        <div class="ban-reason">Você recebeu acesso de administrador: agora pode gerenciar usuários, apagar mensagens de qualquer pessoa e limpar o chat.</div>
+        <MudButton Variant="Variant.Outlined" Color="Color.Default" Class="ban-button" OnClick="DismissAdminPromoted">Entendido</MudButton>
+    </div>
+}
 
 <MudContainer Class="d-flex flex-column justify-center" Style="height: 100vh">
     <MudContainer Class="d-flex mb-4 anim-fade-down">
