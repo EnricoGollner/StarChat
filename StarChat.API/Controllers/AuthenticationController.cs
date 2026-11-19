@@ -43,7 +43,7 @@ namespace StarChat.API.Controllers
 
             var user = result.Data!;
             var token = GenerateToken(user, await _authentication.GetRoles(user));
-            IssuedRefreshToken refresh = await _refreshTokens.Issue(user.Id);
+            IssuedRefreshToken refresh = await _refreshTokens.Issue(user.Id, user.SessionVersion);
             token.RefreshToken = refresh.Token;
             token.RefreshTokenExpiration = refresh.ExpiresAt;
 
@@ -113,6 +113,9 @@ namespace StarChat.API.Controllers
                 return Unauthorized();
             }
 
+            if (user.SessionVersion != rotated.Data.SessionVersion)
+                return Unauthorized();
+
             UserToken token = GenerateToken(user, roles);
             token.RefreshToken = rotated.Data.Token;
             token.RefreshTokenExpiration = rotated.Data.ExpiresAt;
@@ -159,6 +162,9 @@ namespace StarChat.API.Controllers
                 return BadRequest(new APIResponse<List<string>> { Message = "Erro ao alterar o perfil", Data = result.Errors.ToList() });
 
             ApplicationUser user = result.Data!;
+            if (user.SessionVersion != AppClaims.ParseSessionVersion(User.FindFirstValue(AppClaims.SessionVersion)))
+                return Unauthorized();
+
             return Ok(new APIResponse<UserToken> { Message = "Perfil alterado com sucesso", Data = GenerateToken(user, await _authentication.GetRoles(user)) });
         }
 
@@ -178,6 +184,7 @@ namespace StarChat.API.Controllers
                 new Claim(ClaimTypes.NameIdentifier, user.Id),
                 new Claim(ClaimTypes.Name, user.UserName!),
                 new Claim(AppClaims.DisplayName, user.DisplayName),
+                new Claim(AppClaims.SessionVersion, user.SessionVersion.ToString(System.Globalization.CultureInfo.InvariantCulture)),
                 .. roles.Select(role => new Claim(ClaimTypes.Role, role)),
             ];
 

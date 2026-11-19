@@ -15,6 +15,9 @@ namespace StarChat.API.Data.Entities
         public DateTime CreatedAt { get; set; }
         public DateTime ExpiresAt { get; set; }
 
+        /// <summary>Versão da sessão no login original, mantida por todos os sucessores.</summary>
+        public long SessionVersion { get; set; }
+
         /// <summary>Quando foi usado (rotacionado) ou revogado; nulo enquanto o token está ativo.</summary>
         public DateTime? RevokedAt { get; set; }
 

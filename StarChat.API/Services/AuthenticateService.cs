@@ -82,10 +82,16 @@ namespace StarChat.API.Services
 
         public Task<ApplicationUser?> GetUser(string userId) => _userManager.FindByIdAsync(userId);
 
-        public async Task<IList<string>?> GetRoles(string userId)
+        public Task<IList<string>?> GetRoles(string userId) => GetRoles(userId, null);
+
+        public Task<IList<string>?> GetSessionRoles(string userId, long sessionVersion) => GetRoles(userId, sessionVersion);
+
+        private async Task<IList<string>?> GetRoles(string userId, long? sessionVersion)
         {
             ApplicationUser? user = await _userManager.FindByIdAsync(userId);
-            return user == null || UserAdminService.IsBanned(user) ? null : await _userManager.GetRolesAsync(user);
+            return user == null || UserAdminService.IsBanned(user) ||
+                (sessionVersion.HasValue && user.SessionVersion != sessionVersion)
+                ? null : await _userManager.GetRolesAsync(user);
         }
 
         public Task<IList<string>> GetRoles(ApplicationUser user) => _userManager.GetRolesAsync(user);

@@ -14,16 +14,13 @@ namespace StarChat.API.Services
         private readonly UserManager<ApplicationUser> _userManager;
         private readonly RoleManager<IdentityRole> _roleManager;
 
-        private readonly IChatService _chatService;
-
         /// <summary>Data de fim do bloqueio usada para banir (na prática, para sempre); o bloqueio temporário por senha errada dura minutos.</summary>
         public static readonly DateTimeOffset BanEnd = new(9000, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
-        public UserAdminService(UserManager<ApplicationUser> userManager, RoleManager<IdentityRole> roleManager, IChatService chatService)
+        public UserAdminService(UserManager<ApplicationUser> userManager, RoleManager<IdentityRole> roleManager)
         {
             _userManager = userManager;
             _roleManager = roleManager;
-            _chatService = chatService;
         }
 
         /// <summary>Indica se o bloqueio da conta é um banimento (e não o bloqueio temporário por tentativas de login).</summary>
@@ -121,16 +118,27 @@ namespace StarChat.API.Services
             return result.Succeeded ? Result.Ok() : Result.Fail(result.Errors.Select(e => e.Description));
         }
 
+        public async Task<Result<long>> DisconnectUser(string actorId, string userId)
+        {
+            (ApplicationUser? user, Result? denied) = await FindTarget(actorId, userId, allowSelf: false);
+            if (denied != null)
+                return Result<long>.Fail(denied.Errors);
+
+            user!.SessionVersion++;
+            IdentityResult result = await _userManager.UpdateAsync(user);
+            return result.Succeeded
+                ? Result<long>.Ok(user.SessionVersion)
+                : Result<long>.Fail(result.Errors.Select(e => e.Description));
+        }
+
         public async Task<Result> DeleteUser(string actorId, string userId, CancellationToken cancellationToken = default)
         {
             (ApplicationUser? user, Result? denied) = await FindTarget(actorId, userId, allowSelf: false);
             if (denied != null)
                 return denied;
 
-            // As mensagens têm FK restritiva para o usuário: saem primeiro (junto com os anexos no storage).
-            await _chatService.DeleteMessagesByUser(user!.Id, cancellationToken);
-
-            IdentityResult result = await _userManager.DeleteAsync(user);
+            cancellationToken.ThrowIfCancellationRequested();
+            IdentityResult result = await _userManager.DeleteAsync(user!);
             return result.Succeeded ? Result.Ok() : Result.Fail(result.Errors.Select(e => e.Description));
         }
 

@@ -8,7 +8,7 @@ using System.Security.Claims;
 
 namespace StarChat.Blazor.Components.Pages.Chat.Dialogs
 {
-    /// <summary>Lista os usuários e permite ao administrador editar o nome, promover/rebaixar, banir/desbanir e excluir.</summary>
+    /// <summary>Lista os usuários e permite ao administrador editar o nome, promover/rebaixar, desconectar, banir/desbanir e excluir.</summary>
     public partial class ManageUsersDialog
     {
         [CascadingParameter]
@@ -90,6 +90,15 @@ namespace StarChat.Blazor.Components.Pages.Chat.Dialogs
             Snackbar.Add("Usuário alterado.", Severity.Success);
         }
 
+        private async Task Disconnect(UserSummaryDTO user)
+        {
+            if (!await Confirm("Desconectar usuário",
+                $"As sessões de {user.DisplayName} serão encerradas. A pessoa poderá entrar novamente.", "Desconectar"))
+                return;
+
+            await Run(user, () => ChatService.DisconnectUserAsync(user.Id), () => $"{user.DisplayName} foi desconectado.");
+        }
+
         private async Task Ban(UserSummaryDTO user)
         {
             if (!await Confirm("Banir usuário", $"{user.DisplayName} será desconectado e não poderá mais entrar no chat. Você pode remover o banimento depois.", "Banir"))
@@ -111,7 +120,7 @@ namespace StarChat.Blazor.Components.Pages.Chat.Dialogs
 
         private async Task Delete(UserSummaryDTO user)
         {
-            if (!await Confirm("Excluir usuário", $"{user.DisplayName} e todas as mensagens e anexos dele serão removidos e não poderão ser recuperados. Deseja continuar?", "Excluir"))
+            if (!await Confirm("Excluir usuário", $"A conta de {user.DisplayName} será excluída permanentemente. As mensagens e os anexos ficarão no chat com o rótulo ‘Usuário excluído’. Deseja continuar?", "Excluir"))
                 return;
 
             await Run(user, () => UserAdminService.DeleteUserAsync(user.Id), () =>

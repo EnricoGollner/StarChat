@@ -6,12 +6,12 @@ namespace StarChat.API.Services.Interfaces
     public sealed record IssuedRefreshToken(string Token, DateTime ExpiresAt);
 
     /// <summary>Resultado de uma rotação: o dono do token usado e o sucessor que o substituiu.</summary>
-    public sealed record RotatedRefreshToken(string UserId, string Token, DateTime ExpiresAt);
+    public sealed record RotatedRefreshToken(string UserId, string Token, DateTime ExpiresAt, long SessionVersion);
 
     public interface IRefreshTokenService
     {
         /// <summary>Emite um refresh token novo para o usuário e descarta os já expirados dele.</summary>
-        Task<IssuedRefreshToken> Issue(string userId);
+        Task<IssuedRefreshToken> Issue(string userId, long sessionVersion = 0);
 
         /// <summary>
         /// Troca um refresh token válido por um sucessor (rotação). Falha se o token for desconhecido, expirado ou revogado.

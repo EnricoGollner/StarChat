@@ -1,5 +1,6 @@
 ﻿using Microsoft.AspNetCore.Components;
 using MudBlazor;
+using StarChat.Blazor.Components.Pages.Authentication.Token;
 using StarChat.Blazor.Data.Entity;
 using StarChat.Core;
 using StarChat.Core.Data.DTOs;
@@ -29,6 +30,7 @@ namespace StarChat.Blazor.Services
 
         /// <summary>Id do usuário que entrou no chat (confirmado na API), ou null fora do chat. Filtra os avisos destinados a ele.</summary>
         private string? _joinedUserId;
+        private long _joinedSessionVersion;
 
         public event Action<ChatMessage>? OnMessageReceived;
         public event Action? OnStateChanged;
@@ -39,6 +41,8 @@ namespace StarChat.Blazor.Services
         public event Action<string, string, string>? OnUserRenamed;
         /// <summary>A conta do usuário atual foi excluída ou banida por um administrador (recebe o motivo e se foi banimento).</summary>
         public event Action<string, bool>? OnAccountRemoved;
+        public event Action<string>? OnUserDeleted;
+        public event Action? OnSessionsDisconnected;
 
         public ICollection<UserDTO> ConnectedUsers => [.. _eventBus.GetOnlineUsers()];
 
@@ -68,6 +72,7 @@ namespace StarChat.Blazor.Services
             _eventBus.AdminsChanged += HandleAdminsChanged;
             _eventBus.UserRenamed += HandleUserRenamed;
             _eventBus.AccountRemoved += HandleAccountRemoved;
+            _eventBus.SessionsDisconnected += HandleSessionsDisconnected;
             _eventBus.UserConnectionChanged += HandleUserConnectionChanged;
             _subscribed = true;
 
@@ -87,6 +92,7 @@ namespace StarChat.Blazor.Services
             _eventBus.AdminsChanged -= HandleAdminsChanged;
             _eventBus.UserRenamed -= HandleUserRenamed;
             _eventBus.AccountRemoved -= HandleAccountRemoved;
+            _eventBus.SessionsDisconnected -= HandleSessionsDisconnected;
             _eventBus.UserConnectionChanged -= HandleUserConnectionChanged;
             _subscribed = false;
         }
@@ -128,8 +134,17 @@ namespace StarChat.Blazor.Services
 
         private void HandleAccountRemoved(string userId, string reason, bool banned)
         {
+            if (!banned)
+                OnUserDeleted?.Invoke(userId);
+
             if (userId == _joinedUserId)
                 OnAccountRemoved?.Invoke(reason, banned);
+        }
+
+        private void HandleSessionsDisconnected(string userId, long sessionVersion)
+        {
+            if (userId == _joinedUserId && _joinedSessionVersion < sessionVersion)
+                OnSessionsDisconnected?.Invoke();
         }
 
         private void HandleUserConnectionChanged(string displayName, bool joined)
@@ -155,15 +170,26 @@ namespace StarChat.Blazor.Services
             if (_joinedUserId != null)
                 return Result.Fail("Você já está no chat.");
 
-            UserDTO? me = await GetCurrentUserAsync();
+            string? token = await GetValidTokenAsync();
+            if (token == null)
+                return Result.Fail("Não foi possível entrar no chat.");
+
+            UserDTO? me = await GetCurrentUserAsync(token);
             if (me == null)
                 return Result.Fail("Não foi possível entrar no chat.");
 
             var roles = await GetRolesAsync();
             bool isAdmin = roles.Success && roles.Data!.Contains(AppRoles.Admin);
 
+            _joinedSessionVersion = AppClaims.ParseSessionVersion(JWTParser.ParseClaimsFromJwt(token)
+                .FirstOrDefault(c => c.Type == AppClaims.SessionVersion)?.Value) ?? 0;
             _joinedUserId = me.Id;
-            _eventBus.Join(_sessionId, new UserDTO { Id = me.Id, UserName = me.UserName, DisplayName = me.DisplayName, IsAdmin = isAdmin });
+            me.IsAdmin = isAdmin;
+            if (!_eventBus.TryJoin(_sessionId, me, _joinedSessionVersion))
+            {
+                OnSessionsDisconnected?.Invoke();
+                return Result.Ok();
+            }
 
             OnStateChanged?.Invoke();
             return Result.Ok();
@@ -256,11 +282,11 @@ namespace StarChat.Blazor.Services
         }
 
         /// <summary>Dados atuais do usuário (login e nome de exibição) na API (o token pode estar desatualizado após uma troca feita por um administrador).</summary>
-        public async Task<UserDTO?> GetCurrentUserAsync()
+        public async Task<UserDTO?> GetCurrentUserAsync(string? token = null)
         {
             try
             {
-                string? token = await GetValidTokenAsync();
+                token ??= await GetValidTokenAsync();
                 if (token == null)
                     return null;
 
@@ -299,6 +325,16 @@ namespace StarChat.Blazor.Services
             }
 
             _eventBus.RenameUser(userId, target.DisplayName);
+        }
+
+        public async Task<Result> DisconnectUserAsync(string userId)
+        {
+            var result = await _userAdminService.DisconnectUserAsync(userId);
+            if (!result.Success)
+                return Result.Fail(result.Errors);
+
+            _eventBus.PublishSessionsDisconnected(userId, result.Data);
+            return Result.Ok();
         }
 
         /// <summary>

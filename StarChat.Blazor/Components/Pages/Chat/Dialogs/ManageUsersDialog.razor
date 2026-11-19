@@ -74,6 +74,10 @@
                                 }
                                 else
                                 {
+                                    <MudTooltip Text="Desconectar">
+                                        <MudIconButton Icon="@Icons.Material.Filled.Logout" Size="Size.Small" Disabled="busy"
+                                                       aria-label="@($"Desconectar {user.DisplayName}")" OnClick="() => Disconnect(user)" />
+                                    </MudTooltip>
                                     <MudTooltip Text="Banir">
                                         <MudIconButton Icon="@Icons.Material.Filled.Block" Size="Size.Small" Color="Color.Warning" Disabled="busy" OnClick="() => Ban(user)" />
                                     </MudTooltip>

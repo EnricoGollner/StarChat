@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
@@ -9,6 +10,8 @@ using StarChat.API.Data.Entities.Chat;
 using StarChat.API.Services;
 using StarChat.API.Services.Interfaces;
 using StarChat.Core;
+using StarChat.Core.Data.DTOs;
+using StarChat.Core.Entities;
 using StarChat.Data;
 
 namespace StarChat.Tests.Services
@@ -54,8 +57,7 @@ namespace StarChat.Tests.Services
 
         private UserAdminService CreateService(IServiceScope scope) => new(
             scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>(),
-            scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>(),
-            new ChatService(scope.ServiceProvider.GetRequiredService<AppDBContext>(), Substitute.For<IFileStorageService>(), NullLogger<ChatService>.Instance));
+            scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>());
 
         /// <summary>Dá ao usuário os papéis Admin e MasterAdmin, como o AdminSeeder faz.</summary>
         private async Task MakeMaster(IServiceScope scope, string id)
@@ -260,6 +262,59 @@ namespace StarChat.Tests.Services
         }
 
         [Fact]
+        public async Task Desconectar_invalida_as_sessoes_do_alvo_e_permite_um_novo_login()
+        {
+            string admin = await CreateUser("admin");
+            string ana = await CreateUser("ana");
+            string bia = await CreateUser("bia");
+            using var scope = _provider.CreateScope();
+            var service = CreateService(scope);
+            await service.PromoteToAdmin(admin);
+            var auth = new AuthenticateService(
+                scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>(),
+                scope.ServiceProvider.GetRequiredService<SignInManager<ApplicationUser>>());
+            var refresh = new RefreshTokenService(scope.ServiceProvider.GetRequiredService<AppDBContext>(),
+                new ConfigurationBuilder().Build(), TimeProvider.System);
+            var firstSession = await refresh.Issue(ana);
+            var secondSession = await refresh.Issue(ana);
+            var otherUserSession = await refresh.Issue(bia);
+
+            var disconnected = await service.DisconnectUser(admin, ana);
+
+            Assert.True(disconnected.Success);
+            Assert.Null(await auth.GetSessionRoles(ana, 0));
+            Assert.NotNull(await auth.GetSessionRoles(ana, disconnected.Data));
+            Assert.NotNull(await auth.GetSessionRoles(bia, 0));
+            Assert.False((await refresh.Rotate(firstSession.Token)).Success);
+            Assert.False((await refresh.Rotate(secondSession.Token)).Success);
+            Assert.True((await refresh.Rotate(otherUserSession.Token)).Success);
+
+            var newSession = await refresh.Issue(ana, disconnected.Data);
+            var renewed = await refresh.Rotate(newSession.Token);
+            Assert.True(renewed.Success);
+            Assert.Equal(disconnected.Data, renewed.Data!.SessionVersion);
+            Assert.False((await service.GetUser(ana))!.IsBanned);
+        }
+
+        [Fact]
+        public async Task Desconectar_respeita_a_hierarquia_administrativa()
+        {
+            string master = await CreateUser("chefe");
+            string ana = await CreateUser("ana");
+            string bia = await CreateUser("bia");
+            using var scope = _provider.CreateScope();
+            var service = CreateService(scope);
+            await MakeMaster(scope, master);
+            await service.PromoteToAdmin(ana);
+            await service.PromoteToAdmin(bia);
+
+            Assert.False((await service.DisconnectUser(ana, ana)).Success);
+            Assert.False((await service.DisconnectUser(ana, master)).Success);
+            Assert.False((await service.DisconnectUser(ana, bia)).Success);
+            Assert.True((await service.DisconnectUser(master, bia)).Success);
+        }
+
+        [Fact]
         public async Task Ninguem_bane_ou_exclui_a_si_mesmo_nem_o_principal()
         {
             string master = await CreateUser("chefe");
@@ -293,15 +348,21 @@ namespace StarChat.Tests.Services
         }
 
         [Fact]
-        public async Task Excluir_remove_o_usuario_e_as_mensagens_dele()
+        public async Task Excluir_remove_a_conta_e_preserva_mensagens_anexos_e_respostas()
         {
             string admin = await CreateUser("admin");
             string ana = await CreateUser("ana");
             using (var seed = _provider.CreateScope())
             {
                 var context = seed.ServiceProvider.GetRequiredService<AppDBContext>();
-                context.ChatMessages.Add(new ChatMessage { UserId = ana, Content = "oi" });
-                context.ChatMessages.Add(new ChatMessage { UserId = admin, Content = "olá" });
+                var original = new ChatMessage
+                {
+                    UserId = ana,
+                    Content = "oi",
+                    Attachments = [new() { FileName = "imagem.png", ContentType = "image/png", StorageKey = "chat/imagem.png" }]
+                };
+                context.ChatMessages.Add(original);
+                context.ChatMessages.Add(new ChatMessage { UserId = admin, Content = "olá", ReplyToMessage = original });
                 await context.SaveChangesAsync();
             }
 
@@ -310,8 +371,24 @@ namespace StarChat.Tests.Services
 
             using var check = _provider.CreateScope();
             var db = check.ServiceProvider.GetRequiredService<AppDBContext>();
-            Assert.Equal(["olá"], db.ChatMessages.Select(m => m.Content).ToList());
             Assert.DoesNotContain(db.Users, u => u.Id == ana);
+            var storage = Substitute.For<IFileStorageService>();
+            storage.GeneratePreSignedURL("chat/imagem.png").Returns(new PressignedURL { URL = "https://example.com/imagem.png" });
+            var chat = new ChatService(db, storage, NullLogger<ChatService>.Instance);
+
+            var messages = (await chat.GetMessages(null, 10, default)).ToArray();
+            Assert.Equal(["oi", "olá"], messages.Select(m => m.Text));
+            Assert.Null(messages[0].UserId);
+            Assert.Equal(ChatMessageResponseDTO.DeletedUserDisplayName, messages[0].DisplayName);
+            Assert.Equal("chat/imagem.png", Assert.Single(messages[0].Attachments).StorageKey);
+            Assert.Equal(admin, messages[1].UserId);
+            Assert.Equal(messages[0].Id, messages[1].ReplyTo?.Id);
+            Assert.Null(messages[1].ReplyTo?.UserId);
+            Assert.Equal(ChatMessageResponseDTO.DeletedUserDisplayName, messages[1].ReplyTo?.DisplayName);
+
+            var reply = await chat.SaveMessage(admin, "nova resposta", [], default, replyToMessageId: messages[0].Id);
+            Assert.True(reply.Success);
+            Assert.Equal(ChatMessageResponseDTO.DeletedUserDisplayName, reply.Data?.ReplyTo?.DisplayName);
         }
 
         [Fact]

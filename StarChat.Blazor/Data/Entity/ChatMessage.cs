@@ -19,7 +19,7 @@ namespace StarChat.Blazor.Data.Entity
         [Required]
         public DateTime SentAt { get; set; } = DateTime.UtcNow;
 
-        public string UserId { get; set; } = null!;
+        public string? UserId { get; set; }
 
         public string DisplayName { get; set; } = null!;
     }

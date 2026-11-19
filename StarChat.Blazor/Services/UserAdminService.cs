@@ -130,30 +130,63 @@ namespace StarChat.Blazor.Services
         public Task<Result> DeleteUserAsync(string userId) =>
             SendAsync(HttpMethod.Delete, $"users/{Uri.EscapeDataString(userId)}", "excluir o usuário");
 
-        /// <summary>Envia a requisição e converte a resposta em Result, repassando os motivos de recusa (400) devolvidos pela API.</summary>
-        private async Task<Result> SendAsync(HttpMethod method, string uri, string action, HttpContent? content = null)
+        public async Task<Result<long>> DisconnectUserAsync(string userId)
         {
+            const string error = "Não foi possível desconectar o usuário.";
             try
             {
-                var response = await SendAuthorizedAsync(method, uri, content);
-                if (response == null)
-                    return Result.Fail("Usuário não autenticado.");
+                var result = await SendAdminRequestAsync(HttpMethod.Delete, $"users/{Uri.EscapeDataString(userId)}/sessions",
+                    "desconectar o usuário");
+                if (!result.Success)
+                    return Result<long>.Fail(result.Errors);
 
-                if (response.StatusCode == HttpStatusCode.Forbidden)
-                    return Result.Fail("Somente administradores podem gerenciar usuários.");
-                if (response.StatusCode == HttpStatusCode.BadRequest)
-                {
-                    var body = await response.Content.ReadFromJsonAsync<APIResponse<List<string>>>();
-                    return Result.Fail(body?.Data is { Count: > 0 } errors ? errors : [$"Não foi possível {action}."]);
-                }
-                if (!response.IsSuccessStatusCode)
-                    return Result.Fail($"Não foi possível {action}.");
-
-                return Result.Ok();
+                using var response = result.Data!;
+                var body = await response.Content.ReadFromJsonAsync<APIResponse<long>>();
+                return body is { Data: > 0 } ? Result<long>.Ok(body.Data) : Result<long>.Fail(error);
             }
             catch (Exception)
             {
-                return Result.Fail($"Não foi possível {action}.");
+                return Result<long>.Fail(error);
+            }
+        }
+
+        private async Task<Result> SendAsync(HttpMethod method, string uri, string action, HttpContent? content = null)
+        {
+            var result = await SendAdminRequestAsync(method, uri, action, content);
+            result.Data?.Dispose();
+            return result.Success ? Result.Ok() : Result.Fail(result.Errors);
+        }
+
+        /// <summary>Envia a requisição e converte a resposta em Result, repassando os motivos de recusa (400) devolvidos pela API.</summary>
+        private async Task<Result<HttpResponseMessage>> SendAdminRequestAsync(HttpMethod method, string uri, string action, HttpContent? content = null)
+        {
+            HttpResponseMessage? response = null;
+            try
+            {
+                response = await SendAuthorizedAsync(method, uri, content);
+                if (response == null)
+                    return Result<HttpResponseMessage>.Fail("Usuário não autenticado.");
+
+                if (response.StatusCode == HttpStatusCode.Forbidden)
+                    return Result<HttpResponseMessage>.Fail("Somente administradores podem gerenciar usuários.");
+                if (response.StatusCode == HttpStatusCode.BadRequest)
+                {
+                    var body = await response.Content.ReadFromJsonAsync<APIResponse<List<string>>>();
+                    return Result<HttpResponseMessage>.Fail(body?.Data is { Count: > 0 } errors ? errors : [$"Não foi possível {action}."]);
+                }
+                if (!response.IsSuccessStatusCode)
+                    return Result<HttpResponseMessage>.Fail($"Não foi possível {action}.");
+
+                return Result<HttpResponseMessage>.Ok(response);
+            }
+            catch (Exception)
+            {
+                return Result<HttpResponseMessage>.Fail($"Não foi possível {action}.");
+            }
+            finally
+            {
+                if (response is { IsSuccessStatusCode: false })
+                    response.Dispose();
             }
         }
 

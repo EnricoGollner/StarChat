@@ -151,7 +151,7 @@ O administrador pode **apagar todo o chat** (mensagens e anexos) pelo botão "Ap
 - Pelo botão **Usuários** o administrador vê a lista (com busca) e pode **editar o nome de usuário e o de exibição**, **banir/desbanir** e **excluir** usuários.
   O **nome de usuário** é o login; o **nome de exibição** é o que aparece no chat (opcional no cadastro, e sem ele vale o login). O de exibição é único, sem diferenciar maiúsculas.
   Quem é banido vê um banner "WASTED / Você foi banido" na hora e depois volta para o login.
-  Banido é desconectado na hora e não consegue mais entrar; excluir remove também as mensagens e anexos da pessoa (não tem volta).
+  A conta banida perde o acesso ao chat. Excluir remove a conta permanentemente e mantém as mensagens, anexos e respostas no histórico. O autor aparece como **Usuário excluído**.
   Ninguém bane ou exclui a própria conta, o administrador principal não pode ser alterado por outros, e os demais administradores
   só são alterados pelo principal.
 - Deixando `ADMIN_USERNAME` em branco, nenhum administrador é criado.

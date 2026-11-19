@@ -17,6 +17,5 @@ namespace StarChat.API.Services.Interfaces
         Task DeleteMessage(ChatMessage message, CancellationToken cancellationToken);
         Task DeleteAllMessages(CancellationToken cancellationToken);
         /// <summary>Remove todas as mensagens (e os anexos no storage) de um usuário.</summary>
-        Task DeleteMessagesByUser(string userId, CancellationToken cancellationToken);
     }
 }

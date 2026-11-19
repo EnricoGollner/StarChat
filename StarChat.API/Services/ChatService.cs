@@ -34,7 +34,8 @@ namespace StarChat.API.Services
                 {
                     replyTo = await context.ChatMessages.AsNoTracking()
                         .Where(m => m.Id == replyToMessageId)
-                        .Select(m => new ChatMessageReferenceDTO(m.Id, m.UserId, m.User!.DisplayName,
+                        .Select(m => new ChatMessageReferenceDTO(m.Id, m.UserId,
+                            m.User!.DisplayName ?? ChatMessageResponseDTO.DeletedUserDisplayName,
                             m.Content, m.IsSticker, m.Attachments.Count,
                             m.Attachments.OrderBy(a => a.Id).Select(a => a.ContentType).FirstOrDefault()))
                         .SingleOrDefaultAsync(cancellationToken);
@@ -244,12 +245,13 @@ namespace StarChat.API.Services
                     Text = m.Content,
                     IsSticker = m.IsSticker,
                     ReplyTo = m.ReplyToMessage == null ? null : new ChatMessageReferenceDTO(
-                        m.ReplyToMessage.Id, m.ReplyToMessage.UserId, m.ReplyToMessage.User!.DisplayName,
+                        m.ReplyToMessage.Id, m.ReplyToMessage.UserId,
+                        m.ReplyToMessage.User!.DisplayName ?? ChatMessageResponseDTO.DeletedUserDisplayName,
                         m.ReplyToMessage.Content, m.ReplyToMessage.IsSticker, m.ReplyToMessage.Attachments.Count,
                         m.ReplyToMessage.Attachments.OrderBy(a => a.Id).Select(a => a.ContentType).FirstOrDefault()),
                     SentAt = m.SentAt,
                     UserId = m.UserId,
-                    DisplayName = m.User!.DisplayName,
+                    DisplayName = m.User!.DisplayName ?? ChatMessageResponseDTO.DeletedUserDisplayName,
                     Attachments = m.Attachments.Select(a => new ChatMessageAttachmentResponseDTO
                     {
                         Id = a.Id,
@@ -320,31 +322,6 @@ namespace StarChat.API.Services
                 await transaction.CommitAsync(cancellationToken);
 
                 // A mensagem já foi apagada: falhas no storage são só registradas (não lançam) e não devem falhar a operação.
-                await DeleteUploadedFiles(s3Keys);
-            }
-            catch
-            {
-                await transaction.RollbackAsync(cancellationToken);
-                throw;
-            }
-        }
-
-        public async Task DeleteMessagesByUser(string userId, CancellationToken cancellationToken)
-        {
-            await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
-
-            try
-            {
-                var s3Keys = await context.ChatAttachments
-                    .AsNoTracking()
-                    .Where(a => a.ChatMessage.UserId == userId)
-                    .Select(a => a.StorageKey)
-                    .ToListAsync(cancellationToken);
-
-                await context.ChatMessages.Where(m => m.UserId == userId).ExecuteDeleteAsync(cancellationToken);
-
-                await transaction.CommitAsync(cancellationToken);
-
                 await DeleteUploadedFiles(s3Keys);
             }
             catch

@@ -246,6 +246,21 @@ namespace StarChat.Blazor.Services
             if (token == null)
                 return false;
 
+            try
+            {
+                using var response = await _httpClient.SendAuthorizedAsync(HttpMethod.Get, "auth/roles", token);
+                if (response.StatusCode == HttpStatusCode.Unauthorized)
+                {
+                    await _tokenProvider.RemoveTokenAsync();
+                    await ((APIAuthenticationStateProvider)_authenticationStateProvider).MarkUserAsLoggedOut();
+                    return false;
+                }
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+            {
+                // Falha passageira: mantém a sessão guardada até a próxima consulta.
+            }
+
             await ((APIAuthenticationStateProvider)_authenticationStateProvider).MarkUserAsAuthenticated(token);
             return true;
         }

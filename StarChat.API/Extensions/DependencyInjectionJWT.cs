@@ -1,6 +1,7 @@
 ﻿using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using StarChat.API.Services.Interfaces;
+using StarChat.Core;
 using System.Security.Claims;
 using System.Text;
 
@@ -35,15 +36,17 @@ namespace StarChat.API.Extensions
                 };
 
                 // Os papéis do token podem estar desatualizados (o token dura horas): a cada requisição eles são relidos
-                // do banco, então promover/rebaixar um usuário vale na hora e usuário removido perde o acesso.
+                // do banco junto com a versão da sessão, para que mudanças de papel e desconexões valham na hora.
                 options.Events = new JwtBearerEvents
                 {
                     OnTokenValidated = async context =>
                     {
                         var authentication = context.HttpContext.RequestServices.GetRequiredService<IAuthenticateService>();
 
-                        if (!await SyncRolesAsync(context.Principal, authentication.GetRoles))
-                            context.Fail("Usuário não existe mais ou foi banido.");
+                        long? version = AppClaims.ParseSessionVersion(context.Principal?.FindFirstValue(AppClaims.SessionVersion));
+                        if (version is not long sessionVersion ||
+                            !await SyncRolesAsync(context.Principal, id => authentication.GetSessionRoles(id, sessionVersion)))
+                            context.Fail("Sessão inválida.");
                     }
                 };
             });

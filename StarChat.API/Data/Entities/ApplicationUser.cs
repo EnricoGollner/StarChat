@@ -9,6 +9,9 @@ namespace StarChat.Data
 
         public ICollection<ChatMessage> Messages { get; set; } = [];
 
+        /// <summary>Versão exigida dos tokens. Incrementada ao desconectar as sessões da conta.</summary>
+        public long SessionVersion { get; set; }
+
         /// <summary>
         /// Nome mostrado no chat. Único (sem diferenciar maiúsculas); o login é o <see cref="IdentityUser.UserName"/>.
         /// Ao ser alterado, atualiza também <see cref="NormalizedDisplayName"/>.

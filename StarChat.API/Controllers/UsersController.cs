@@ -69,6 +69,15 @@ namespace StarChat.API.Controllers
         public async Task<IActionResult> Unban(string id) =>
             ToResponse(await userAdmin.UnbanUser(CurrentUserId, id), "Erro ao remover o banimento", "Banimento removido");
 
+        [HttpDelete("{id}/sessions")]
+        public async Task<IActionResult> Disconnect(string id)
+        {
+            var result = await userAdmin.DisconnectUser(CurrentUserId, id);
+            return result.Success
+                ? Ok(APIResponse<long>.Success(result.Data))
+                : BadRequest(new APIResponse<IReadOnlyList<string>> { Message = "Erro ao desconectar usuário", Data = result.Errors });
+        }
+
         /// <summary>Exclui o usuário e as mensagens dele.</summary>
         [HttpDelete("{id}")]
         public async Task<IActionResult> Delete(string id, CancellationToken cancellationToken) =>

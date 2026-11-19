@@ -29,6 +29,9 @@ namespace StarChat.API.Services.Interfaces
         /// <summary>Remove o banimento do usuário.</summary>
         Task<Result> UnbanUser(string actorId, string userId);
 
+        /// <summary>Invalida as sessões do usuário e devolve a versão que os próximos logins devem usar.</summary>
+        Task<Result<long>> DisconnectUser(string actorId, string userId);
+
         /// <summary>Exclui o usuário e todas as mensagens e anexos dele. Não vale para si mesmo nem para o principal.</summary>
         Task<Result> DeleteUser(string actorId, string userId, CancellationToken cancellationToken = default);
     }

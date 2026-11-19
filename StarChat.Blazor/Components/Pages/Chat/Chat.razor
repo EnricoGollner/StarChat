@@ -86,9 +86,20 @@ else if (_roleBanner == RoleBanner.Demoted)
                         }
 
                         <MudChat ChatPosition="@(isMine? ChatBubblePosition.End: ChatBubblePosition.Start)">
-                            <MudAvatar Variant="Variant.Filled" Color="Color.Primary">@GetInitials(firstGroup.DisplayName)</MudAvatar>
-
-                            <MudChatHeader Name="@firstGroup.DisplayName" />
+                            @if (firstGroup.UserId == null)
+                            {
+                                <MudAvatar Variant="Variant.Filled">
+                                    <MudIcon Icon="@Icons.Material.Filled.Person" />
+                                </MudAvatar>
+                                <MudChatHeader>
+                                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@firstGroup.DisplayName</MudChip>
+                                </MudChatHeader>
+                            }
+                            else
+                            {
+                                <MudAvatar Variant="Variant.Filled" Color="Color.Primary">@GetInitials(firstGroup.DisplayName)</MudAvatar>
+                                <MudChatHeader Name="@firstGroup.DisplayName" />
+                            }
 
                             @foreach (ChatMessage message in group.Messages)
                             {

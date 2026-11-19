@@ -32,12 +32,12 @@ namespace StarChat.API.Services
 
         private TimeSpan Lifetime => TimeSpan.FromDays(_configuration.GetValue("Jwt:RefreshTokenDays", 30));
 
-        public async Task<IssuedRefreshToken> Issue(string userId)
+        public async Task<IssuedRefreshToken> Issue(string userId, long sessionVersion = 0)
         {
             DateTime now = _time.GetUtcNow().UtcDateTime;
             await _db.RefreshTokens.Where(t => t.UserId == userId && t.ExpiresAt < now).ExecuteDeleteAsync();
 
-            return await Create(userId, now);
+            return await Create(userId, now, sessionVersion);
         }
 
         public async Task<Result<RotatedRefreshToken>> Rotate(string token)
@@ -45,7 +45,8 @@ namespace StarChat.API.Services
             DateTime now = _time.GetUtcNow().UtcDateTime;
             string hash = Hash(token);
 
-            RefreshToken? stored = await _db.RefreshTokens.AsNoTracking().FirstOrDefaultAsync(t => t.TokenHash == hash);
+            RefreshToken? stored = await _db.RefreshTokens.AsNoTracking()
+                .FirstOrDefaultAsync(t => t.TokenHash == hash && t.SessionVersion == t.User.SessionVersion);
             if (stored == null)
                 return Result<RotatedRefreshToken>.Fail(InvalidMessage);
 
@@ -53,7 +54,7 @@ namespace StarChat.API.Services
             {
                 // Já rotacionado e reapresentado fora da janela de tolerância: alguém guardou o token. Derruba todas as sessões.
                 if (stored.ReplacedByHash != null && now - stored.RevokedAt.Value > ReuseGracePeriod)
-                    await RevokeAll(stored.UserId);
+                    await RevokeAll(stored.UserId, stored.SessionVersion);
 
                 return Result<RotatedRefreshToken>.Fail(InvalidMessage);
             }
@@ -66,16 +67,16 @@ namespace StarChat.API.Services
 
             // Reivindicação atômica: só uma requisição concorrente consegue revogar este token.
             int claimed = await _db.RefreshTokens
-                .Where(t => t.Id == stored.Id && t.RevokedAt == null)
+                .Where(t => t.Id == stored.Id && t.RevokedAt == null && t.SessionVersion == t.User.SessionVersion)
                 .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, now).SetProperty(t => t.ReplacedByHash, nextHash));
             if (claimed == 0)
                 return Result<RotatedRefreshToken>.Fail(InvalidMessage);
 
             DateTime expiresAt = now + Lifetime;
-            _db.RefreshTokens.Add(new RefreshToken { UserId = stored.UserId, TokenHash = nextHash, CreatedAt = now, ExpiresAt = expiresAt });
+            _db.RefreshTokens.Add(new RefreshToken { UserId = stored.UserId, TokenHash = nextHash, CreatedAt = now, ExpiresAt = expiresAt, SessionVersion = stored.SessionVersion });
             await _db.SaveChangesAsync();
 
-            return Result<RotatedRefreshToken>.Ok(new RotatedRefreshToken(stored.UserId, next, expiresAt));
+            return Result<RotatedRefreshToken>.Ok(new RotatedRefreshToken(stored.UserId, next, expiresAt, stored.SessionVersion));
         }
 
         public async Task Revoke(string token)
@@ -85,10 +86,14 @@ namespace StarChat.API.Services
             await _db.RefreshTokens.Where(t => t.TokenHash == hash && t.RevokedAt == null).ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, now));
         }
 
-        public async Task RevokeAll(string userId)
+        public Task RevokeAll(string userId) => RevokeAll(userId, null);
+
+        private async Task RevokeAll(string userId, long? sessionVersion)
         {
             DateTime now = _time.GetUtcNow().UtcDateTime;
-            await _db.RefreshTokens.Where(t => t.UserId == userId && t.RevokedAt == null).ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, now));
+            await _db.RefreshTokens
+                .Where(t => t.UserId == userId && t.RevokedAt == null && (sessionVersion == null || t.SessionVersion == sessionVersion))
+                .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, now));
         }
 
         public async Task<int> DeleteExpired(CancellationToken cancellationToken = default)
@@ -97,12 +102,12 @@ namespace StarChat.API.Services
             return await _db.RefreshTokens.Where(t => t.ExpiresAt < now).ExecuteDeleteAsync(cancellationToken);
         }
 
-        private async Task<IssuedRefreshToken> Create(string userId, DateTime now)
+        private async Task<IssuedRefreshToken> Create(string userId, DateTime now, long sessionVersion)
         {
             string token = Generate();
             DateTime expiresAt = now + Lifetime;
 
-            _db.RefreshTokens.Add(new RefreshToken { UserId = userId, TokenHash = Hash(token), CreatedAt = now, ExpiresAt = expiresAt });
+            _db.RefreshTokens.Add(new RefreshToken { UserId = userId, TokenHash = Hash(token), CreatedAt = now, ExpiresAt = expiresAt, SessionVersion = sessionVersion });
             await _db.SaveChangesAsync();
 
             return new IssuedRefreshToken(token, expiresAt);

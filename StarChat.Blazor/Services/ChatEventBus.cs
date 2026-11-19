@@ -16,6 +16,7 @@ namespace StarChat.Blazor.Services
 
         /// <summary>Usuário de cada sessão no chat. Os <see cref="UserDTO"/> guardados nunca são alterados, apenas substituídos.</summary>
         private readonly Dictionary<Guid, UserDTO> _sessions = [];
+        private readonly Dictionary<string, long> _sessionVersions = [];
         private readonly Lock _presenceLock = new();
 
         public ChatEventBus(ILogger<ChatEventBus> logger)
@@ -37,6 +38,7 @@ namespace StarChat.Blazor.Services
         public event Action<string, string, string>? UserRenamed;
         /// <summary>Conta excluída ou banida por um administrador: id do usuário, motivo e se foi banimento.</summary>
         public event Action<string, string, bool>? AccountRemoved;
+        public event Action<string, long>? SessionsDisconnected;
         /// <summary>Usuário entrou no chat (primeira sessão) ou saiu (última sessão): nome de exibição e se entrou.</summary>
         public event Action<string, bool>? UserConnectionChanged;
 
@@ -54,6 +56,19 @@ namespace StarChat.Blazor.Services
         /// <summary>Avisa o usuário (em todas as abas) de que os papéis dele mudaram. Não carrega dado nenhum: o destino confirma na API.</summary>
         public void PublishRolesChanged(string userId) => Raise(RolesChanged, h => h(userId), nameof(RolesChanged));
 
+        public void PublishSessionsDisconnected(string userId, long sessionVersion)
+        {
+            lock (_presenceLock)
+            {
+                if (_sessionVersions.GetValueOrDefault(userId) >= sessionVersion)
+                    return;
+
+                _sessionVersions[userId] = sessionVersion;
+            }
+
+            Raise(SessionsDisconnected, h => h(userId, sessionVersion), nameof(SessionsDisconnected));
+        }
+
         #endregion
 
         #region Presença
@@ -66,19 +81,24 @@ namespace StarChat.Blazor.Services
         }
 
         /// <summary>Registra a sessão no chat e avisa a entrada se for a primeira sessão do usuário.</summary>
-        public void Join(Guid sessionId, UserDTO user)
+        public bool TryJoin(Guid sessionId, UserDTO user, long sessionVersion)
         {
             UserDTO entry = Copy(user, user.DisplayName, user.IsAdmin);
             bool firstSession;
 
             lock (_presenceLock)
             {
+                if (_sessionVersions.GetValueOrDefault(user.Id) > sessionVersion)
+                    return false;
+
                 firstSession = !_sessions.Any(s => s.Key != sessionId && s.Value.Id == entry.Id);
                 _sessions[sessionId] = entry;
             }
 
             if (firstSession)
                 RaiseUserConnection(entry.DisplayName, true);
+
+            return true;
         }
 
         /// <summary>Remove a sessão do chat e avisa a saída se era a última sessão do usuário. Pode ser chamado mais de uma vez.</summary>

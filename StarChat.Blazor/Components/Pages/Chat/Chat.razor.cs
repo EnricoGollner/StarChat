@@ -8,6 +8,7 @@ using StarChat.Blazor.Components.Pages.Authentication.Token;
 using StarChat.Blazor.Components.Pages.Chat.Dialogs;
 using StarChat.Blazor.Data.Entity;
 using StarChat.Blazor.Services;
+using StarChat.Core.Data.DTOs;
 using StarChat.Core.Data.DTOs.Authentication;
 using StarChat.Core;
 using StarChat.Core.Entities;
@@ -46,6 +47,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
 
         private List<ChatMessage> Messages = [];
         private List<ChatMessageGroup> ChatGroups = [];
+        private readonly HashSet<string> _deletedUserIds = [];
 
         /// <summary>Mensagens consecutivas de um mesmo autor no mesmo dia (no fuso do usuário).</summary>
         /// <param name="DaySeparator">Texto do separador de data exibido antes do grupo ("Hoje", "Ontem" ou a data); nulo quando o dia não muda.</param>
@@ -79,7 +81,9 @@ namespace StarChat.Blazor.Components.Pages.Chat
             ChatService.OnChatCleared += OnChatCleared;
             ChatService.OnRolesChanged += OnRolesChanged;
             ChatService.OnUserRenamed += OnUserRenamed;
+            ChatService.OnUserDeleted += OnUserDeleted;
             ChatService.OnAccountRemoved += OnAccountRemoved;
+            ChatService.OnSessionsDisconnected += OnSessionsDisconnected;
 
             authState = await AuthStateProvider.GetAuthenticationStateAsync();
             _isAdmin = authState.User.IsInRole(StarChat.Core.AppRoles.Admin);
@@ -356,6 +360,13 @@ namespace StarChat.Blazor.Components.Pages.Chat
             StateHasChanged();
         });
 
+        private void OnUserDeleted(string userId) => InvokeAsync(() =>
+        {
+            _deletedUserIds.Add(userId);
+            BuildChatGroups();
+            StateHasChanged();
+        });
+
         /// <summary>Conta excluída ou banida por um administrador: encerra a sessão e volta para o login.</summary>
         private void OnAccountRemoved(string reason, bool banned) => InvokeAsync(async () =>
         {
@@ -367,6 +378,16 @@ namespace StarChat.Blazor.Components.Pages.Chat
             // Deixa o banner (banimento ou exclusão) na tela por alguns segundos e então volta para o login.
             await Task.Delay(TimeSpan.FromSeconds(12));
             await LeaveAfterBan();
+        });
+
+        private void OnSessionsDisconnected() => InvokeAsync(async () =>
+        {
+            if (!ChatService.IsConnected) return;
+
+            ChatService.LeaveChat();
+            Snackbar.Add("Um administrador desconectou sua sessão. Entre novamente para voltar ao chat.", Severity.Info);
+            await ((APIAuthenticationStateProvider)AuthStateProvider).MarkUserAsLoggedOut();
+            Navigation.NavigateTo("/");
         });
 
         private bool _banned;
@@ -500,10 +521,19 @@ namespace StarChat.Blazor.Components.Pages.Chat
 
             foreach (ChatMessage message in ordered)
             {
+                if (message.UserId is { } userId && _deletedUserIds.Contains(userId))
+                {
+                    message.UserId = null;
+                    message.DisplayName = ChatMessageResponseDTO.DeletedUserDisplayName;
+                }
+
+                if (message.ReplyTo is { UserId: { } replyUserId } reference && _deletedUserIds.Contains(replyUserId))
+                    message.ReplyTo = reference with { UserId = null, DisplayName = ChatMessageResponseDTO.DeletedUserDisplayName };
+
                 DateTime day = ToUserTime(message.SentAt).Date;
                 bool sameDay = day == currentDay;
 
-                if (currentGroup != null && sameDay && currentGroup.Last().UserId == message.UserId)
+                if (currentGroup != null && sameDay && message.UserId != null && currentGroup.Last().UserId == message.UserId)
                 {
                     currentGroup.Add(message);
                     continue;
@@ -903,7 +933,9 @@ namespace StarChat.Blazor.Components.Pages.Chat
             ChatService.OnChatCleared -= OnChatCleared;
             ChatService.OnRolesChanged -= OnRolesChanged;
             ChatService.OnUserRenamed -= OnUserRenamed;
+            ChatService.OnUserDeleted -= OnUserDeleted;
             ChatService.OnAccountRemoved -= OnAccountRemoved;
+            ChatService.OnSessionsDisconnected -= OnSessionsDisconnected;
 
             // O ChatService pertence ao circuito (o contêiner o descarta); a tela só sai do chat.
             ChatService.LeaveChat();
