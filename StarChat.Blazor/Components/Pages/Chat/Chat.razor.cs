@@ -42,7 +42,8 @@ namespace StarChat.Blazor.Components.Pages.Chat
         #region Properties
 
         private AuthenticationState? authState;
-        private UserDTO currentUser = null!;
+        // Valor inicial não nulo: o Blazor renderiza no primeiro await de OnInitializedAsync, antes de o usuário ser carregado.
+        private UserDTO currentUser = new() { Id = string.Empty, UserName = string.Empty };
 
         private List<ChatMessage> Messages = [];
         private List<List<ChatMessage>> ChatGroups = [];
@@ -326,7 +327,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
 
         private async Task HandleKeyDown(KeyboardEventArgs e)
         {
-            if (e.Key == "Enter" && !e.ShiftKey && !string.IsNullOrWhiteSpace(messageInput))
+            if (e.Key == "Enter" && !e.ShiftKey && CanSend)
             {
                 await SendMessage();
                 await SendMessageTextField.FocusAsync();
@@ -438,30 +439,44 @@ namespace StarChat.Blazor.Components.Pages.Chat
 
         #endregion
 
+        private bool CanSend => !_loading && (!string.IsNullOrWhiteSpace(messageInput) || selectedFiles.Count > 0);
+
         private async Task SendMessage()
         {
-            _loading = true;
-            if (!string.IsNullOrWhiteSpace(messageInput) && messageInput.Length > 1000)
+            if (!CanSend) return;
+
+            if (messageInput.Length > 1000)
             {
                 Snackbar.Add("A mensagem não pode exceder 1000 caracteres.", Severity.Warning);
-                _loading = false;
                 return;
             }
 
-            MultipartFormDataContent multipartMessage = GenerateMultipartMessage();
-            var result = await ChatService.SendMessage(currentUser!, multipartMessage);
+            _loading = true;
+            try
+            {
+                using MultipartFormDataContent multipartMessage = GenerateMultipartMessage();
+                var result = await ChatService.SendMessage(currentUser!, multipartMessage);
 
-            if (!result.Success)
+                if (!result.Success)
+                {
+                    Snackbar.Add(result.Errors[0], Severity.Error);
+                    return;
+                }
+
+                // Limpa o valor do componente (e não só o campo ligado): no Enter o MudTextField mantinha o texto antigo.
+                messageInput = string.Empty;
+                selectedFiles = [];
+                await SendMessageTextField.Clear();
+                await ScrollToBottom();
+            }
+            catch (Exception)
+            {
+                Snackbar.Add("Não foi possível enviar a mensagem.", Severity.Error);
+            }
+            finally
             {
                 _loading = false;
-                Snackbar.Add(result.Errors[0], Severity.Error);
-                return;
             }
-
-            messageInput = string.Empty;
-            selectedFiles.Clear();
-            await ScrollToBottom();
-            _loading = false;
         }
 
         private MultipartFormDataContent GenerateMultipartMessage()
