@@ -1,0 +1,10 @@
+<footer class="app-version" aria-label="Versão do aplicativo">StarChat v@Version</footer>
+
+@code {
+    // Vem do <Version> em Directory.Build.props; o sufixo "+commit" que o SDK acrescenta não é exibido.
+    private static readonly string Version =
+        (typeof(AppVersionFooter).Assembly
+            .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
+            .OfType<System.Reflection.AssemblyInformationalVersionAttribute>()
+            .FirstOrDefault()?.InformationalVersion ?? "0.0.0").Split('+')[0];
+}

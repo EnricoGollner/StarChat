@@ -1,0 +1,11 @@
+.app-version {
+    position: fixed;
+    inset-inline-end: 8px;
+    bottom: 2px;
+    z-index: 1;
+    pointer-events: none;
+    user-select: none;
+    color: var(--mud-palette-text-secondary);
+    font-size: 0.65rem;
+    opacity: 0.6;
+}

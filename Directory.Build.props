@@ -1,0 +1,8 @@
+<Project>
+
+	<!-- Versão única da aplicação: vale para todos os projetos (assembly, versão de arquivo e rodapé do chat). -->
+	<PropertyGroup>
+		<Version>0.9.0</Version>
+	</PropertyGroup>
+
+</Project>
