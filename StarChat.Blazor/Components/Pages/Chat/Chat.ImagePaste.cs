@@ -34,11 +34,12 @@ namespace StarChat.Blazor.Components.Pages.Chat
                 _imagePasteModule = module;
                 _imagePasteReference = DotNetObjectReference.Create(this);
                 await module.InvokeVoidAsync("bindImagePaste", _composerInput, _imagePasteReference, AttachmentRules.MaxFiles);
+                await module.InvokeVoidAsync("bindImageDrop", _composerInput, _imagePasteReference, AttachmentRules.MaxFiles);
             }
             catch (Exception ex) when (ex is JSException or JSDisconnectedException or OperationCanceledException)
             {
                 if (!_disposed && ex is JSException)
-                    Snackbar.Add("Não foi possível habilitar a colagem de imagens.", Severity.Warning);
+                    Snackbar.Add("Não foi possível habilitar a colagem e o arraste de imagens.", Severity.Warning);
             }
         }
 
@@ -50,7 +51,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
 
             if (!CanEditAttachments)
             {
-                Snackbar.Add("Aguarde para colar imagens na mensagem.", Severity.Warning);
+                Snackbar.Add("Aguarde para adicionar imagens à mensagem.", Severity.Warning);
                 return acceptedPreviews;
             }
 
@@ -177,9 +178,10 @@ namespace StarChat.Blazor.Components.Pages.Chat
 
             try
             {
+                await _imagePasteModule.InvokeVoidAsync("unbindImageDrop");
                 await _imagePasteModule.DisposeAsync();
             }
-            catch (JSDisconnectedException)
+            catch (Exception ex) when (ex is JSDisconnectedException or JSException)
             {
                 // O navegador já saiu do circuito.
             }

@@ -128,6 +128,7 @@ Alternativa na máquina do Docker: `docker compose cp starchat.proxy:/data/caddy
   mantém a animação e a transparência do arquivo.
 - **GIFs:** abra a aba **GIFs** para ver os mais populares ou buscar por palavra; clique em um para enviá-lo. Requer `GIPHY_API_KEY`
   no `.env` (veja [GIFs (GIPHY)](#gifs-giphy)).
+- **Imagens e GIFs:** cole (Ctrl+V) ou arraste e solte arquivos de imagem na janela do chat para anexá-los à mensagem.
 - **Anexos:** até 10 por mensagem, 10 MB cada. São aceitos PNG, JPG, SVG (sem scripts), PDF, ZIP, RAR, WEBM, OGG,
   M4A, MP3 e arquivos de código-fonte. O servidor
   confere extensão, tipo MIME e o conteúdo real do arquivo. Imagens grandes são reduzidas (até 1280 px) para economizar espaço.
