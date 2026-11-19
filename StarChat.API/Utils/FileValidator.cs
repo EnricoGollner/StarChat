@@ -33,6 +33,13 @@ namespace StarChat.API.Utils
             [".rar"] = [[0x52, 0x61, 0x72, 0x21, 0x1A, 0x07]],
         };
 
+        // Elementos/construções de SVG que executam script ou referenciam conteúdo externo; "&#" e "<!ENTITY" evitam
+        // ofuscar os demais com entidades (ex.: "&#106;avascript:").
+        private static readonly string[] SvgBlockedTokens =
+        [
+            "<script", "javascript:", "<foreignObject", "<use", "<animate", "<set", "<iframe", "<embed", "<object", "&#", "<!ENTITY",
+        ];
+
         public static string AllowedExtensionsDescription => "PNG, JPG, JFIF, SVG, PDF, ZIP, RAR";
 
         /// <returns>Mensagem de erro, ou null quando o arquivo é válido.</returns>
@@ -73,11 +80,11 @@ namespace StarChat.API.Utils
             if (!content.Contains("<svg", StringComparison.OrdinalIgnoreCase))
                 return $"'{fileName}': o conteúdo não corresponde a um SVG válido.";
 
+            // Lista negra é só uma camada extra: o armazenamento também serve SVG como download e com CSP sandbox.
             bool hasActiveContent =
-                content.Contains("<script", StringComparison.OrdinalIgnoreCase) ||
-                content.Contains("javascript:", StringComparison.OrdinalIgnoreCase) ||
-                content.Contains("<foreignObject", StringComparison.OrdinalIgnoreCase) ||
-                System.Text.RegularExpressions.Regex.IsMatch(content, @"\son\w+\s*=", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                SvgBlockedTokens.Any(token => content.Contains(token, StringComparison.OrdinalIgnoreCase)) ||
+                System.Text.RegularExpressions.Regex.IsMatch(content, @"\son\w+\s*=", System.Text.RegularExpressions.RegexOptions.IgnoreCase) ||
+                System.Text.RegularExpressions.Regex.IsMatch(content, @"href\s*=\s*[""']?\s*(data:|javascript)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
             return hasActiveContent ? $"'{fileName}': SVG com conteúdo ativo (scripts/eventos) não é permitido." : null;
         }

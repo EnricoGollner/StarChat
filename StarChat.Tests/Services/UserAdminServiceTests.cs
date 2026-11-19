@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using StarChat.API.Data;
 using StarChat.API.Data.Entities.Chat;
@@ -54,7 +55,7 @@ namespace StarChat.Tests.Services
         private UserAdminService CreateService(IServiceScope scope) => new(
             scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>(),
             scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>(),
-            new ChatService(scope.ServiceProvider.GetRequiredService<AppDBContext>(), Substitute.For<IFileStorageService>()));
+            new ChatService(scope.ServiceProvider.GetRequiredService<AppDBContext>(), Substitute.For<IFileStorageService>(), NullLogger<ChatService>.Instance));
 
         /// <summary>Dá ao usuário os papéis Admin e MasterAdmin, como o AdminSeeder faz.</summary>
         private async Task MakeMaster(IServiceScope scope, string id)

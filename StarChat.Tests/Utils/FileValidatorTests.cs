@@ -82,6 +82,11 @@ namespace StarChat.Tests.Utils
             Assert.Null(await FileValidator.ValidateAsync(CreateSvg("<svg xmlns=\"http://www.w3.org/2000/svg\"><circle r=\"5\"/></svg>"), default));
 
         [Fact]
+        public async Task Svg_com_gradiente_e_link_comum_passa() =>
+            Assert.Null(await FileValidator.ValidateAsync(CreateSvg(
+                "<svg xmlns=\"http://www.w3.org/2000/svg\"><defs><linearGradient id=\"g\"/></defs><a href=\"https://exemplo.com\"><rect fill=\"url(#g)\"/></a></svg>"), default));
+
+        [Fact]
         public async Task Svg_sem_tag_svg_e_rejeitado()
         {
             string? error = await FileValidator.ValidateAsync(CreateSvg("<html></html>"), default);
@@ -94,6 +99,14 @@ namespace StarChat.Tests.Utils
         [InlineData("<svg><foreignObject/></svg>")]
         [InlineData("<svg onload=\"alert(1)\"></svg>")]
         [InlineData("<svg><rect onclick = \"x()\"/></svg>")]
+        [InlineData("<svg><a href=\"&#106;avascript:alert(1)\"/></svg>")]
+        [InlineData("<svg><use href=\"data:image/svg+xml;base64,PHN2Zz4=\"/></svg>")]
+        [InlineData("<svg><USE xlink:href=\"#x\"/></svg>")]
+        [InlineData("<svg><animate attributeName=\"href\" to=\"x\"/></svg>")]
+        [InlineData("<svg><set attributeName=\"href\" to=\"x\"/></svg>")]
+        [InlineData("<svg><image xlink:href = 'data:text/html,x'/></svg>")]
+        [InlineData("<svg><a href=\" JavaScript&colon;alert(1)\"/></svg>")]
+        [InlineData("<!DOCTYPE svg [<!ENTITY x \"y\">]><svg>&x;</svg>")]
         public async Task Svg_com_conteudo_ativo_e_rejeitado(string svg)
         {
             string? error = await FileValidator.ValidateAsync(CreateSvg(svg), default);

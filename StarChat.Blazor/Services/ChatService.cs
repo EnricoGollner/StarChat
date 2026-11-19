@@ -1,5 +1,6 @@
 ﻿using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.SignalR.Client;
 using MudBlazor;
 using StarChat.Blazor.Components.Pages.Authentication.Token;
@@ -9,7 +10,6 @@ using StarChat.Core;
 using StarChat.Core.Data.DTOs;
 using StarChat.Core.Data.DTOs.Authentication;
 using StarChat.Core.Entities;
-using System.Net.Http.Headers;
 
 namespace StarChat.Blazor.Services
 {
@@ -31,10 +31,21 @@ namespace StarChat.Blazor.Services
         public event Action<string, string, string>? OnUserRenamed;
         /// <summary>A conta do usuário atual foi excluída ou banida por um administrador (recebe o motivo e se foi banimento).</summary>
         public event Action<string, bool>? OnAccountRemoved;
+        /// <summary>A conexão com o hub voltou depois de uma queda: a tela deve buscar as mensagens que chegaram nesse intervalo.</summary>
+        public event Action? OnReconnected;
+
+        /// <summary>Usuário que entrou no chat, reaproveitado para entrar de novo quando a conexão é refeita.</summary>
+        private UserDTO? _joinedUser;
 
         public ICollection<UserDTO> ConnectedUsers => MyHubUsers.GetAllUsers();
 
         public bool IsConnected => _hubConnection?.State == HubConnectionState.Connected;
+
+        /// <summary>A conexão caiu e está sendo refeita automaticamente.</summary>
+        public bool IsReconnecting => _hubConnection?.State == HubConnectionState.Reconnecting;
+
+        /// <summary>O usuário entrou no chat, mas a conexão caiu de vez (a reconexão automática desistiu).</summary>
+        public bool IsConnectionLost => _joinedUser != null && _hubConnection?.State == HubConnectionState.Disconnected;
 
         private readonly string _hubBaseUrl;
 
@@ -58,6 +69,37 @@ namespace StarChat.Blazor.Services
                 })
                 .WithAutomaticReconnect()
                 .Build();
+
+            _hubConnection.Reconnecting += _ =>
+            {
+                OnStateChanged?.Invoke();
+                return Task.CompletedTask;
+            };
+
+            // A conexão refeita ganha outro ConnectionId e o hub já removeu a antiga: sem um novo JoinChat o usuário some da lista de online.
+            _hubConnection.Reconnected += async _ =>
+            {
+                if (_joinedUser != null)
+                {
+                    try
+                    {
+                        await _hubConnection.InvokeAsync("JoinChat", _joinedUser);
+                    }
+                    catch (HubException)
+                    {
+                        _snackbar.Add("Não foi possível voltar ao chat. Recarregue a página.", Severity.Error);
+                    }
+                }
+
+                OnReconnected?.Invoke();
+                OnStateChanged?.Invoke();
+            };
+
+            _hubConnection.Closed += _ =>
+            {
+                OnStateChanged?.Invoke();
+                return Task.CompletedTask;
+            };
 
             _hubConnection.On<UserDTO, ChatMessage>("ReceiveMessage", (user, chatMessage) =>
             {
@@ -114,6 +156,7 @@ namespace StarChat.Blazor.Services
             {
                 await _hubConnection.StartAsync();
                 await _hubConnection.InvokeAsync("JoinChat", user);
+                _joinedUser = user;
 
 
                 OnStateChanged?.Invoke();
@@ -123,14 +166,19 @@ namespace StarChat.Blazor.Services
             return Result.Fail(["Erro ao tentar conectar ao chat."]);
         }
 
-        public async Task<Result<List<ChatMessage>>> GetMessages(string? token, long? before = null, int limit = PageSize)
+        /// <summary>
+        /// Busca mensagens salvas: as mais recentes, as anteriores a <paramref name="before"/> ou as posteriores a <paramref name="after"/>
+        /// (sempre em ordem cronológica crescente).
+        /// </summary>
+        public async Task<Result<List<ChatMessage>>> GetMessages(string? token, long? before = null, int limit = PageSize, long? after = null)
         {
             if (token == null)
                 return Result<List<ChatMessage>>.Fail("Usuário não autenticado.");
 
-            _httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
-            var url = before == null ? $"chat?limit={limit}" : $"chat?before={before}&limit={limit}";
-            var result = await _httpClient.GetAsync(url);
+            var url = after != null ? $"chat?after={after}&limit={limit}"
+                : before != null ? $"chat?before={before}&limit={limit}"
+                : $"chat?limit={limit}";
+            var result = await _httpClient.SendAuthorizedAsync(HttpMethod.Get, url, token);
 
             if (!result.IsSuccessStatusCode)
                 return Result<List<ChatMessage>>.Fail(["Não foi possível obter as mensagens salvas."]);
@@ -176,9 +224,8 @@ namespace StarChat.Blazor.Services
             string? token = await GetValidTokenAsync();
             if (token == null)
                 return Result.Fail("Usuário não autenticado.");
-            _httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
-            var response = await _httpClient.DeleteAsync($"chat/{messageId}");
+            var response = await _httpClient.SendAuthorizedAsync(HttpMethod.Delete, $"chat/{messageId}", token);
             if (response.StatusCode == System.Net.HttpStatusCode.Forbidden)
                 return Result.Fail("Você só pode excluir suas próprias mensagens.");
             if (!response.IsSuccessStatusCode)
@@ -196,9 +243,8 @@ namespace StarChat.Blazor.Services
             string? token = await GetValidTokenAsync();
             if (token == null)
                 return Result.Fail("Usuário não autenticado.");
-            _httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
-            var response = await _httpClient.DeleteAsync("chat");
+            var response = await _httpClient.SendAuthorizedAsync(HttpMethod.Delete, "chat", token);
             if (response.StatusCode == System.Net.HttpStatusCode.Forbidden)
                 return Result.Fail("Somente administradores podem apagar o chat.");
             if (!response.IsSuccessStatusCode)
@@ -219,19 +265,16 @@ namespace StarChat.Blazor.Services
                 if (token == null)
                     return Result<IReadOnlyList<string>>.Fail("Usuário não autenticado.");
 
-                using var request = new HttpRequestMessage(HttpMethod.Get, "auth/roles");
-                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-
-                var response = await _httpClient.SendAsync(request);
+                var response = await _httpClient.SendAuthorizedAsync(HttpMethod.Get, "auth/roles", token);
                 if (!response.IsSuccessStatusCode)
                     return Result<IReadOnlyList<string>>.Fail("Não foi possível consultar o perfil do usuário.");
 
                 var body = await response.Content.ReadFromJsonAsync<APIResponse<List<string>>>();
                 return Result<IReadOnlyList<string>>.Ok(body?.Data ?? []);
             }
-            catch (Exception ex)
+            catch (Exception)
             {
-                return Result<IReadOnlyList<string>>.Fail(ex.Message);
+                return Result<IReadOnlyList<string>>.Fail("Não foi possível consultar o perfil do usuário.");
             }
         }
 
@@ -252,10 +295,7 @@ namespace StarChat.Blazor.Services
                 if (token == null)
                     return null;
 
-                using var request = new HttpRequestMessage(HttpMethod.Get, "auth/me");
-                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-
-                var response = await _httpClient.SendAsync(request);
+                var response = await _httpClient.SendAuthorizedAsync(HttpMethod.Get, "auth/me", token);
                 if (!response.IsSuccessStatusCode)
                     return null;
 
@@ -299,8 +339,7 @@ namespace StarChat.Blazor.Services
 
         public async Task<Result<PressignedURL>> GetAttachmentURL(string attachmentKey, string? token)
         {
-            _httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
-            var result = await _httpClient.GetAsync($"chat/attachment/{attachmentKey}");
+            var result = await _httpClient.SendAuthorizedAsync(HttpMethod.Get, $"chat/attachment/{attachmentKey}", token);
 
             if (!result.IsSuccessStatusCode)
                 return Result<PressignedURL>.Fail($"Não foi possível gerar uma URL para o arquivo: {result.ReasonPhrase}");
@@ -332,9 +371,8 @@ namespace StarChat.Blazor.Services
             string? token = await GetValidTokenAsync();
             if (token == null)
                 return Result<ChatMessage>.Fail("Usuário não autenticado.");
-            _httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
-            var result = await _httpClient.PostAsync("chat", multipartMessage);
+            var result = await _httpClient.SendAuthorizedAsync(HttpMethod.Post, "chat", token, multipartMessage);
 
             if (!result.IsSuccessStatusCode)
             {
@@ -371,6 +409,7 @@ namespace StarChat.Blazor.Services
             if (_hubConnection == null)
                 return Result.Fail(["Não foi possível estabelecer uma conexão com o servidor do chat."]);
 
+            _joinedUser = null;
             await _hubConnection.StopAsync();
             OnStateChanged?.Invoke();
             return Result.Ok();

@@ -98,11 +98,11 @@ namespace StarChat.Blazor.Services
 
             }
 
-            catch (Exception ex)
+            catch (Exception)
 
             {
 
-                return Result.Fail([ex.Message]);
+                return Result.Fail(["Ocorreu um erro ao tentar autenticar o usuário."]);
 
             }
 
@@ -144,11 +144,11 @@ namespace StarChat.Blazor.Services
 
             }
 
-            catch (Exception ex)
+            catch (Exception)
 
             {
 
-                return Result<string?>.Fail([ex.Message]);
+                return Result<string?>.Fail(["Não foi possível cadastrar o usuário."]);
 
             }
 
@@ -165,13 +165,8 @@ namespace StarChat.Blazor.Services
                 if (string.IsNullOrEmpty(token))
                     return Result<UpdateUserDTO>.Fail("Usuário não autenticado.");
 
-                using var request = new HttpRequestMessage(HttpMethod.Put, "auth/profile")
-                {
-                    Content = JsonContent.Create(new UpdateUserDTO { UserName = newUserName, DisplayName = newDisplayName })
-                };
-                request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
-
-                var response = await _httpClient.SendAsync(request);
+                var content = JsonContent.Create(new UpdateUserDTO { UserName = newUserName, DisplayName = newDisplayName });
+                var response = await _httpClient.SendAuthorizedAsync(HttpMethod.Put, "auth/profile", token, content);
 
                 if (!response.IsSuccessStatusCode)
                 {
@@ -189,9 +184,9 @@ namespace StarChat.Blazor.Services
 
                 return Result<UpdateUserDTO>.Ok(new UpdateUserDTO { UserName = UserNameRules.Normalize(newUserName), DisplayName = UserNameRules.Normalize(newDisplayName) });
             }
-            catch (Exception ex)
+            catch (Exception)
             {
-                return Result<UpdateUserDTO>.Fail(ex.Message);
+                return Result<UpdateUserDTO>.Fail("Não foi possível alterar o perfil.");
             }
         }
 

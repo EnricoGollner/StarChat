@@ -26,6 +26,11 @@ namespace StarChat.API.Services.S3
                 ContentType = contentType,
             };
 
+            // SVG pode conter script: abrir o link direto deve baixar em vez de renderizar no origin do armazenamento.
+            // No chat ele continua exibido via <img>, que não executa scripts.
+            if (string.Equals(contentType, "image/svg+xml", StringComparison.OrdinalIgnoreCase))
+                request.Headers.ContentDisposition = $"attachment; filename=\"{SanitizeFileName(fileName)}\"";
+
             await s3Client.PutObjectAsync(request, cancellationToken);
 
             return key;

@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using StarChat.API.Data;
 using StarChat.API.Data.Entities.Chat;
@@ -33,7 +34,7 @@ namespace StarChat.Tests.Services
             _storage.UploadFileAsync(Arg.Any<Stream>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
                 .Returns(call => "chat/" + call.ArgAt<string>(1));
 
-            _service = new ChatService(_context, _storage);
+            _service = new ChatService(_context, _storage, NullLogger<ChatService>.Instance);
         }
 
         public void Dispose()
@@ -85,6 +86,28 @@ namespace StarChat.Tests.Services
         }
 
         [Fact]
+        public async Task GetMessagesAfter_devolve_as_posteriores_em_ordem_cronologica()
+        {
+            Seed(10);
+            long firstId = _context.ChatMessages.AsNoTracking().Min(m => m.Id);
+
+            var result = (await _service.GetMessagesAfter(firstId + 6, 10, default)).ToList();
+
+            Assert.Equal(["m8", "m9", "m10"], result.Select(m => m.Text));
+        }
+
+        [Fact]
+        public async Task GetMessagesAfter_respeita_o_limite_a_partir_da_mais_antiga()
+        {
+            Seed(10);
+            long firstId = _context.ChatMessages.AsNoTracking().Min(m => m.Id);
+
+            var result = (await _service.GetMessagesAfter(firstId, 2, default)).ToList();
+
+            Assert.Equal(["m2", "m3"], result.Select(m => m.Text));
+        }
+
+        [Fact]
         public async Task MessageExists_diferencia_existente_de_inexistente()
         {
             Seed(1);
@@ -128,7 +151,8 @@ namespace StarChat.Tests.Services
                 [File("a.pdf", "application/pdf", [1]), File("b.pdf", "application/pdf", [2])], default);
 
             Assert.False(result.Success);
-            Assert.Contains("storage fora", result.Errors);
+            Assert.Contains("Não foi possível salvar a mensagem.", result.Errors);
+            Assert.DoesNotContain("storage fora", result.Errors);
             await _storage.Received(1).DeleteFileAsync("chat/a.pdf", Arg.Any<CancellationToken>());
             _context.ChangeTracker.Clear();
             Assert.Equal(0, await _context.ChatMessages.CountAsync());
@@ -177,14 +201,37 @@ namespace StarChat.Tests.Services
             Assert.Null(await _service.GetMessageById(null, default));
 
         [Fact]
-        public void GetPressignedURL_devolve_falha_quando_o_storage_lanca()
+        public async Task GetPressignedURL_devolve_falha_quando_o_storage_lanca()
         {
-            _storage.GeneratePreSignedURL("k").Returns(_ => throw new InvalidOperationException("boom"));
+            await _service.SaveMessage("u1", null, [File("a.pdf", "application/pdf", [1])], default);
+            _storage.GeneratePreSignedURL("chat/a.pdf").Returns(_ => throw new InvalidOperationException("boom"));
 
-            var result = _service.GetPressignedURL("k", default);
+            var result = await _service.GetPressignedURL("chat/a.pdf", default);
 
             Assert.False(result.Success);
-            Assert.Contains("boom", result.Errors);
+            Assert.Contains("Não foi possível gerar o link do anexo.", result.Errors);
+            Assert.DoesNotContain("boom", result.Errors);
+        }
+
+        [Fact]
+        public async Task GetPressignedURL_chave_inexistente_devolve_falha_sem_chamar_o_storage()
+        {
+            var result = await _service.GetPressignedURL("chat/outro.pdf", default);
+
+            Assert.False(result.Success);
+            Assert.Contains(ChatService.AttachmentNotFoundMessage, result.Errors);
+            _storage.DidNotReceive().GeneratePreSignedURL(Arg.Any<string>());
+        }
+
+        [Fact]
+        public async Task GetPressignedURL_chave_existente_devolve_url_assinada()
+        {
+            await _service.SaveMessage("u1", null, [File("a.pdf", "application/pdf", [1])], default);
+
+            var result = await _service.GetPressignedURL("chat/a.pdf", default);
+
+            Assert.True(result.Success);
+            Assert.Equal("https://x/chat/a.pdf", result.Data!.URL);
         }
     }
 }

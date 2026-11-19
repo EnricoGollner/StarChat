@@ -3,7 +3,6 @@ using StarChat.Core;
 using StarChat.Core.Data.DTOs;
 using StarChat.Core.Data.DTOs.Authentication;
 using System.Net;
-using System.Net.Http.Headers;
 
 namespace StarChat.Blazor.Services
 {
@@ -23,11 +22,10 @@ namespace StarChat.Blazor.Services
         {
             try
             {
-                using var request = await CreateRequest(HttpMethod.Get, "users");
-                if (request == null)
+                var response = await SendAuthorizedAsync(HttpMethod.Get, "users");
+                if (response == null)
                     return Result<IReadOnlyList<UserSummaryDTO>>.Fail("Usuário não autenticado.");
 
-                var response = await _httpClient.SendAsync(request);
                 if (response.StatusCode == HttpStatusCode.Forbidden)
                     return Result<IReadOnlyList<UserSummaryDTO>>.Fail("Somente administradores podem ver os usuários.");
                 if (!response.IsSuccessStatusCode)
@@ -36,9 +34,9 @@ namespace StarChat.Blazor.Services
                 var body = await response.Content.ReadFromJsonAsync<APIResponse<List<UserSummaryDTO>>>();
                 return Result<IReadOnlyList<UserSummaryDTO>>.Ok(body?.Data ?? []);
             }
-            catch (Exception ex)
+            catch (Exception)
             {
-                return Result<IReadOnlyList<UserSummaryDTO>>.Fail(ex.Message);
+                return Result<IReadOnlyList<UserSummaryDTO>>.Fail("Não foi possível carregar os usuários.");
             }
         }
 
@@ -46,11 +44,10 @@ namespace StarChat.Blazor.Services
         {
             try
             {
-                using var request = await CreateRequest(HttpMethod.Put, $"users/{Uri.EscapeDataString(userId)}/admin");
-                if (request == null)
+                var response = await SendAuthorizedAsync(HttpMethod.Put, $"users/{Uri.EscapeDataString(userId)}/admin");
+                if (response == null)
                     return Result.Fail("Usuário não autenticado.");
 
-                var response = await _httpClient.SendAsync(request);
                 if (response.StatusCode == HttpStatusCode.Forbidden)
                     return Result.Fail("Somente administradores podem promover usuários.");
                 if (!response.IsSuccessStatusCode)
@@ -58,9 +55,9 @@ namespace StarChat.Blazor.Services
 
                 return Result.Ok();
             }
-            catch (Exception ex)
+            catch (Exception)
             {
-                return Result.Fail(ex.Message);
+                return Result.Fail("Não foi possível promover o usuário.");
             }
         }
 
@@ -68,11 +65,10 @@ namespace StarChat.Blazor.Services
         {
             try
             {
-                using var request = await CreateRequest(HttpMethod.Delete, $"users/{Uri.EscapeDataString(userId)}/admin");
-                if (request == null)
+                var response = await SendAuthorizedAsync(HttpMethod.Delete, $"users/{Uri.EscapeDataString(userId)}/admin");
+                if (response == null)
                     return Result.Fail("Usuário não autenticado.");
 
-                var response = await _httpClient.SendAsync(request);
                 if (response.StatusCode == HttpStatusCode.Forbidden)
                     return Result.Fail("Somente administradores podem rebaixar usuários.");
                 if (response.StatusCode == HttpStatusCode.BadRequest)
@@ -85,9 +81,9 @@ namespace StarChat.Blazor.Services
 
                 return Result.Ok();
             }
-            catch (Exception ex)
+            catch (Exception)
             {
-                return Result.Fail(ex.Message);
+                return Result.Fail("Não foi possível rebaixar o usuário.");
             }
         }
 
@@ -108,12 +104,9 @@ namespace StarChat.Blazor.Services
         {
             try
             {
-                using var request = await CreateRequest(method, uri);
-                if (request == null)
+                var response = await SendAuthorizedAsync(method, uri, content);
+                if (response == null)
                     return Result.Fail("Usuário não autenticado.");
-
-                request.Content = content;
-                var response = await _httpClient.SendAsync(request);
 
                 if (response.StatusCode == HttpStatusCode.Forbidden)
                     return Result.Fail("Somente administradores podem gerenciar usuários.");
@@ -127,21 +120,20 @@ namespace StarChat.Blazor.Services
 
                 return Result.Ok();
             }
-            catch (Exception ex)
+            catch (Exception)
             {
-                return Result.Fail(ex.Message);
+                return Result.Fail($"Não foi possível {action}.");
             }
         }
 
-        private async Task<HttpRequestMessage?> CreateRequest(HttpMethod method, string uri)
+        /// <summary>Envia a requisição com o token do usuário logado. Retorna null quando não há sessão.</summary>
+        private async Task<HttpResponseMessage?> SendAuthorizedAsync(HttpMethod method, string uri, HttpContent? content = null)
         {
             string? token = await _authService.GetValidTokenAsync();
             if (string.IsNullOrEmpty(token))
                 return null;
 
-            var request = new HttpRequestMessage(method, uri);
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-            return request;
+            return await _httpClient.SendAuthorizedAsync(method, uri, token, content);
         }
     }
 }

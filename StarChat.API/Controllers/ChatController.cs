@@ -2,6 +2,7 @@
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.AspNetCore.Mvc;
 using StarChat.API.Data.Entities.Chat;
+using StarChat.API.Services;
 using StarChat.API.Services.Interfaces;
 using StarChat.API.Utils;
 using StarChat.Core;
@@ -58,10 +59,12 @@ namespace StarChat.API.Controllers
         }
 
         [HttpGet]
-        public async Task<ActionResult<IEnumerable<ChatMessageResponseDTO>>> GetMessages([FromQuery] long? before, [FromQuery] int limit = 50, CancellationToken cancellationToken = default)
+        public async Task<ActionResult<IEnumerable<ChatMessageResponseDTO>>> GetMessages([FromQuery] long? before, [FromQuery] long? after, [FromQuery] int limit = 50, CancellationToken cancellationToken = default)
         {
             limit = Math.Clamp(limit, 1, 100);
-            var messages = await chatService.GetMessages(before, limit, cancellationToken);
+            var messages = after == null
+                ? await chatService.GetMessages(before, limit, cancellationToken)
+                : await chatService.GetMessagesAfter(after.Value, limit, cancellationToken);
             if (messages == null)
                 return NotFound("Mensagens não encontradas");
 
@@ -78,7 +81,10 @@ namespace StarChat.API.Controllers
         [HttpGet("attachment/{*attachmentKey}")]
         public async Task<ActionResult<PressignedURL>> GetAttachmentURL(string attachmentKey, CancellationToken cancellationToken)
         {
-            Result<PressignedURL> result = chatService.GetPressignedURL(attachmentKey, cancellationToken);
+            Result<PressignedURL> result = await chatService.GetPressignedURL(attachmentKey, cancellationToken);
+
+            if (!result.Success && result.Errors[0] == ChatService.AttachmentNotFoundMessage)
+                return NotFound(result.Errors[0]);
 
             if (!result.Success)
                 return BadRequest(result.Errors[0]);

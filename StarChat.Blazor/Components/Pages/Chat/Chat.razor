@@ -32,6 +32,15 @@
         }
     </MudContainer>
 
+    @if (ChatService.IsReconnecting)
+    {
+        <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-2">Conexão perdida. Reconectando…</MudAlert>
+    }
+    else if (ChatService.IsConnectionLost)
+    {
+        <MudAlert Severity="Severity.Error" Dense="true" Class="mb-2">Sem conexão com o chat. Recarregue a página.</MudAlert>
+    }
+
     <MudGrid>
         <MudItem xs="12" md="8">
             <div>
@@ -184,7 +193,7 @@
                                         }
 
                                         <div class="chat-time">
-                                            @message.SentAt.ToShortTimeString()
+                                            @FormatTime(message.SentAt)
                                             @if (isMine)
                                             {
                                                 <MudIconButton Icon="@Icons.Material.Filled.DeleteOutline"

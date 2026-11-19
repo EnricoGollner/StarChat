@@ -33,13 +33,32 @@
                 </ActivatorContent>
             </MudFileUpload>
 
-            @if (!string.IsNullOrEmpty(errorMessage))
+            @if (HasError)
             {
                 <MudAlert Severity="Severity.Error"
                           Dense="true"
                           ShowCloseIcon="true"
-                          CloseIconClicked="() => errorMessage = null">
-                    @((MarkupString?)errorMessage)
+                          CloseIconClicked="ClearError">
+                    @if (_invalidFiles.Count != 0)
+                    {
+                        <strong>Arquivo(s) inválido(s):</strong>
+                        <ul style="margin: 8px 0; padding-left: 20px;">
+                            @foreach (string file in _invalidFiles)
+                            {
+                                <li>@file</li>
+                            }
+                        </ul>
+                        <span><strong>Tipos permitidos:</strong> PNG, JPG, JFIF, SVG, PDF, ZIP, RAR</span>
+                        <span><strong>Tamanho máximo:</strong> 10 MB</span>
+                    }
+                    @if (_limitReached)
+                    {
+                        if (_invalidFiles.Count != 0)
+                        {
+                            <br />
+                        }
+                        <span><strong>Limite de @MaxFiles arquivos por mensagem:</strong> os que passaram do limite não foram adicionados.</span>
+                    }
                 </MudAlert>
             }
         </MudStack>

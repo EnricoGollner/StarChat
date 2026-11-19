@@ -1,6 +1,7 @@
 ﻿using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using StarChat.API.Data;
 using StarChat.API.Data.Entities.Chat;
 using StarChat.API.Data.Entities.Chat.Enums;
@@ -14,8 +15,10 @@ using System.Net.Mime;
 
 namespace StarChat.API.Services
 {
-    public class ChatService(AppDBContext context, IFileStorageService s3Service) : IChatService
+    public class ChatService(AppDBContext context, IFileStorageService s3Service, ILogger<ChatService> logger) : IChatService
     {
+        public const string AttachmentNotFoundMessage = "Anexo não encontrado.";
+
         public async Task<Result<ChatMessageResponseDTO>> SaveMessage(
             string userId,
             string? textMessage,
@@ -110,14 +113,32 @@ namespace StarChat.API.Services
             }
             catch(Exception exception)
             {
-                await transaction.RollbackAsync(cancellationToken);
+                logger.LogError(exception, "Falha ao salvar a mensagem do usuário {UserId}.", userId);
+
+                try
+                {
+                    await transaction.RollbackAsync(cancellationToken);
+                }
+                catch (Exception rollbackException)
+                {
+                    logger.LogError(rollbackException, "Falha no rollback ao salvar a mensagem do usuário {UserId}.", userId);
+                }
 
                 foreach (var key in uploadedS3Keys)
                 {
-                    await s3Service.DeleteFileAsync(key, cancellationToken);
+                    try
+                    {
+                        await s3Service.DeleteFileAsync(key, cancellationToken);
+                    }
+                    catch (Exception cleanupException)
+                    {
+                        logger.LogError(cleanupException, "Falha ao remover do storage o arquivo {StorageKey} após erro ao salvar a mensagem.", key);
+                    }
                 }
 
-                return Result<ChatMessageResponseDTO>.Fail(exception.Message);
+                // A mensagem do compressor é pensada para o usuário; as demais exceções são internas e não devem vazar.
+                string error = exception is InvalidDataException ? exception.Message : "Não foi possível salvar a mensagem.";
+                return Result<ChatMessageResponseDTO>.Fail(error);
             }
         }
 
@@ -132,12 +153,36 @@ namespace StarChat.API.Services
         /// </summary>
         public async Task<IEnumerable<ChatMessageResponseDTO>> GetMessages(long? beforeId, int limit, CancellationToken cancellationToken)
         {
-            var page = await context
+            var page = await ToResponse(context
                 .ChatMessages
                 .AsNoTracking()
                 .Where(m => beforeId == null || m.Id < beforeId)
                 .OrderByDescending(m => m.Id)
-                .Take(limit)
+                .Take(limit))
+                .ToListAsync(cancellationToken);
+
+            page.Reverse();
+            return page;
+        }
+
+        /// <summary>
+        /// Retorna até <paramref name="limit"/> mensagens posteriores a <paramref name="afterId"/>, em ordem cronológica crescente.
+        /// Usado para recuperar o que chegou enquanto o cliente estava desconectado.
+        /// </summary>
+        public async Task<IEnumerable<ChatMessageResponseDTO>> GetMessagesAfter(long afterId, int limit, CancellationToken cancellationToken)
+        {
+            return await ToResponse(context
+                .ChatMessages
+                .AsNoTracking()
+                .Where(m => m.Id > afterId)
+                .OrderBy(m => m.Id)
+                .Take(limit))
+                .ToListAsync(cancellationToken);
+        }
+
+        private IQueryable<ChatMessageResponseDTO> ToResponse(IQueryable<ChatMessage> query)
+        {
+            return query
                 .Select(m => new ChatMessageResponseDTO
                 {
                     Id = m.Id,
@@ -154,11 +199,7 @@ namespace StarChat.API.Services
                         StorageKey = a.StorageKey,
                         PresignedURL = s3Service.GeneratePreSignedURL(a.StorageKey)
                     }).ToList()
-                })
-                .ToListAsync(cancellationToken);
-
-            page.Reverse();
-            return page;
+                });
         }
 
         public async Task<ChatMessage?> GetMessageById(long? id, CancellationToken cancellationToken)
@@ -172,8 +213,12 @@ namespace StarChat.API.Services
                 .FirstOrDefaultAsync(m => m.Id == id, cancellationToken);
         }
 
-        public Result<PressignedURL> GetPressignedURL(string attachmentKey, CancellationToken cancellationToken)
+        /// <summary>Gera a URL pré-assinada somente para chaves que pertencem a um anexo existente.</summary>
+        public async Task<Result<PressignedURL>> GetPressignedURL(string attachmentKey, CancellationToken cancellationToken)
         {
+            if (!await context.ChatAttachments.AsNoTracking().AnyAsync(a => a.StorageKey == attachmentKey, cancellationToken))
+                return Result<PressignedURL>.Fail(AttachmentNotFoundMessage);
+
             try
             {
                 PressignedURL url = s3Service.GeneratePreSignedURL(attachmentKey);
@@ -181,7 +226,8 @@ namespace StarChat.API.Services
             }
             catch (Exception e)
             {
-                return Result<PressignedURL>.Fail(e.Message);
+                logger.LogError(e, "Falha ao gerar a URL pré-assinada do anexo {StorageKey}.", attachmentKey);
+                return Result<PressignedURL>.Fail("Não foi possível gerar o link do anexo.");
             }
         }
 

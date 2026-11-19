@@ -5,6 +5,24 @@
 	default_sni {$STARCHAT_HOST}
 }
 
+# Cabeçalhos de segurança dos anexos (usado pelos sites :9443 e :9080). "defer" aplica depois da resposta
+# do armazenamento, sobrescrevendo o que ele enviar.
+(anexos_headers) {
+	header {
+		X-Content-Type-Options nosniff
+		defer
+	}
+
+	# SVG pode conter script: se aberto direto, é baixado e, se renderizado, fica sem script (sandbox).
+	# Só para SVG: o visualizador de PDF do Chrome não abre em documento sandboxed. Em <img> nada muda.
+	@svg path *.svg *.SVG
+	header @svg {
+		Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; sandbox"
+		Content-Disposition attachment
+		defer
+	}
+}
+
 # Aplicação (Blazor Server + SignalR/WebSocket) também por HTTP simples (sem redirecionar para HTTPS).
 http://{$STARCHAT_HOST}:80 {
 	handle /ca.crt {
@@ -41,12 +59,14 @@ https://{$STARCHAT_HOST}:443 {
 # Armazenamento de anexos (S3 compatível): URLs pré-assinadas são servidas por aqui.
 https://{$STARCHAT_HOST}:9443 {
 	tls internal
+	import anexos_headers
 	reverse_proxy starchat.storage:9000
 }
 
 # Anexos por HTTP (páginas HTTP não podem carregar anexos HTTPS). A URL é assinada para o host:9443,
 # então o Host é reescrito para o mesmo valor para a assinatura continuar válida.
 http://{$STARCHAT_HOST}:9080 {
+	import anexos_headers
 	reverse_proxy starchat.storage:9000 {
 		header_up Host {$STARCHAT_HOST}:9443
 	}

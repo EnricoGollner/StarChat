@@ -2,7 +2,6 @@
 using Microsoft.AspNetCore.Components.Forms;
 using MudBlazor;
 using StarChat.Blazor.Data.Entity;
-using System.Text;
 
 namespace StarChat.Blazor.Components.Pages.Chat.Dialogs
 {
@@ -17,7 +16,11 @@ namespace StarChat.Blazor.Components.Pages.Chat.Dialogs
 
         public const int MaxFiles = 10;
 
-        string? errorMessage;
+        /// <summary>Descrições dos arquivos recusados na última seleção (texto puro, renderizado com encoding pelo Razor).</summary>
+        private readonly List<string> _invalidFiles = [];
+        /// <summary>Indica se a última seleção ultrapassou o limite de <see cref="MaxFiles"/> arquivos.</summary>
+        private bool _limitReached;
+        private bool HasError => _invalidFiles.Count != 0 || _limitReached;
         private const string DefaultDragClass = "relative rounded-lg border-2 border-dashed pa-4 mt-4 mud-width-full mud-height-full";
         private string _dragClass = DefaultDragClass;
         private readonly List<UploadAttachment> _selectedAttachments = [];
@@ -48,15 +51,12 @@ namespace StarChat.Blazor.Components.Pages.Chat.Dialogs
 
         private async Task OnFilesChanged(InputFileChangeEventArgs e)
         {
-            errorMessage = null;
+            ClearError();
             ClearDragClass();
 
             var existingFileNames = new HashSet<string>(
                 _selectedAttachments.Select(f => f.Name),
                 StringComparer.OrdinalIgnoreCase);
-
-            List<string> invalidFiles = [];
-            bool limitReached = false;
 
             foreach (IBrowserFile file in e.GetMultipleFiles(int.MaxValue))
             {
@@ -65,13 +65,13 @@ namespace StarChat.Blazor.Components.Pages.Chat.Dialogs
 
                 if (_selectedAttachments.Count >= MaxFiles)
                 {
-                    limitReached = true;
+                    _limitReached = true;
                     break;
                 }
 
                 if (!IsValidFile(file))
                 {
-                    invalidFiles.Add(GetInvalidFileReason(file));
+                    _invalidFiles.Add(GetInvalidFileReason(file));
                     continue;
                 }
 
@@ -89,31 +89,12 @@ namespace StarChat.Blazor.Components.Pages.Chat.Dialogs
 
                 existingFileNames.Add(file.Name);
             }
-
-            if (invalidFiles.Count != 0)
-                errorMessage = BuildErrorMessage(invalidFiles);
-
-            if (limitReached)
-                errorMessage += $"{(errorMessage == null ? "" : "<br/>")}<strong>Limite de {MaxFiles} arquivos por mensagem:</strong> os que passaram do limite não foram adicionados.";
         }
 
-
-        private string BuildErrorMessage(List<string> invalidFiles)
+        private void ClearError()
         {
-            var sb = new StringBuilder();
-            sb.AppendLine("<strong>Arquivo(s) inválido(s):</strong>");
-
-            sb.AppendLine("<ul style='margin: 8px 0; padding-left: 20px;'>");
-            foreach (var file in invalidFiles)
-            {
-                sb.AppendLine($"<li>{file}</li>");
-            }
-            sb.AppendLine("</ul>");
-
-            sb.AppendLine("<strong>Tipos permitidos:</strong> PNG, JPG, SVG, PDF, ZIP, RAR");
-            sb.AppendLine("<strong>Tamanho máximo:</strong> 10 MB");
-
-            return sb.ToString();
+            _invalidFiles.Clear();
+            _limitReached = false;
         }
 
         private string GetInvalidFileReason(IBrowserFile file)
@@ -149,7 +130,7 @@ namespace StarChat.Blazor.Components.Pages.Chat.Dialogs
 
         private async Task ClearAttachmentsList()
         {
-            errorMessage = null;
+            ClearError();
             await (_attachmentUpload?.ClearAsync() ?? Task.CompletedTask);
             _selectedAttachments.Clear();
             ClearDragClass();

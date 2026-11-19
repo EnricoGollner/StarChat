@@ -70,6 +70,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
             ChatService.OnRolesChanged += OnRolesChanged;
             ChatService.OnUserRenamed += OnUserRenamed;
             ChatService.OnAccountRemoved += OnAccountRemoved;
+            ChatService.OnReconnected += OnReconnected;
 
             authState = await AuthStateProvider.GetAuthenticationStateAsync();
             _isAdmin = authState.User.IsInRole(StarChat.Core.AppRoles.Admin);
@@ -110,6 +111,12 @@ namespace StarChat.Blazor.Components.Pages.Chat
             await ScrollToBottom();
         }
 
+        protected override async Task OnAfterRenderAsync(bool firstRender)
+        {
+            if (firstRender)
+                await LoadUserTimeZoneAsync();
+        }
+
         /// <summary>Impede que o Enter (sem Shift) insira uma quebra de linha no campo; o envio é feito em <see cref="HandleKeyDown"/>.</summary>
         private async Task BlockEnterNewLineAsync()
         {
@@ -124,6 +131,69 @@ namespace StarChat.Blazor.Components.Pages.Chat
 
         #endregion
 
+        #region Time Zone
+
+        // Fuso do navegador do usuário; enquanto não é obtido (ex.: prerender), os horários ficam em UTC.
+        private TimeZoneInfo? _userTimeZone;
+
+        /// <summary>Dados de fuso retornados pelo navegador.</summary>
+        private sealed class BrowserTimeZone
+        {
+            public string? Id { get; set; }
+            public int Offset { get; set; }
+        }
+
+        /// <summary>Obtém o fuso do navegador (o servidor roda em UTC) e redesenha os horários das mensagens.</summary>
+        private async Task LoadUserTimeZoneAsync()
+        {
+            try
+            {
+                BrowserTimeZone browserTimeZone = await JSRuntime.InvokeAsync<BrowserTimeZone>("eval",
+                    "({ id: Intl.DateTimeFormat().resolvedOptions().timeZone, offset: new Date().getTimezoneOffset() })");
+
+                _userTimeZone = ResolveTimeZone(browserTimeZone);
+                StateHasChanged();
+            }
+            catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException)
+            {
+                // Sem o fuso do navegador, os horários continuam em UTC.
+            }
+        }
+
+        /// <summary>Converte o id IANA do navegador; se o contêiner não o conhecer, usa o offset atual como reserva.</summary>
+        private static TimeZoneInfo ResolveTimeZone(BrowserTimeZone browserTimeZone)
+        {
+            if (!string.IsNullOrWhiteSpace(browserTimeZone.Id))
+            {
+                try
+                {
+                    return TimeZoneInfo.FindSystemTimeZoneById(browserTimeZone.Id);
+                }
+                catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException)
+                {
+                    // Cai no offset abaixo.
+                }
+            }
+
+            // getTimezoneOffset é positivo a oeste de UTC (Brasília = 180), por isso o sinal invertido.
+            TimeSpan offset = TimeSpan.FromMinutes(-browserTimeZone.Offset);
+            string name = $"UTC{(offset < TimeSpan.Zero ? "-" : "+")}{offset:hh\\:mm}";
+            return TimeZoneInfo.CreateCustomTimeZone(name, offset, name, name);
+        }
+
+        /// <summary>Formata o horário da mensagem no fuso do usuário; <see cref="DateTimeKind.Unspecified"/> é tratado como UTC.</summary>
+        private string FormatTime(DateTime sentAt)
+        {
+            DateTime utc = sentAt.Kind == DateTimeKind.Local
+                ? sentAt.ToUniversalTime()
+                : DateTime.SpecifyKind(sentAt, DateTimeKind.Utc);
+
+            DateTime local = _userTimeZone == null ? utc : TimeZoneInfo.ConvertTimeFromUtc(utc, _userTimeZone);
+            return local.ToShortTimeString();
+        }
+
+        #endregion
+
         #region Event Handlers
         public void OnMessageReceived(UserDTO user, ChatMessage message)
         {
@@ -134,6 +204,32 @@ namespace StarChat.Blazor.Components.Pages.Chat
         }
 
         public void OnStateChanged() => InvokeAsync(StateHasChanged);
+
+        /// <summary>Depois de uma queda da conexão, busca as mensagens enviadas nesse intervalo (que não chegaram pelo hub).</summary>
+        private void OnReconnected() => InvokeAsync(async () =>
+        {
+            string? token = await AuthService.GetValidTokenAsync();
+            bool more = true;
+
+            while (more)
+            {
+                long lastId = Messages.Count == 0 ? 0 : Messages.Max(m => m.Id);
+                var result = await ChatService.GetMessages(token, after: lastId);
+                if (!result.Success)
+                {
+                    Snackbar.Add(string.Join("\n", result.Errors), Severity.Error);
+                    break;
+                }
+
+                // Uma mensagem pode ter chegado pelo hub enquanto a busca acontecia.
+                Messages.AddRange(result.Data!.Where(m => Messages.All(existing => existing.Id != m.Id)));
+                more = result.Data!.Count >= ChatService.PageSize;
+            }
+
+            BuildChatGroups();
+            StateHasChanged();
+            await ScrollToBottom();
+        });
 
         public void OnMessageDeleted(long messageId)
         {
@@ -514,6 +610,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
                 messageInput = string.Empty;
                 selectedFiles = [];
                 await SendMessageTextField.Clear();
+                await ClearMessageInputElementAsync();
                 await ScrollToBottom();
             }
             catch (Exception)
@@ -523,6 +620,23 @@ namespace StarChat.Blazor.Components.Pages.Chat
             finally
             {
                 _loading = false;
+            }
+        }
+
+        /// <summary>
+        /// Apaga o texto direto no elemento do navegador. Com <c>Immediate</c>, o texto digitado não passa pela árvore de
+        /// renderização; se ela ainda guarda o valor vazio do último envio, o Blazor não vê diferença e não atualiza o DOM.
+        /// </summary>
+        private async Task ClearMessageInputElementAsync()
+        {
+            try
+            {
+                await JSRuntime.InvokeVoidAsync("eval",
+                    "document.querySelectorAll('.chat-input textarea, .chat-input input').forEach(el => el.value = '')");
+            }
+            catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException)
+            {
+                // Sem o navegador, não há campo para limpar.
             }
         }
 
@@ -553,6 +667,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
             ChatService.OnRolesChanged -= OnRolesChanged;
             ChatService.OnUserRenamed -= OnUserRenamed;
             ChatService.OnAccountRemoved -= OnAccountRemoved;
+            ChatService.OnReconnected -= OnReconnected;
 
             await ChatService.DisposeAsync();
         }
