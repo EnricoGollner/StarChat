@@ -83,13 +83,13 @@ namespace StarChat.Blazor.Components.Pages.Chat
 
             authState = await AuthStateProvider.GetAuthenticationStateAsync();
             _isAdmin = authState.User.IsInRole(StarChat.Core.AppRoles.Admin);
-            await RefreshAdminStatus();
             currentUser = new UserDTO
             {
                 Id = authState.User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? string.Empty,
                 UserName = authState.User.Identity?.Name ?? "Não identificado",
                 DisplayName = authState.User.FindFirst(StarChat.Core.AppClaims.DisplayName)?.Value ?? authState.User.Identity?.Name ?? "Não identificado"
             };
+            await RefreshAdminStatus();
 
             // Os nomes no token ficam desatualizados se um administrador alterou o usuário.
             UserDTO? me = await ChatService.GetCurrentUserAsync();
@@ -123,7 +123,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
         protected override async Task OnAfterRenderAsync(bool firstRender)
         {
             if (firstRender)
-                await LoadUserTimeZoneAsync();
+                await Task.WhenAll(LoadUserTimeZoneAsync(), InitializeImagePasteAsync());
         }
 
         /// <summary>Impede que o Enter (sem Shift) insira uma quebra de linha no campo; o envio é feito em <see cref="HandleKeyDown"/>.</summary>
@@ -231,8 +231,24 @@ namespace StarChat.Blazor.Components.Pages.Chat
             Messages.Add(message);
             BuildChatGroups();
             StateHasChanged();
+
+            if (currentUser.Id.Length > 0 && message.UserId != currentUser.Id)
+                await NotifyChatTabAsync();
+
             await ScrollToBottom();
         });
+
+        private async Task NotifyChatTabAsync()
+        {
+            try
+            {
+                await JSRuntime.InvokeVoidAsync("chatTabNotifications.messageReceived");
+            }
+            catch (Exception ex) when (ex is JSException or JSDisconnectedException or OperationCanceledException)
+            {
+                // A atualização do chat pode continuar se o título da aba estiver indisponível.
+            }
+        }
 
         public void OnStateChanged() => InvokeAsync(StateHasChanged);
 
@@ -680,7 +696,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
 
         public async Task ShowUploadAttachmentsDialog()
         {
-            if (_recordingAudio) return;
+            if (!CanEditAttachments) return;
 
             DialogOptions dialogOptions = new()
             {
@@ -691,20 +707,32 @@ namespace StarChat.Blazor.Components.Pages.Chat
                 BackdropClick = false
             };
 
-            var dialog = await DialogService.ShowAsync<AttachmentUploadDialog>(
-                "Adicionar Arquivos",
-                new DialogParameters { [nameof(AttachmentUploadDialog.Initial)] = selectedFiles },
-                dialogOptions
-            );
-            DialogResult? result = await dialog.Result;
+            _editingAttachments = true;
+            try
+            {
+                var dialog = await DialogService.ShowAsync<AttachmentUploadDialog>(
+                    "Adicionar Arquivos",
+                    new DialogParameters { [nameof(AttachmentUploadDialog.Initial)] = selectedFiles },
+                    dialogOptions
+                );
+                DialogResult? result = await dialog.Result;
 
-            if (result != null && !result.Canceled)
-                selectedFiles = (List<UploadAttachment>)result.Data!;
+                if (result != null && !result.Canceled)
+                {
+                    selectedFiles = (List<UploadAttachment>)result.Data!;
+                    await ReleaseRemovedImagePreviewsAsync();
+                }
+            }
+            finally
+            {
+                _editingAttachments = false;
+            }
         }
 
         #endregion
 
-        private bool CanSend => !_loading && !_recordingAudio && (!string.IsNullOrWhiteSpace(messageInput) || selectedFiles.Count > 0);
+        private bool CanEditAttachments => !_loading && !_recordingAudio && !_pastingImages && !_editingAttachments && !_banned;
+        private bool CanSend => CanEditAttachments && (!string.IsNullOrWhiteSpace(messageInput) || selectedFiles.Count > 0);
 
         private void SetRecordingAudio(bool recording) => _recordingAudio = recording;
 
@@ -747,6 +775,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
                 _replyTarget = null;
                 messageInput = string.Empty;
                 selectedFiles = [];
+                await ReleaseRemovedImagePreviewsAsync();
                 await SendMessageTextField.Clear();
                 await ClearMessageInputElementAsync();
                 await ScrollToBottom();
@@ -763,7 +792,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
 
         private async Task SendSticker(UploadAttachment sticker)
         {
-            if (_loading || _recordingAudio)
+            if (!CanEditAttachments)
             {
                 Snackbar.Add("Aguarde para enviar a figurinha.", Severity.Warning);
                 return;
@@ -839,7 +868,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
             content.Add(fileContent, "files", file.Name);
         }
 
-        public ValueTask DisposeAsync()
+        public async ValueTask DisposeAsync()
         {
             ChatService.OnMessageReceived -= OnMessageReceived;
             ChatService.OnStateChanged -= OnStateChanged;
@@ -851,7 +880,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
 
             // O ChatService pertence ao circuito (o contêiner o descarta); a tela só sai do chat.
             ChatService.LeaveChat();
-            return ValueTask.CompletedTask;
+            await DisposeImagePasteAsync();
         }
     }
 }

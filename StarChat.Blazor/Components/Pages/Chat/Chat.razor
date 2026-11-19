@@ -246,7 +246,26 @@
 
             @if (selectedFiles.Count > 0)
             {
-                <MudText Class="my-2 anim-fade-in">@selectedFiles.Count de @AttachmentRules.MaxFiles arquivo(s) selecionado(s) para envio</MudText>
+                <MudText Class="mt-2" role="status">@selectedFiles.Count de @AttachmentRules.MaxFiles arquivo(s) selecionado(s) para envio</MudText>
+                <ul class="chat-draft-attachments" aria-label="Anexos da mensagem">
+                    @foreach (var file in selectedFiles)
+                    {
+                        <li class="chat-draft-attachment" @key="file">
+                            @if (_pastedImagePreviews.TryGetValue(file, out string? preview))
+                            {
+                                <img src="@preview" alt="" width="36" height="36" />
+                            }
+                            <span title="@file.Name">@file.Name</span>
+                            <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small"
+                                           aria-label="@($"Remover {file.Name}")" Disabled="@(!CanEditAttachments)"
+                                           OnClick="() => RemoveDraftAttachmentAsync(file)" />
+                        </li>
+                    }
+                </ul>
+            }
+            @if (_pastingImages)
+            {
+                <MudText Class="mt-2" role="status">Adicionando imagens…</MudText>
             }
 
             <div class="chat-composer-shell mt-2">
@@ -266,9 +285,9 @@
                 }
                 <div class="chat-composer">
                     <ChatMediaPicker Owner="@currentUser.Id" ComposerId="@MessageInputId" MaxMessageLength="@MaxMessageLength"
-                                     Disabled="@(_recordingAudio || _loading || string.IsNullOrEmpty(currentUser.Id))"
+                                     Disabled="@(!CanEditAttachments || string.IsNullOrEmpty(currentUser.Id))"
                                      OnSendSticker="SendSticker" />
-                    <div id="@MessageInputId" class="chat-composer-input">
+                    <div id="@MessageInputId" class="chat-composer-input" @ref="_composerInput">
                         <MudTextField @ref="@SendMessageTextField"
                                       @bind-Value="messageInput"
                                       Placeholder="Digite sua mensagem..."
@@ -293,10 +312,10 @@
                     <MudIconButton Icon="@Icons.Material.Filled.AttachFile"
                                    aria-label="Adicionar anexos"
                                    Class="composer-btn composer-btn-ghost"
-                                   Disabled="@_recordingAudio"
+                                   Disabled="@(!CanEditAttachments)"
                                    OnClick="ShowUploadAttachmentsDialog" />
 
-                    <AudioRecorderButton Disabled="@_loading" CurrentFileCount="@selectedFiles.Count"
+                    <AudioRecorderButton Disabled="@(_loading || _pastingImages || _editingAttachments)" CurrentFileCount="@selectedFiles.Count"
                                          OnRecordingChanged="SetRecordingAudio" OnRecorded="OnAudioRecorded" />
 
                     <MudIconButton Icon="@(_loading ? null : Icons.Material.Filled.Send)"

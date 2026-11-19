@@ -5,29 +5,36 @@
 <div class="audio-card" @ref="_player">
     <audio @ref="_audio" preload="metadata" src="@_initialUrl" hidden></audio>
     <MudIconButton Icon="@(_playing ? Icons.Material.Filled.Pause : Icons.Material.Filled.PlayArrow)"
-                   Class="audio-play-button" Color="Color.Primary" Size="Size.Small" Disabled="@(!_ready || _renewing)"
+                   Class="audio-play-button" Disabled="@(!_ready || _renewing)"
                    aria-label="@(_playing ? "Pausar áudio" : "Reproduzir áudio")" />
     <div class="audio-progress">
-        <span class="audio-name" title="@Attachment.Name">@Attachment.Name</span>
+        <div class="audio-header">
+            <span class="audio-name" title="@Attachment.Name">@Attachment.Name</span>
+            <MudButton Class="audio-rate" Size="Size.Small" Disabled="@(!_ready || _renewing)" OnClick="ChangeRateAsync"
+                       aria-label="@($"Mudar velocidade do áudio, atualmente {_rate.ToString(CultureInfo.InvariantCulture)}x")">
+                @(_rate.ToString(CultureInfo.InvariantCulture))x
+            </MudButton>
+        </div>
         <div class="waveform">
             <div class="waveform-bars" aria-hidden="true">
                 @for (int i = 0; i < _peaks.Length; i++)
                 {
-                    <span class="@(i < PlayedBars ? "played" : null)" style="height: @(15 + _peaks[i] * 85 / 255)%"></span>
+                    <span class="@(i < PlayedBars ? "played" : null)" style="height: @(10 + _peaks[i] * 90 / 255)%"></span>
                 }
             </div>
             <input type="range" min="0" max="@DurationSeconds.ToString(CultureInfo.InvariantCulture)" step="any"
                    value="@Math.Min(_position, DurationSeconds).ToString(CultureInfo.InvariantCulture)"
                    disabled="@(!_ready || _renewing || DurationSeconds <= 0)"
-                   aria-label="Posição do áudio" aria-valuetext="@FormatTime(_position)" @onchange="SeekAsync" />
+                   aria-label="Posição do áudio" aria-valuetext="@($"{FormatTime(_position)} de {FormatTime(DurationSeconds)}")"
+                   @onchange="SeekAsync" />
         </div>
-        <span class="audio-time">@FormatTime(_position) / @FormatTime(DurationSeconds)</span>
+        <div class="audio-time">
+            <span>@FormatTime(_position)</span>
+            <span>@(DurationSeconds > 0 ? FormatTime(DurationSeconds) : "–:––")</span>
+        </div>
         @if (_playbackFailed)
         {
             <span class="audio-error" role="status">Não foi possível reproduzir o áudio.</span>
         }
     </div>
-    <MudButton Size="Size.Small" Disabled="@(!_ready)" OnClick="ChangeRateAsync" aria-label="Mudar velocidade do áudio">
-        @(_rate.ToString(CultureInfo.InvariantCulture))x
-    </MudButton>
 </div>

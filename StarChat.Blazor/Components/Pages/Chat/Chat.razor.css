@@ -83,6 +83,38 @@
 }
 
 /* Compositor: uma única barra arredondada; os botões ficam ancorados na base e crescem junto com o campo. */
+.chat-draft-attachments {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .375rem;
+    margin: .375rem 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.chat-draft-attachment {
+    display: flex;
+    align-items: center;
+    gap: .375rem;
+    max-width: min(100%, 16rem);
+    padding: .125rem .25rem .125rem .5rem;
+    border: 1px solid var(--mud-palette-divider);
+    border-radius: var(--mud-default-borderradius);
+    background: var(--mud-palette-surface);
+    font-size: .875rem;
+}
+
+.chat-draft-attachment img {
+    object-fit: contain;
+    flex-shrink: 0;
+}
+
+.chat-draft-attachment span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .chat-composer-shell {
     padding: 6px;
     border: 1px solid var(--mud-palette-lines-default);
