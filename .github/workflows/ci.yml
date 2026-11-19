@@ -1,0 +1,30 @@
+# Compila a solução e roda os testes de unidade a cada push e pull request.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # A API e os testes usam .NET 10; o Blazor e o Core, .NET 9.
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            9.0.x
+            10.0.x
+
+      # A solução inclui o docker-compose.dcproj (ferramentas do Visual Studio), que não compila no Linux:
+      # os projetos .NET são compilados diretamente. StarChat.Tests já traz a API e o Core.
+      - name: Compilar
+        run: |
+          dotnet build StarChat.Tests/StarChat.Tests.csproj --configuration Release
+          dotnet build StarChat.Blazor/StarChat.Blazor.csproj --configuration Release
+
+      - name: Testar
+        run: dotnet test StarChat.Tests/StarChat.Tests.csproj --no-build --configuration Release --logger "console;verbosity=normal"

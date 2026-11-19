@@ -127,16 +127,6 @@ namespace StarChat.Tests.Services
         }
 
         [Fact]
-        public async Task MessageExists_diferencia_existente_de_inexistente()
-        {
-            Seed(1);
-            long id = _context.ChatMessages.AsNoTracking().Single().Id;
-
-            Assert.True(await _service.MessageExists(id, default));
-            Assert.False(await _service.MessageExists(id + 99, default));
-        }
-
-        [Fact]
         public async Task SaveMessage_somente_texto_persiste_e_retorna_dto()
         {
             var result = await _service.SaveMessage("u1", "olá", [], default);

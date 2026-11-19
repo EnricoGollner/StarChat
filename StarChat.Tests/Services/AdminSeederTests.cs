@@ -159,6 +159,20 @@ namespace StarChat.Tests.Services
         }
 
         [Fact]
+        public async Task Nome_de_exibicao_ja_usado_nao_cria_o_admin_nem_derruba_a_inicializacao()
+        {
+            using (var scope = _provider.CreateScope())
+            {
+                var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+                Assert.True((await users.CreateAsync(new ApplicationUser { UserName = "ana", DisplayName = "ADMIN" }, "senha1234")).Succeeded);
+            }
+
+            await Seed("admin", "senha1234");
+
+            Assert.Null((await Find("admin")).User);
+        }
+
+        [Fact]
         public async Task Executar_duas_vezes_nao_duplica_nada()
         {
             await Seed("admin", "senha1234");

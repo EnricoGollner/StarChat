@@ -31,20 +31,6 @@ namespace StarChat.API.Controllers
         [EnableRateLimiting("auth")]
         public async Task<IActionResult> Login([FromBody] LoginDTO dto)
         {
-            if (!ModelState.IsValid)
-            {
-                var errors = ModelState.Values
-                    .SelectMany(v => v.Errors)
-                    .Select(e => e.ErrorMessage)
-                    .ToList();
-
-                return BadRequest(new APIResponse<List<string>>
-                {
-                    Message = "Dados inválidos",
-                    Data = errors
-                });
-            }
-
             var result = await _authentication.Authenticate(UserNameRules.Normalize(dto.UserName), dto.Password);
             if (!result.Success)
             {
@@ -71,20 +57,6 @@ namespace StarChat.API.Controllers
         [EnableRateLimiting("auth")]
         public async Task<IActionResult> CreateUser([FromBody] RegisterDTO dto)
         {
-            if (!ModelState.IsValid)
-            {
-                var errors = ModelState.Values
-                    .SelectMany(v => v.Errors)
-                    .Select(e => e.ErrorMessage)
-                    .ToList();
-
-                return BadRequest(new APIResponse<List<string>>
-                {
-                    Message = "Dados inválidos",
-                    Data = errors
-                });
-            }
-
             if (dto.Password != dto.ConfirmPassword)
             {
                 return BadRequest(new APIResponse<List<string>> {
@@ -118,16 +90,14 @@ namespace StarChat.API.Controllers
 
         /// <summary>
         /// Troca um refresh token por um JWT novo e um refresh token sucessor (rotação). Não exige JWT válido: é justamente
-        /// o caminho para quem está com o JWT expirado.
+        /// o caminho para quem está com o JWT expirado. Corpo inválido responde 401 (sessão inexistente), não o 400 padrão.
         /// </summary>
         [HttpPost("refresh")]
         [AllowAnonymous]
         [EnableRateLimiting("auth")]
+        [InvalidModelStateStatus(StatusCodes.Status401Unauthorized)]
         public async Task<IActionResult> Refresh([FromBody] RefreshTokenDTO dto)
         {
-            if (!ModelState.IsValid)
-                return Unauthorized();
-
             var rotated = await _refreshTokens.Rotate(dto.RefreshToken);
             if (!rotated.Success)
                 return Unauthorized(new APIResponse<List<string>> { Message = "Sessão expirada", Data = rotated.Errors.ToList() });
@@ -150,15 +120,14 @@ namespace StarChat.API.Controllers
             return Ok(new APIResponse<UserToken> { Message = "Token renovado", Data = token });
         }
 
-        /// <summary>Encerra a sessão revogando o refresh token. Sempre responde 204, mesmo para token desconhecido.</summary>
+        /// <summary>Encerra a sessão revogando o refresh token. Sempre responde 204, mesmo para token desconhecido ou corpo inválido.</summary>
         [HttpPost("logout")]
         [AllowAnonymous]
         [EnableRateLimiting("auth")]
+        [InvalidModelStateStatus(StatusCodes.Status204NoContent)]
         public async Task<IActionResult> Logout([FromBody] RefreshTokenDTO dto)
         {
-            if (ModelState.IsValid)
-                await _refreshTokens.Revoke(dto.RefreshToken);
-
+            await _refreshTokens.Revoke(dto.RefreshToken);
             return NoContent();
         }
 
@@ -184,12 +153,6 @@ namespace StarChat.API.Controllers
             string? id = User.FindFirstValue(ClaimTypes.NameIdentifier);
             if (string.IsNullOrEmpty(id))
                 return Unauthorized();
-
-            if (!ModelState.IsValid)
-            {
-                List<string> errors = ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage).ToList();
-                return BadRequest(new APIResponse<List<string>> { Message = "Dados inválidos", Data = errors });
-            }
 
             var result = await _authentication.UpdateProfile(id, dto.UserName, dto.DisplayName);
             if (!result.Success)

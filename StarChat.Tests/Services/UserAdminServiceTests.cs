@@ -123,6 +123,37 @@ namespace StarChat.Tests.Services
         }
 
         [Fact]
+        public async Task GetUser_devolve_o_resumo_com_perfil_e_banimento()
+        {
+            string master = await CreateUser("chefe");
+            string ana = await CreateUser("ana");
+            using var scope = _provider.CreateScope();
+            var service = CreateService(scope);
+            await MakeMaster(scope, master);
+            await service.BanUser(master, ana);
+
+            var chefe = await service.GetUser(master);
+            var banned = await service.GetUser(ana);
+
+            Assert.NotNull(chefe);
+            Assert.Equal("chefe", chefe.UserName);
+            Assert.True(chefe.IsAdmin);
+            Assert.True(chefe.IsMaster);
+            Assert.False(chefe.IsBanned);
+            Assert.NotNull(banned);
+            Assert.False(banned.IsAdmin);
+            Assert.True(banned.IsBanned);
+        }
+
+        [Fact]
+        public async Task GetUser_inexistente_devolve_null()
+        {
+            using var scope = _provider.CreateScope();
+
+            Assert.Null(await CreateService(scope).GetUser("nao-existe"));
+        }
+
+        [Fact]
         public async Task Rebaixar_remove_o_papel_Admin()
         {
             string master = await CreateUser("admin");

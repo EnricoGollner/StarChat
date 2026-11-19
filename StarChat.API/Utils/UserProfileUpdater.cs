@@ -14,8 +14,30 @@ namespace StarChat.API.Utils
         /// <summary>Indica se algum outro usuário já usa o nome de exibição (sem diferenciar maiúsculas).</summary>
         public static Task<bool> IsDisplayNameTaken(UserManager<ApplicationUser> userManager, string displayName, string? exceptUserId)
         {
-            string upper = displayName.ToUpper();
-            return userManager.Users.AnyAsync(u => u.Id != exceptUserId && u.DisplayName.ToUpper() == upper);
+            string normalized = ApplicationUser.NormalizeDisplayName(displayName);
+            return userManager.Users.AnyAsync(u => u.Id != exceptUserId && u.NormalizedDisplayName == normalized);
+        }
+
+        /// <summary>
+        /// Executa a gravação do usuário e converte a violação do índice único do nome de exibição
+        /// (outro usuário gravou o mesmo nome entre a checagem e a gravação) em <see cref="DisplayNameTakenError"/>.
+        /// Outras falhas de banco são relançadas.
+        /// </summary>
+        public static async Task<Result> SaveHandlingDisplayNameConflict(UserManager<ApplicationUser> userManager, string displayName, string? exceptUserId, Func<Task<IdentityResult>> save)
+        {
+            IdentityResult result;
+            try
+            {
+                result = await save();
+            }
+            catch (DbUpdateException)
+            {
+                if (await IsDisplayNameTaken(userManager, displayName, exceptUserId))
+                    return Result.Fail(DisplayNameTakenError);
+                throw;
+            }
+
+            return result.Succeeded ? Result.Ok() : Result.Fail(result.Errors.Select(e => e.Description));
         }
 
         /// <summary>Valida e aplica o novo login e o novo nome de exibição ao usuário. Não altera nada se algo for inválido.</summary>
@@ -38,11 +60,9 @@ namespace StarChat.API.Utils
 
             user.DisplayName = displayName;
 
-            IdentityResult result = user.UserName == userName
-                ? await userManager.UpdateAsync(user)
-                : await userManager.SetUserNameAsync(user, userName);
-
-            return result.Succeeded ? Result.Ok() : Result.Fail(result.Errors.Select(e => e.Description));
+            return await SaveHandlingDisplayNameConflict(userManager, displayName, user.Id, () => user.UserName == userName
+                ? userManager.UpdateAsync(user)
+                : userManager.SetUserNameAsync(user, userName));
         }
     }
 }

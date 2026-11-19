@@ -21,6 +21,17 @@ namespace StarChat.API.Controllers
             return Ok(new APIResponse<IReadOnlyList<UserSummaryDTO>> { Message = "Sucesso", Data = users });
         }
 
+        /// <summary>Resumo de um usuário (perfil e banimento). 404 se ele não existir (por exemplo, foi excluído).</summary>
+        [HttpGet("{id}")]
+        public async Task<IActionResult> Get(string id)
+        {
+            UserSummaryDTO? user = await userAdmin.GetUser(id);
+            if (user == null)
+                return NotFound(APIResponse<UserSummaryDTO>.Fail("Usuário não encontrado."));
+
+            return Ok(APIResponse<UserSummaryDTO>.Success(user));
+        }
+
         /// <summary>Concede o perfil de administrador a outro usuário.</summary>
         [HttpPut("{id}/admin")]
         public async Task<IActionResult> PromoteToAdmin(string id)
@@ -45,13 +56,8 @@ namespace StarChat.API.Controllers
 
         /// <summary>Troca o nome de usuário (login) e o nome de exibição de um usuário.</summary>
         [HttpPut("{id}")]
-        public async Task<IActionResult> Update(string id, [FromBody] UpdateUserDTO dto)
-        {
-            if (!ModelState.IsValid)
-                return BadRequest(new APIResponse<List<string>> { Message = "Dados inválidos", Data = ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage).ToList() });
-
-            return ToResponse(await userAdmin.UpdateUser(CurrentUserId, id, dto.UserName, dto.DisplayName), "Erro ao alterar o usuário", "Usuário alterado");
-        }
+        public async Task<IActionResult> Update(string id, [FromBody] UpdateUserDTO dto) =>
+            ToResponse(await userAdmin.UpdateUser(CurrentUserId, id, dto.UserName, dto.DisplayName), "Erro ao alterar o usuário", "Usuário alterado");
 
         /// <summary>Bane o usuário.</summary>
         [HttpPut("{id}/ban")]

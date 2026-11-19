@@ -21,9 +21,6 @@ namespace StarChat.API.Controllers
         [HttpPost]
         public async Task<ActionResult<APIResponse<object>>> SaveMessage([FromForm] string? textMessage, [FromForm] List<IFormFile> files, CancellationToken cancellationToken)
         {
-            if (!ModelState.IsValid)
-                return BadRequest(APIResponse<object>.Fail("Dados inválidos", ModelState));
-
             var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
 
             if (string.IsNullOrEmpty(userId))
@@ -58,49 +55,41 @@ namespace StarChat.API.Controllers
             ));
         }
 
+        /// <summary>Página de mensagens (mais recentes, anteriores a <paramref name="before"/> ou posteriores a <paramref name="after"/>), em ordem cronológica.</summary>
         [HttpGet]
-        public async Task<ActionResult<IEnumerable<ChatMessageResponseDTO>>> GetMessages([FromQuery] long? before, [FromQuery] long? after, [FromQuery] int limit = 50, CancellationToken cancellationToken = default)
+        public async Task<ActionResult<APIResponse<List<ChatMessageResponseDTO>>>> GetMessages([FromQuery] long? before, [FromQuery] long? after, [FromQuery] int limit = 50, CancellationToken cancellationToken = default)
         {
             limit = Math.Clamp(limit, 1, 100);
             var messages = after == null
                 ? await chatService.GetMessages(before, limit, cancellationToken)
                 : await chatService.GetMessagesAfter(after.Value, limit, cancellationToken);
-            if (messages == null)
-                return NotFound("Mensagens não encontradas");
 
-            return Ok(messages);
-        }
-
-        /// <summary>Indica se a mensagem ainda existe (200) ou não (404). Usado pelo hub para confirmar exclusões.</summary>
-        [HttpGet("{id:long}")]
-        public async Task<ActionResult> MessageExists(long id, CancellationToken cancellationToken)
-        {
-            return await chatService.MessageExists(id, cancellationToken) ? Ok() : NotFound();
+            return Ok(APIResponse<List<ChatMessageResponseDTO>>.Success(messages.ToList()));
         }
 
         [HttpGet("attachment/{*attachmentKey}")]
-        public async Task<ActionResult<PressignedURL>> GetAttachmentURL(string attachmentKey, CancellationToken cancellationToken)
+        public async Task<ActionResult<APIResponse<PressignedURL>>> GetAttachmentURL(string attachmentKey, CancellationToken cancellationToken)
         {
             Result<PressignedURL> result = await chatService.GetPressignedURL(attachmentKey, cancellationToken);
 
             if (!result.Success && result.Errors[0] == ChatService.AttachmentNotFoundMessage)
-                return NotFound(result.Errors[0]);
+                return NotFound(APIResponse<PressignedURL>.Fail(result.Errors[0]));
 
             if (!result.Success)
-                return BadRequest(result.Errors[0]);
+                return BadRequest(APIResponse<PressignedURL>.Fail(result.Errors[0]));
 
-            return Ok(result.Data);
-        } 
+            return Ok(APIResponse<PressignedURL>.Success(result.Data!));
+        }
 
         [HttpDelete("{id:long}")]
         public async Task<ActionResult> DeleteMessageById(long id, CancellationToken cancellationToken)
         {
             ChatMessage? message = await chatService.GetMessageById(id, cancellationToken);
             if (message == null)
-                return NotFound("Mensagem não encontrada");
+                return NotFound(APIResponse<object>.Fail("Mensagem não encontrada."));
 
-            // Somente o autor pode apagar a própria mensagem.
-            if (message.UserId != User.FindFirstValue(ClaimTypes.NameIdentifier))
+            // O autor apaga a própria mensagem; o administrador apaga a de qualquer um.
+            if (message.UserId != User.FindFirstValue(ClaimTypes.NameIdentifier) && !User.IsInRole(AppRoles.Admin))
                 return Forbid();
 
             await chatService.DeleteMessage(message, cancellationToken);

@@ -8,6 +8,9 @@ namespace StarChat.API.Services.Interfaces
         /// <summary>Todos os usuários, em ordem alfabética, indicando quais são administradores.</summary>
         Task<IReadOnlyList<UserSummaryDTO>> ListUsers(CancellationToken cancellationToken = default);
 
+        /// <summary>Resumo de um único usuário, ou null se ele não existir.</summary>
+        Task<UserSummaryDTO?> GetUser(string userId);
+
         /// <summary>Concede o perfil de administrador ao usuário. Não faz nada se ele já for administrador.</summary>
         Task<Result> PromoteToAdmin(string userId);
 

@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using StarChat.API.Data;
 using StarChat.API.Services;
+using StarChat.API.Utils;
 using StarChat.Core;
 using StarChat.Core.Data.DTOs.Authentication;
 using StarChat.Data;
@@ -146,6 +147,70 @@ namespace StarChat.Tests.Services
 
             var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
             Assert.Equal("carla", (await users.FindByNameAsync("carla"))!.DisplayName);
+        }
+
+        [Fact]
+        public async Task Banco_recusa_nomes_de_exibicao_que_diferem_so_em_maiusculas()
+        {
+            using var scope = _provider.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDBContext>();
+            db.Users.Add(new ApplicationUser { UserName = "ana1", DisplayName = "Ana" });
+            await db.SaveChangesAsync();
+            db.Users.Add(new ApplicationUser { UserName = "ana2", DisplayName = "ana" });
+
+            await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
+        }
+
+        [Fact]
+        public async Task Indice_barra_cadastro_que_pula_a_checagem_do_codigo()
+        {
+            await CreateUser("Ana");
+            using var scope = _provider.CreateScope();
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+
+            await Assert.ThrowsAsync<DbUpdateException>(() => users.CreateAsync(new ApplicationUser { UserName = "outra", DisplayName = "ANA" }, "senha1234"));
+        }
+
+        [Fact]
+        public async Task Violacao_do_indice_vira_a_mensagem_de_nome_ja_usado()
+        {
+            await CreateUser("Bruno");
+            using var scope = _provider.CreateScope();
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+            var user = new ApplicationUser { UserName = "outro", DisplayName = "BRUNO" };
+
+            // Simula a corrida: a gravação acontece sem a checagem prévia, como se o outro cadastro tivesse chegado no meio.
+            var result = await UserProfileUpdater.SaveHandlingDisplayNameConflict(users, user.DisplayName, null, () => users.CreateAsync(user, "senha1234"));
+
+            Assert.False(result.Success);
+            Assert.Equal(UserProfileUpdater.DisplayNameTakenError, Assert.Single(result.Errors));
+        }
+
+        [Fact]
+        public async Task Normalizacao_acompanha_a_troca_do_nome_de_exibicao()
+        {
+            string id = await CreateUser("ana");
+            using (var scope = _provider.CreateScope())
+                Assert.True((await CreateService(scope).UpdateProfile(id, "ana", "Aninha ⭐")).Success);
+
+            using var check = _provider.CreateScope();
+            var stored = await check.ServiceProvider.GetRequiredService<AppDBContext>().Users.AsNoTracking().SingleAsync(u => u.Id == id);
+            Assert.Equal("ANINHA ⭐", stored.NormalizedDisplayName);
+
+            // O nome antigo fica livre para outro usuário.
+            Assert.True((await CreateService(check).RegisterUser("outra", "senha1234", "ANA")).Success);
+        }
+
+        [Fact]
+        public async Task Trocar_so_as_maiusculas_do_proprio_nome_de_exibicao_e_aceito()
+        {
+            string id = await CreateUser("ana");
+            using var scope = _provider.CreateScope();
+
+            var result = await CreateService(scope).UpdateProfile(id, "ana", "Ana");
+
+            Assert.True(result.Success);
+            Assert.Equal("ANA", result.Data!.NormalizedDisplayName);
         }
 
         [Theory]

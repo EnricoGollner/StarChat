@@ -40,6 +40,37 @@ namespace StarChat.Blazor.Services
             }
         }
 
+        /// <summary>
+        /// Resumo atual de um usuário. Sucesso com <c>null</c> quando a API responde 404 (o usuário não existe mais);
+        /// falha para qualquer outro erro (rede, permissão etc.).
+        /// </summary>
+        public async Task<Result<UserSummaryDTO?>> GetUserAsync(string userId)
+        {
+            try
+            {
+                var response = await SendAuthorizedAsync(HttpMethod.Get, $"users/{Uri.EscapeDataString(userId)}");
+                if (response == null)
+                    return Result<UserSummaryDTO?>.Fail("Usuário não autenticado.");
+
+                if (response.StatusCode == HttpStatusCode.NotFound)
+                    return Result<UserSummaryDTO?>.Ok(null);
+                if (response.StatusCode == HttpStatusCode.Forbidden)
+                    return Result<UserSummaryDTO?>.Fail("Somente administradores podem ver os usuários.");
+                if (!response.IsSuccessStatusCode)
+                    return Result<UserSummaryDTO?>.Fail("Não foi possível carregar o usuário.");
+
+                var body = await response.Content.ReadFromJsonAsync<APIResponse<UserSummaryDTO>>();
+                if (body?.Data == null)
+                    return Result<UserSummaryDTO?>.Fail("Resposta inválida vinda do servidor.");
+
+                return Result<UserSummaryDTO?>.Ok(body.Data);
+            }
+            catch (Exception)
+            {
+                return Result<UserSummaryDTO?>.Fail("Não foi possível carregar o usuário.");
+            }
+        }
+
         public async Task<Result> PromoteToAdminAsync(string userId)
         {
             try

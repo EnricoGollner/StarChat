@@ -44,10 +44,17 @@
                             </MudButton>
                         </div>
                     }
-                    <MudVirtualize T="List<ChatMessage>" Items="ChatGroups" Context="group">
+                    <MudVirtualize T="ChatMessageGroup" Items="ChatGroups" Context="group">
                         @{
-                            var firstGroup = group.First();
+                            var firstGroup = group.Messages.First();
                             var isMine = firstGroup.UserId == currentUser.Id;
+                        }
+
+                        @if (group.DaySeparator != null)
+                        {
+                            <div class="chat-day-separator" role="separator">
+                                <span>@group.DaySeparator</span>
+                            </div>
                         }
 
                         <MudChat ChatPosition="@(isMine? ChatBubblePosition.End: ChatBubblePosition.Start)">
@@ -55,7 +62,7 @@
 
                             <MudChatHeader Name="@firstGroup.DisplayName" />
 
-                            @foreach (ChatMessage message in group)
+                            @foreach (ChatMessage message in group.Messages)
                             {
                                 <MudChatBubble @key="message.Id" Class="@(isMine ? "chat-bubble anim-msg-mine" : "chat-bubble anim-msg-theirs")">
                                     <div class="chat-content">
@@ -191,7 +198,7 @@
 
                                         <div class="chat-time">
                                             @FormatTime(message.SentAt)
-                                            @if (isMine)
+                                            @if (isMine || IsAdmin)
                                             {
                                                 <MudIconButton Icon="@Icons.Material.Filled.DeleteOutline"
                                                                Size="Size.Small"

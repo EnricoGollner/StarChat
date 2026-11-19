@@ -5,10 +5,31 @@ namespace StarChat.Data
 {
     public class ApplicationUser : IdentityUser
     {
-        public ICollection<ChatMessage> Messages { get; set; } = [];
-        public bool IsActive { get; set; }
+        private string _displayName = string.Empty;
 
-        /// <summary>Nome mostrado no chat. Único (sem diferenciar maiúsculas); o login é o <see cref="IdentityUser.UserName"/>.</summary>
-        public string DisplayName { get; set; } = string.Empty;
+        public ICollection<ChatMessage> Messages { get; set; } = [];
+
+        /// <summary>
+        /// Nome mostrado no chat. Único (sem diferenciar maiúsculas); o login é o <see cref="IdentityUser.UserName"/>.
+        /// Ao ser alterado, atualiza também <see cref="NormalizedDisplayName"/>.
+        /// </summary>
+        public string DisplayName
+        {
+            get => _displayName;
+            set
+            {
+                _displayName = value;
+                NormalizedDisplayName = NormalizeDisplayName(value);
+            }
+        }
+
+        /// <summary>
+        /// <see cref="DisplayName"/> em maiúsculas, mantido automaticamente. Tem índice único no banco,
+        /// o que garante a unicidade sem diferenciar maiúsculas mesmo com cadastros simultâneos.
+        /// </summary>
+        public string NormalizedDisplayName { get; private set; } = string.Empty;
+
+        /// <summary>Forma normalizada de um nome de exibição, usada na coluna <see cref="NormalizedDisplayName"/> e nas buscas por ela.</summary>
+        public static string NormalizeDisplayName(string displayName) => displayName.ToUpperInvariant();
     }
 }

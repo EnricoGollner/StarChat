@@ -1,8 +1,10 @@
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using StarChat.API.Extensions;
 using StarChat.API.Data;
 using StarChat.API.Utils;
+using StarChat.Core.Data.DTOs;
 using System.Threading.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -17,7 +19,14 @@ builder.Services.AddInfrastructureAPI(builder.Configuration);
 builder.Services.AddInfrastructureJWT(builder.Configuration);
 builder.Services.AddInfrastructureSwagger();
 
-builder.Services.AddControllers();
+// Dados inválidos respondem 400 no formato padrão da API (APIResponse com a lista de erros), não no ProblemDetails do [ApiController].
+// Ações que precisam de outro resultado usam [InvalidModelStateStatus].
+builder.Services.AddControllers().ConfigureApiBehaviorOptions(options =>
+    options.InvalidModelStateResponseFactory = context =>
+    {
+        List<string> errors = context.ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage).ToList();
+        return new BadRequestObjectResult(new APIResponse<List<string>> { Message = "Dados inválidos", Data = errors });
+    });
 
 // Limita login/cadastro/refresh/logout/perfil por navegador. Todas as chamadas chegam do Blazor (mesmo IP de origem),
 // então a partição é o IP que o Blazor informa no cabeçalho X-Client-IP (confiável só porque a API não sai da rede do compose;

@@ -39,6 +39,16 @@ namespace StarChat.API.Services
             return [.. users.Select(u => new UserSummaryDTO { Id = u.Id, UserName = u.UserName ?? string.Empty, DisplayName = u.DisplayName, IsAdmin = adminIds.Contains(u.Id), IsMaster = masterIds.Contains(u.Id), IsBanned = IsBanned(u) })];
         }
 
+        public async Task<UserSummaryDTO?> GetUser(string userId)
+        {
+            ApplicationUser? user = await _userManager.FindByIdAsync(userId);
+            if (user == null)
+                return null;
+
+            IList<string> roles = await _userManager.GetRolesAsync(user);
+            return new UserSummaryDTO { Id = user.Id, UserName = user.UserName ?? string.Empty, DisplayName = user.DisplayName, IsAdmin = roles.Contains(AppRoles.Admin), IsMaster = roles.Contains(AppRoles.MasterAdmin), IsBanned = IsBanned(user) };
+        }
+
         public async Task<Result> PromoteToAdmin(string userId)
         {
             ApplicationUser? user = await _userManager.FindByIdAsync(userId);

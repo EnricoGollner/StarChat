@@ -137,7 +137,7 @@ namespace StarChat.Blazor.Services
             if (joined)
                 _snackbar.Add($"{displayName} entrou no chat", Severity.Info);
             else
-                _snackbar.Add($"{displayName} saiu do chat", Severity.Error);
+                _snackbar.Add($"{displayName} saiu do chat", Severity.Normal);
             OnStateChanged?.Invoke();
         }
 
@@ -183,11 +183,11 @@ namespace StarChat.Blazor.Services
             if (!result.IsSuccessStatusCode)
                 return Result<List<ChatMessage>>.Fail(["Não foi possível obter as mensagens salvas."]);
 
-            var response = await result.Content.ReadFromJsonAsync<ICollection<ChatMessageResponseDTO>>();
-            if (response == null)
+            var response = await result.Content.ReadFromJsonAsync<APIResponse<List<ChatMessageResponseDTO>>>();
+            if (response?.Data == null)
                 return Result<List<ChatMessage>>.Fail("Resposta inválida vinda do servidor.");
 
-            return Result<List<ChatMessage>>.Ok(response.Select(ToChatMessage).ToList());
+            return Result<List<ChatMessage>>.Ok(response.Data.Select(ToChatMessage).ToList());
         }
 
         public const int PageSize = 50;
@@ -284,11 +284,12 @@ namespace StarChat.Blazor.Services
         /// </summary>
         public async Task NotifyUserChangedAsync(string userId)
         {
-            var users = await _userAdminService.ListUsersAsync();
-            if (!users.Success)
+            // Sucesso sem dados = 404 (usuário excluído); qualquer outra falha não publica nada.
+            var user = await _userAdminService.GetUserAsync(userId);
+            if (!user.Success)
                 return;
 
-            UserSummaryDTO? target = users.Data!.FirstOrDefault(u => u.Id == userId);
+            UserSummaryDTO? target = user.Data;
             if (target == null || target.IsBanned)
             {
                 _eventBus.RemoveUser(userId, target == null
@@ -306,13 +307,13 @@ namespace StarChat.Blazor.Services
         /// </summary>
         public async Task NotifyRolesChangedAsync(string userId)
         {
-            var users = await _userAdminService.ListUsersAsync();
-            if (!users.Success)
+            var user = await _userAdminService.GetUserAsync(userId);
+            if (!user.Success)
                 return;
 
             _eventBus.PublishRolesChanged(userId);
 
-            if (users.Data!.FirstOrDefault(u => u.Id == userId) is { } target)
+            if (user.Data is { } target)
                 _eventBus.SetAdmin(userId, target.IsAdmin);
         }
 
@@ -354,18 +355,33 @@ namespace StarChat.Blazor.Services
             SentAt = message.SentAt,
         };
 
+        /// <summary>Gera um endereço assinado novo para o anexo. Em erro, usa a mensagem devolvida pela API quando houver (ex.: anexo não encontrado).</summary>
         public async Task<Result<PressignedURL>> GetAttachmentURL(string attachmentKey, string? token)
         {
             var result = await _httpClient.SendAuthorizedAsync(HttpMethod.Get, $"chat/attachment/{attachmentKey}", token);
 
             if (!result.IsSuccessStatusCode)
-                return Result<PressignedURL>.Fail($"Não foi possível gerar uma URL para o arquivo: {result.ReasonPhrase}");
+            {
+                string? message = null;
+                try
+                {
+                    message = (await result.Content.ReadFromJsonAsync<APIResponse<object>>())?.Message;
+                }
+                catch (Exception)
+                {
+                    // Corpo ausente ou fora do formato da API (ex.: 401 do middleware): cai na mensagem genérica.
+                }
 
-            var response = await result.Content.ReadFromJsonAsync<PressignedURL>();
-            if (response == null)
+                return Result<PressignedURL>.Fail(string.IsNullOrWhiteSpace(message)
+                    ? $"Não foi possível gerar uma URL para o arquivo: {result.ReasonPhrase}"
+                    : message);
+            }
+
+            var response = await result.Content.ReadFromJsonAsync<APIResponse<PressignedURL>>();
+            if (response?.Data == null)
                 return Result<PressignedURL>.Fail("Resposta inválida vinda do servidor.");
 
-            return Result<PressignedURL>.Ok(AdaptUrlToPageScheme(response));
+            return Result<PressignedURL>.Ok(AdaptUrlToPageScheme(response.Data));
         }
 
         /// <summary>Salva a mensagem na API e publica para todos os circuitos a mensagem devolvida por ela (identidade e nome definidos pela API).</summary>

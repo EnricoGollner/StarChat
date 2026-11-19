@@ -25,6 +25,24 @@
     opacity: 0.6;
 }
 
+/* Separador de data entre mensagens de dias diferentes: linha com o texto centralizado. */
+.chat-day-separator {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 8px 0;
+    font-size: 0.75em;
+    color: var(--mud-palette-text-secondary);
+    user-select: none;
+}
+
+.chat-day-separator::before,
+.chat-day-separator::after {
+    content: "";
+    flex: 1;
+    border-bottom: 1px solid var(--mud-palette-lines-default);
+}
+
 .chat-attachments {
     max-width: 300px;
     margin-top: 7px;

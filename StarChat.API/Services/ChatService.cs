@@ -164,11 +164,6 @@ namespace StarChat.API.Services
             }
         }
 
-        public async Task<bool> MessageExists(long id, CancellationToken cancellationToken)
-        {
-            return await context.ChatMessages.AsNoTracking().AnyAsync(m => m.Id == id, cancellationToken);
-        }
-
         /// <summary>
         /// Retorna até <paramref name="limit"/> mensagens anteriores a <paramref name="beforeId"/> (ou as mais recentes),
         /// em ordem cronológica crescente.

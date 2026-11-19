@@ -65,15 +65,9 @@ namespace StarChat.API.Services
                 DisplayName = shownName,
             };
 
-            var result = await _userManager.CreateAsync(applicationUser, password);
-
-            if (result.Succeeded)
-            {
-                return Result.Ok();
-            }
-
-            var errors = result.Errors.Select(e => e.Description);
-            return Result.Fail(errors);
+            // O índice único barra um cadastro simultâneo com o mesmo nome que passou pela checagem acima.
+            return await UserProfileUpdater.SaveHandlingDisplayNameConflict(_userManager, shownName, null,
+                () => _userManager.CreateAsync(applicationUser, password));
         }
 
         public async Task<Result<ApplicationUser>> UpdateProfile(string userId, string newUserName, string newDisplayName)

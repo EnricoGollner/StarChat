@@ -19,7 +19,9 @@ namespace StarChat.API.Data
             modelBuilder.Entity<ApplicationUser>(user =>
             {
                 user.Property(u => u.DisplayName).IsRequired().HasMaxLength(50);
-                user.HasIndex(u => u.DisplayName).IsUnique();
+                // Unicidade sem diferenciar maiúsculas fica no banco, pela coluna normalizada.
+                user.Property(u => u.NormalizedDisplayName).IsRequired().HasMaxLength(50);
+                user.HasIndex(u => u.NormalizedDisplayName).IsUnique();
             });
 
             ConfigureChatMessage(modelBuilder);

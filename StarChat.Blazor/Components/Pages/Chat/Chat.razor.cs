@@ -44,7 +44,12 @@ namespace StarChat.Blazor.Components.Pages.Chat
         private UserDTO currentUser = new() { Id = string.Empty, UserName = string.Empty, DisplayName = string.Empty };
 
         private List<ChatMessage> Messages = [];
-        private List<List<ChatMessage>> ChatGroups = [];
+        private List<ChatMessageGroup> ChatGroups = [];
+
+        /// <summary>Mensagens consecutivas de um mesmo autor no mesmo dia (no fuso do usuário).</summary>
+        /// <param name="DaySeparator">Texto do separador de data exibido antes do grupo ("Hoje", "Ontem" ou a data); nulo quando o dia não muda.</param>
+        /// <param name="Messages">Mensagens do grupo, em ordem de envio.</param>
+        private sealed record ChatMessageGroup(string? DaySeparator, List<ChatMessage> Messages);
 
         private MudTextField<string> SendMessageTextField = null!;
         private string messageInput = string.Empty;
@@ -151,6 +156,8 @@ namespace StarChat.Blazor.Components.Pages.Chat
                     "({ id: Intl.DateTimeFormat().resolvedOptions().timeZone, offset: new Date().getTimezoneOffset() })");
 
                 _userTimeZone = ResolveTimeZone(browserTimeZone);
+                // A virada do dia depende do fuso: separadores e grupos são recalculados.
+                BuildChatGroups();
                 StateHasChanged();
             }
             catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException)
@@ -180,15 +187,30 @@ namespace StarChat.Blazor.Components.Pages.Chat
             return TimeZoneInfo.CreateCustomTimeZone(name, offset, name, name);
         }
 
-        /// <summary>Formata o horário da mensagem no fuso do usuário; <see cref="DateTimeKind.Unspecified"/> é tratado como UTC.</summary>
-        private string FormatTime(DateTime sentAt)
+        /// <summary>Converte uma data para o fuso do usuário (UTC enquanto ele não é conhecido); <see cref="DateTimeKind.Unspecified"/> é tratado como UTC.</summary>
+        private DateTime ToUserTime(DateTime date)
         {
-            DateTime utc = sentAt.Kind == DateTimeKind.Local
-                ? sentAt.ToUniversalTime()
-                : DateTime.SpecifyKind(sentAt, DateTimeKind.Utc);
+            DateTime utc = date.Kind == DateTimeKind.Local
+                ? date.ToUniversalTime()
+                : DateTime.SpecifyKind(date, DateTimeKind.Utc);
 
-            DateTime local = _userTimeZone == null ? utc : TimeZoneInfo.ConvertTimeFromUtc(utc, _userTimeZone);
-            return local.ToShortTimeString();
+            return _userTimeZone == null ? utc : TimeZoneInfo.ConvertTimeFromUtc(utc, _userTimeZone);
+        }
+
+        /// <summary>Formata o horário da mensagem no fuso do usuário.</summary>
+        private string FormatTime(DateTime sentAt) => ToUserTime(sentAt).ToShortTimeString();
+
+        /// <summary>Cultura usada no texto dos separadores de data.</summary>
+        private static readonly System.Globalization.CultureInfo PtBR = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+
+        /// <summary>Texto do separador de um dia (já no fuso do usuário): "Hoje", "Ontem" ou a data por extenso (ex.: "18 de novembro de 2026").</summary>
+        private string FormatDaySeparator(DateTime day)
+        {
+            DateTime today = ToUserTime(DateTime.UtcNow).Date;
+
+            if (day == today) return "Hoje";
+            if (day == today.AddDays(-1)) return "Ontem";
+            return day.ToString("d 'de' MMMM 'de' yyyy", PtBR);
         }
 
         #endregion
@@ -379,11 +401,15 @@ namespace StarChat.Blazor.Components.Pages.Chat
             _loadingMore = false;
         }
 
+        /// <summary>Exclui a mensagem após confirmação; o administrador também pode excluir mensagens de outras pessoas.</summary>
         private async Task DeleteMessage(ChatMessage message)
         {
+            bool isMine = message.UserId == currentUser.Id;
             bool? confirmed = await DialogService.ShowMessageBox(
                 "Excluir mensagem",
-                "Esta mensagem e seus anexos serão removidos para todos. Deseja continuar?",
+                isMine
+                    ? "Esta mensagem e seus anexos serão removidos para todos. Deseja continuar?"
+                    : $"Esta mensagem de {message.DisplayName} e seus anexos serão removidos para todos. Deseja continuar?",
                 yesText: "Excluir",
                 cancelText: "Cancelar");
 
@@ -396,6 +422,10 @@ namespace StarChat.Blazor.Components.Pages.Chat
 
         #endregion
 
+        /// <summary>
+        /// Agrupa as mensagens por autor consecutivo e marca com um separador o primeiro grupo de cada dia (no fuso do usuário);
+        /// um grupo nunca atravessa a virada do dia.
+        /// </summary>
         private void BuildChatGroups()
         {
             var ordered = Messages
@@ -405,29 +435,22 @@ namespace StarChat.Blazor.Components.Pages.Chat
             ChatGroups.Clear();
 
             List<ChatMessage>? currentGroup = null;
+            DateTime? currentDay = null;
 
             foreach (ChatMessage message in ordered)
             {
-                if (currentGroup == null)
+                DateTime day = ToUserTime(message.SentAt).Date;
+                bool sameDay = day == currentDay;
+
+                if (currentGroup != null && sameDay && currentGroup.Last().UserId == message.UserId)
                 {
-                    currentGroup = new List<ChatMessage> { message };
-                    ChatGroups.Add(currentGroup);
+                    currentGroup.Add(message);
                     continue;
                 }
 
-                var last = currentGroup.Last();
-
-                bool sameUser = last.UserId == message.UserId;
-
-                if (sameUser)
-                {
-                    currentGroup.Add(message);
-                }
-                else
-                {
-                    currentGroup = new List<ChatMessage> { message };
-                    ChatGroups.Add(currentGroup);
-                }
+                currentGroup = new List<ChatMessage> { message };
+                ChatGroups.Add(new ChatMessageGroup(sameDay ? null : FormatDaySeparator(day), currentGroup));
+                currentDay = day;
             }
         }
 

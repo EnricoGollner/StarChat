@@ -1,4 +1,5 @@
 ﻿using Microsoft.AspNetCore.Identity;
+using StarChat.API.Utils;
 using StarChat.Core;
 using StarChat.Data;
 
@@ -39,6 +40,13 @@ namespace StarChat.API.Extensions
                 if (string.IsNullOrEmpty(password))
                 {
                     logger.LogWarning("Admin:UserName definido, mas Admin:Password está vazio: o administrador não foi criado.");
+                    return;
+                }
+
+                // O índice único do nome de exibição faria a criação lançar exceção e derrubar a inicialização.
+                if (await UserProfileUpdater.IsDisplayNameTaken(userManager, userName, null))
+                {
+                    logger.LogError("Não foi possível criar o administrador: {Error}", UserProfileUpdater.DisplayNameTakenError);
                     return;
                 }
 
