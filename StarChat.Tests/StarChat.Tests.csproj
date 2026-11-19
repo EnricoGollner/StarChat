@@ -24,6 +24,7 @@
 
 	<ItemGroup>
 		<ProjectReference Include="..\StarChat.API\StarChat.API.csproj" />
+		<ProjectReference Include="..\StarChat.Blazor\StarChat.Blazor.csproj" />
 		<ProjectReference Include="..\StarChat.Core\StarChat.Core.csproj" />
 	</ItemGroup>
 

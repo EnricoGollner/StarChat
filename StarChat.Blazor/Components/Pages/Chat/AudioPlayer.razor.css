@@ -1,0 +1,69 @@
+.audio-card {
+    display: flex;
+    align-items: center;
+    gap: .375rem;
+    width: min(17rem, 65vw);
+    padding: .375rem;
+    border-radius: var(--mud-default-borderradius);
+    background: var(--mud-palette-surface);
+    color: var(--mud-palette-text-primary);
+}
+
+.audio-progress {
+    flex: 1;
+    min-width: 0;
+}
+
+.audio-name {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: .75rem;
+    font-weight: 600;
+}
+
+.waveform {
+    position: relative;
+    height: 1.5rem;
+}
+
+.waveform-bars {
+    display: flex;
+    align-items: center;
+    gap: 1px;
+    height: 100%;
+}
+
+.waveform-bars > span {
+    flex: 1;
+    border-radius: 2px;
+    background: var(--mud-palette-action-disabled);
+}
+
+.waveform-bars > .played {
+    background: var(--mud-palette-primary);
+}
+
+.waveform > input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+}
+
+.waveform:focus-within {
+    outline: 2px solid var(--mud-palette-primary);
+    outline-offset: 2px;
+}
+
+.audio-time,
+.audio-error {
+    display: block;
+    font-size: .75rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--mud-palette-text-secondary);
+}

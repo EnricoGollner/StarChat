@@ -7,7 +7,8 @@ namespace StarChat.API.Services.Interfaces
 {
     public interface IChatService
     {
-        Task<Result<ChatMessageResponseDTO>> SaveMessage(string userId, string? textMessage, List<IFormFile> files, CancellationToken cancellationToken);
+        Task<Result<ChatMessageResponseDTO>> SaveMessage(string userId, string? textMessage, List<IFormFile> files,
+            CancellationToken cancellationToken, bool isSticker = false);
         Task<IEnumerable<ChatMessageResponseDTO>> GetMessages(long? beforeId, int limit, CancellationToken cancellationToken);
         /// <summary>Mensagens posteriores a <paramref name="afterId"/>, em ordem cronológica crescente.</summary>
         Task<IEnumerable<ChatMessageResponseDTO>> GetMessagesAfter(long afterId, int limit, CancellationToken cancellationToken);

@@ -65,7 +65,9 @@ namespace StarChat.Blazor.Components.Pages.Chat.Dialogs
                 _selectedAttachments.Add(new UploadAttachment
                 {
                     Name = file.Name,
-                    ContentType = file.ContentType,
+                    ContentType = AttachmentRules.IsSourceCodeExtension(Path.GetExtension(file.Name))
+                        ? AttachmentRules.SourceCodeContentType
+                        : file.ContentType,
                     Bytes = ms.ToArray()
                 });
 

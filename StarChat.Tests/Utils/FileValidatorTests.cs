@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.Http;
+using SkiaSharp;
 using StarChat.API.Utils;
+using StarChat.Core;
 using System.Text;
 
 namespace StarChat.Tests.Utils
@@ -14,6 +16,38 @@ namespace StarChat.Tests.Utils
             new FormFile(new MemoryStream(content), 0, content.Length, "file", name) { Headers = new HeaderDictionary(), ContentType = contentType };
 
         private static IFormFile CreateSvg(string svg) => CreateFile("a.svg", "image/svg+xml", Encoding.UTF8.GetBytes(svg));
+
+        [Theory]
+        [InlineData("a.PNG", "image/png", SKEncodedImageFormat.Png)]
+        [InlineData("a.webp", "image/webp", SKEncodedImageFormat.Webp)]
+        public async Task Figurinha_png_ou_webp_valida_passa(string name, string mime, SKEncodedImageFormat format)
+        {
+            using var bitmap = new SKBitmap(32, 16);
+            bitmap.Erase(SKColors.Transparent);
+            using var image = SKImage.FromBitmap(bitmap);
+            using var encoded = image.Encode(format, 90);
+
+            Assert.Null(await FileValidator.ValidateStickerAsync(CreateFile(name, mime, encoded.ToArray()), default));
+        }
+
+        [Fact]
+        public async Task Figurinha_maior_que_o_limite_e_rejeitada()
+        {
+            using var bitmap = new SKBitmap(AttachmentRules.MaxStickerDimension + 1, 1);
+            bitmap.Erase(SKColors.Transparent);
+            using var image = SKImage.FromBitmap(bitmap);
+            using var encoded = image.Encode(SKEncodedImageFormat.Png, 100);
+
+            Assert.Contains("pixels", await FileValidator.ValidateStickerAsync(CreateFile("a.png", "image/png", encoded.ToArray()), default));
+            Assert.Contains("512 KB", await FileValidator.ValidateStickerAsync(
+                CreateFile("a.webp", "image/webp", new byte[AttachmentRules.MaxStickerSizeBytes + 1]), default));
+        }
+
+        [Fact]
+        public async Task Cabecalho_png_sem_imagem_nao_e_aceito_como_figurinha()
+        {
+            Assert.NotNull(await FileValidator.ValidateStickerAsync(CreateFile("a.png", "image/png", PngHeader), default));
+        }
 
         [Theory]
         [InlineData("a.png", "image/png")]
@@ -41,8 +75,50 @@ namespace StarChat.Tests.Utils
             Assert.Null(await FileValidator.ValidateAsync(CreateFile("a.rar", "application/octet-stream", [0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x00]), default));
 
         [Theory]
+        [InlineData("a.webm", "audio/webm", new byte[] { 0x1A, 0x45, 0xDF, 0xA3 })]
+        [InlineData("a.webm", "audio/webm;codecs=opus", new byte[] { 0x1A, 0x45, 0xDF, 0xA3 })]
+        [InlineData("a.ogg", "audio/ogg", new byte[] { 0x4F, 0x67, 0x67, 0x53 })]
+        [InlineData("a.ogg", "application/ogg", new byte[] { 0x4F, 0x67, 0x67, 0x53 })]
+        [InlineData("a.m4a", "audio/mp4", new byte[] { 0, 0, 0, 20, 0x66, 0x74, 0x79, 0x70 })]
+        [InlineData("a.mp3", "audio/mpeg", new byte[] { 0x49, 0x44, 0x33 })]
+        [InlineData("a.mp3", "audio/mpeg", new byte[] { 0xFF, 0xFB })]
+        public async Task Assinatura_de_audio_valida_passa(string name, string mime, byte[] content) =>
+            Assert.Null(await FileValidator.ValidateAsync(CreateFile(name, mime, content), default));
+
+        [Theory]
+        [InlineData("a.webm", "audio/webm", new byte[] { 0x1A, 0x45, 0xDF, 0x00 })]
+        [InlineData("a.ogg", "audio/ogg", new byte[] { 0x4F, 0x67, 0x67, 0x00 })]
+        [InlineData("a.m4a", "audio/mp4", new byte[] { 0x66, 0x74, 0x79, 0x70, 0, 0, 0, 0 })]
+        [InlineData("a.mp3", "audio/mpeg", new byte[] { 0xFF, 0x1B })]
+        public async Task Assinatura_de_audio_invalida_e_rejeitada(string name, string mime, byte[] content) =>
+            Assert.Contains("não corresponde", await FileValidator.ValidateAsync(CreateFile(name, mime, content), default));
+
+        [Theory]
+        [InlineData("main.dart", "")]
+        [InlineData("Program.CS", "application/octet-stream")]
+        [InlineData("app.ts", "video/mp2t")]
+        [InlineData("index.html", "text/html")]
+        public async Task Codigo_fonte_valido_passa_com_o_mime_do_navegador(string name, string mime)
+        {
+            byte[] content = Encoding.UTF8.GetBytes("\uFEFF// Olá\r\n\t// código\n");
+            Assert.Null(await FileValidator.ValidateAsync(CreateFile(name, mime, content), default));
+        }
+
+        [Theory]
+        [InlineData(0x00)]
+        [InlineData(0xFF)]
+        public async Task Codigo_fonte_com_bytes_invalidos_no_final_e_rejeitado(int invalidByte)
+        {
+            byte[] content = Encoding.UTF8.GetBytes(new string('a', 5000) + "\n");
+            string? error = await FileValidator.ValidateAsync(
+                CreateFile("main.dart", "application/octet-stream", [.. content, (byte)invalidByte]), default);
+
+            Assert.Contains("UTF-8", error);
+        }
+
+        [Theory]
         [InlineData("a.exe", "application/octet-stream")]
-        [InlineData("a.html", "text/html")]
+        [InlineData("a.class", "application/octet-stream")]
         [InlineData("semextensao", "image/png")]
         public async Task Extensao_nao_permitida_e_rejeitada(string name, string mime)
         {

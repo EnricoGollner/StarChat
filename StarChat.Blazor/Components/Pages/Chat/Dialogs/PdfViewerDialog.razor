@@ -1,0 +1,20 @@
+<MudDialog>
+    <TitleContent>
+        <div class="pdf-viewer-name" title="@FileName">@FileName</div>
+    </TitleContent>
+    <DialogContent>
+        <iframe class="pdf-viewer-frame" src="@Url" title="@($"Visualização de {FileName}")"
+                referrerpolicy="no-referrer"></iframe>
+    </DialogContent>
+    <DialogActions>
+        <MudButton Href="@Url" Target="_blank" rel="noopener noreferrer"
+                   StartIcon="@Icons.Material.Filled.OpenInNew" Color="Color.Primary">
+            Abrir em nova aba
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [Parameter, EditorRequired] public string FileName { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string Url { get; set; } = string.Empty;
+}

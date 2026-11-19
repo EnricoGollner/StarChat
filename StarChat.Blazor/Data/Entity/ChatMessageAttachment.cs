@@ -11,6 +11,8 @@ namespace StarChat.Blazor.Data.Entity
         public string ContentType { get; set; } = null!;
         public long Size { get; set; }
         public string StorageKey { get; set; } = null!;
+        public int? DurationMs { get; set; }
+        public string? Waveform { get; set; }
         public PressignedURL PresignedURL { get; set; } = null!;
     }
 }

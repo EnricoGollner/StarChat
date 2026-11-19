@@ -9,6 +9,7 @@ using StarChat.Blazor.Components.Pages.Chat.Dialogs;
 using StarChat.Blazor.Data.Entity;
 using StarChat.Blazor.Services;
 using StarChat.Core.Data.DTOs.Authentication;
+using StarChat.Core;
 using StarChat.Core.Entities;
 using System;
 using System.Net.Http.Headers;
@@ -52,8 +53,11 @@ namespace StarChat.Blazor.Components.Pages.Chat
         private sealed record ChatMessageGroup(string? DaySeparator, List<ChatMessage> Messages);
 
         private MudTextField<string> SendMessageTextField = null!;
+        private const string MessageInputId = "chat-message-input";
+        private const int MaxMessageLength = 1000;
         private string messageInput = string.Empty;
         private List<UploadAttachment> selectedFiles = [];
+        private bool _recordingAudio;
 
         private bool _loading = false;
         private bool _loadingMore = false;
@@ -502,7 +506,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
                 {
                     ["Attachments"] = attachments,
                     ["InitialIndex"] = selectedIndex,
-                    [nameof(MediaViewerDialog.OnImageError)] = EventCallback.Factory.Create<ChatMessageAttachment>(this, RenewImageURL)
+                    [nameof(MediaViewerDialog.OnImageError)] = EventCallback.Factory.Create<ChatMessageAttachment>(this, RenewAttachmentURL)
                 },
                 new DialogOptions
                 {
@@ -520,31 +524,49 @@ namespace StarChat.Blazor.Components.Pages.Chat
 
             attachment.PresignedURL = result;
 
-            await JSRuntime.InvokeVoidAsync("open", attachment.PresignedURL.URL, "_blank");
+            if (IsPdf(attachment.ContentType))
+            {
+                await DialogService.ShowAsync<PdfViewerDialog>(
+                    attachment.Name,
+                    new DialogParameters<PdfViewerDialog>
+                    {
+                        { dialog => dialog.FileName, attachment.Name },
+                        { dialog => dialog.Url, result.URL }
+                    },
+                    new DialogOptions
+                    {
+                        CloseOnEscapeKey = true,
+                        CloseButton = true,
+                        MaxWidth = MaxWidth.Large,
+                        FullWidth = true
+                    });
+                return;
+            }
+
+            await JSRuntime.InvokeVoidAsync("open", result.URL, "_blank");
         }
 
         /// <summary>Antecedência com que uma URL pré-assinada é renovada ao abrir o anexo, para não expirar logo depois de aberta.</summary>
         private static readonly TimeSpan PressignedURLRenewalMargin = TimeSpan.FromMinutes(1);
 
-        /// <summary>URL obtida pela última renovação de cada imagem (por id do anexo); se ela também falhar antes de expirar, não há nova tentativa.</summary>
-        private readonly Dictionary<long, string> _renewedImageURLs = [];
+        /// <summary>URL obtida pela última renovação de cada anexo. Se ela falhar antes de expirar, não há nova tentativa.</summary>
+        private readonly Dictionary<long, string> _renewedAttachmentURLs = [];
 
-        /// <summary>Faz uma renovação por vez quando várias imagens expiradas falham ao mesmo tempo.</summary>
-        private readonly SemaphoreSlim _renewImageLock = new(1, 1);
+        /// <summary>Faz uma renovação por vez quando vários anexos falham ao mesmo tempo.</summary>
+        private readonly SemaphoreSlim _renewAttachmentLock = new(1, 1);
 
         /// <summary>
-        /// Chamado quando uma imagem não carrega (em geral porque a URL pré-assinada expirou, ex.: aba aberta há mais de 10 minutos):
-        /// gera uma URL nova para o anexo, e a tela é redesenhada ao fim do evento. Faz no máximo uma tentativa por anexo enquanto
-        /// a URL renovada não expirar, evitando um laço de erro → renovação → erro.
+        /// Renova a URL pré-assinada quando uma imagem ou um áudio não carrega.
+        /// Tenta uma vez por anexo até a URL renovada expirar.
         /// </summary>
-        private async Task RenewImageURL(ChatMessageAttachment attachment)
+        private async Task RenewAttachmentURL(ChatMessageAttachment attachment)
         {
             string failedURL = attachment.PresignedURL.URL;
-            if (_renewedImageURLs.TryGetValue(attachment.Id, out string? renewedURL) && renewedURL == failedURL
+            if (_renewedAttachmentURLs.TryGetValue(attachment.Id, out string? renewedURL) && renewedURL == failedURL
                 && attachment.PresignedURL.ExpirationDate > DateTime.UtcNow)
                 return;
 
-            await _renewImageLock.WaitAsync();
+            await _renewAttachmentLock.WaitAsync();
             try
             {
                 // Outro erro do mesmo anexo (ex.: no chat e no visualizador) já trocou a URL enquanto esta chamada esperava.
@@ -555,15 +577,15 @@ namespace StarChat.Blazor.Components.Pages.Chat
                 if (!result.Success) return;
 
                 attachment.PresignedURL = result.Data!;
-                _renewedImageURLs[attachment.Id] = result.Data!.URL;
+                _renewedAttachmentURLs[attachment.Id] = result.Data!.URL;
             }
             catch (Exception)
             {
-                // Uma exceção num evento derrubaria o circuito; sem a URL nova, a imagem só continua quebrada.
+                // Mantém a URL anterior caso a renovação falhe.
             }
             finally
             {
-                _renewImageLock.Release();
+                _renewAttachmentLock.Release();
             }
         }
 
@@ -582,16 +604,26 @@ namespace StarChat.Blazor.Components.Pages.Chat
             return attachment.PresignedURL;
         }
 
-        private string GetAttachmentIcon(string contentType) => contentType switch
+        private static bool IsImage(ChatMessageAttachment attachment) =>
+            attachment.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase);
+
+        private static bool IsPdf(string contentType) =>
+            contentType.Split(';', 2)[0].Trim().Equals("application/pdf", StringComparison.OrdinalIgnoreCase);
+
+        private static string GetAttachmentIcon(string extension, string contentType)
         {
-            "application/pdf" => Icons.Material.Filled.PictureAsPdf,
-            "application/zip" => Icons.Material.Filled.Archive,
-            "application/rar" => Icons.Material.Filled.Archive,
-            "application/vnd.rar" => Icons.Material.Filled.Archive,
-            "application/x-rar-compressed" => Icons.Material.Filled.Archive,
-            "application/octet-stream" => Icons.Material.Filled.Archive,
-            _ => Icons.Material.Filled.InsertDriveFile
-        };
+            if (AttachmentRules.IsSourceCodeExtension(extension))
+                return Icons.Material.Filled.Code;
+
+            string mediaType = contentType.Split(';', 2)[0].Trim().ToLowerInvariant();
+            return (extension.ToLowerInvariant(), mediaType) switch
+            {
+                (".pdf", _) or (_, "application/pdf") => Icons.Material.Filled.PictureAsPdf,
+                (".zip" or ".rar", _) or (_, "application/zip" or "application/x-zip-compressed"
+                    or "application/rar" or "application/vnd.rar" or "application/x-rar-compressed") => Icons.Material.Filled.Archive,
+                _ => Icons.Material.Filled.InsertDriveFile
+            };
+        }
 
         private string FormatSize(long bytes)
         {
@@ -606,6 +638,8 @@ namespace StarChat.Blazor.Components.Pages.Chat
 
         public async Task ShowUploadAttachmentsDialog()
         {
+            if (_recordingAudio) return;
+
             DialogOptions dialogOptions = new()
             {
                 CloseOnEscapeKey = true,
@@ -628,13 +662,28 @@ namespace StarChat.Blazor.Components.Pages.Chat
 
         #endregion
 
-        private bool CanSend => !_loading && (!string.IsNullOrWhiteSpace(messageInput) || selectedFiles.Count > 0);
+        private bool CanSend => !_loading && !_recordingAudio && (!string.IsNullOrWhiteSpace(messageInput) || selectedFiles.Count > 0);
+
+        private void SetRecordingAudio(bool recording) => _recordingAudio = recording;
+
+        private async Task OnAudioRecorded((UploadAttachment Audio, bool Send) recording)
+        {
+            if (selectedFiles.Count >= AttachmentRules.MaxFiles)
+            {
+                Snackbar.Add($"Limite de {AttachmentRules.MaxFiles} arquivos por mensagem.", Severity.Warning);
+                return;
+            }
+
+            selectedFiles.Add(recording.Audio);
+            if (recording.Send)
+                await SendMessage();
+        }
 
         private async Task SendMessage()
         {
             if (!CanSend) return;
 
-            if (messageInput?.Length > 1000)
+            if (messageInput?.Length > MaxMessageLength)
             {
                 Snackbar.Add("A mensagem não pode exceder 1000 caracteres.", Severity.Warning);
                 return;
@@ -669,6 +718,37 @@ namespace StarChat.Blazor.Components.Pages.Chat
             }
         }
 
+        private async Task SendSticker(UploadAttachment sticker)
+        {
+            if (_loading || _recordingAudio)
+            {
+                Snackbar.Add("Aguarde para enviar a figurinha.", Severity.Warning);
+                return;
+            }
+
+            _loading = true;
+            try
+            {
+                using var content = new MultipartFormDataContent
+                {
+                    { new StringContent("true"), "isSticker" }
+                };
+                AddAttachment(content, sticker);
+
+                var result = await ChatService.SendMessage(content);
+                if (!result.Success)
+                    Snackbar.Add(result.Errors[0], Severity.Error);
+            }
+            catch (Exception)
+            {
+                Snackbar.Add("Não foi possível enviar a figurinha.", Severity.Error);
+            }
+            finally
+            {
+                _loading = false;
+            }
+        }
+
         /// <summary>
         /// Apaga o texto direto no elemento do navegador. Com <c>Immediate</c>, o texto digitado não passa pela árvore de
         /// renderização; se ela ainda guarda o valor vazio do último envio, o Blazor não vê diferença e não atualiza o DOM.
@@ -694,14 +774,16 @@ namespace StarChat.Blazor.Components.Pages.Chat
             };
 
             foreach (var file in selectedFiles)
-            {
-                var fileContent = new ByteArrayContent(file.Bytes);
-                fileContent.Headers.ContentType = new MediaTypeHeaderValue(file.ContentType);
-
-                content.Add(fileContent, "files", file.Name);
-            }
+                AddAttachment(content, file);
 
             return content;
+        }
+
+        private static void AddAttachment(MultipartFormDataContent content, UploadAttachment file)
+        {
+            var fileContent = new ByteArrayContent(file.Bytes);
+            fileContent.Headers.ContentType = new MediaTypeHeaderValue(file.ContentType);
+            content.Add(fileContent, "files", file.Name);
         }
 
         public ValueTask DisposeAsync()

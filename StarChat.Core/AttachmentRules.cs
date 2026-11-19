@@ -5,6 +5,9 @@ namespace StarChat.Core
         public const int MaxFiles = 10;
         public const int MaxFileSizeMb = 10;
         public const long MaxFileSizeBytes = MaxFileSizeMb * 1024L * 1024;
+        public const int MaxStickerSizeBytes = 512 * 1024;
+        public const int MaxStickerDimension = 512;
+        public const string SourceCodeContentType = "text/plain";
 
         private static readonly Dictionary<string, string[]> MimeTypesByExtension = new(StringComparer.OrdinalIgnoreCase)
         {
@@ -16,16 +19,41 @@ namespace StarChat.Core
             [".pdf"] = ["application/pdf"],
             [".zip"] = ["application/zip", "application/x-zip-compressed", "application/octet-stream"],
             [".rar"] = ["application/vnd.rar", "application/x-rar-compressed", "application/rar", "application/octet-stream"],
+            [".webm"] = ["audio/webm"],
+            [".ogg"] = ["audio/ogg", "application/ogg"],
+            [".m4a"] = ["audio/mp4", "audio/x-m4a", "audio/m4a"],
+            [".mp3"] = ["audio/mpeg", "audio/mp3"],
         };
 
-        public static string AcceptedExtensions { get; } = string.Join(",", MimeTypesByExtension.Keys);
-        public static string AllowedExtensionsDescription { get; } = string.Join(", ",
-            MimeTypesByExtension.Keys.Select(extension => extension[1..].ToUpperInvariant()));
+        private static readonly HashSet<string> SourceCodeExtensions = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ".dart", ".cs", ".csx", ".cshtml", ".razor", ".fs", ".fsi", ".fsx", ".vb",
+            ".java", ".kt", ".kts", ".scala", ".groovy",
+            ".c", ".h", ".cc", ".cpp", ".cxx", ".hh", ".hpp", ".hxx", ".m", ".mm",
+            ".go", ".rs", ".swift", ".zig",
+            ".py", ".pyw", ".rb", ".php", ".lua", ".pl", ".pm", ".r", ".jl",
+            ".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx",
+            ".html", ".htm", ".css", ".scss", ".sass", ".less", ".vue", ".svelte",
+            ".sh", ".bash", ".zsh", ".fish", ".ps1", ".psm1", ".bat", ".cmd", ".sql",
+            ".ex", ".exs", ".erl", ".hrl", ".hs", ".lhs", ".clj", ".cljs", ".cljc",
+        };
 
-        public static bool IsExtensionAllowed(string extension) => MimeTypesByExtension.ContainsKey(extension);
+        public static string AcceptedExtensions { get; } = string.Join(",", MimeTypesByExtension.Keys.Concat(SourceCodeExtensions));
+        public static string AllowedExtensionsDescription { get; } = string.Join(", ",
+            MimeTypesByExtension.Keys.Select(extension => extension[1..].ToUpperInvariant())) + " e arquivos de código-fonte";
+
+        public static bool IsSourceCodeExtension(string extension) => SourceCodeExtensions.Contains(extension);
+
+        public static bool IsExtensionAllowed(string extension) =>
+            MimeTypesByExtension.ContainsKey(extension) || IsSourceCodeExtension(extension);
 
         public static bool IsContentTypeAllowed(string extension, string contentType)
         {
+            // O navegador pode enviar um MIME genérico ou nenhum para código. A API valida os bytes e define o tipo final.
+            if (IsSourceCodeExtension(extension))
+                return true;
+
+            // O MediaRecorder pode incluir parâmetros como codecs=opus no tipo MIME.
             string mediaType = contentType.Split(';', 2)[0].Trim();
             return MimeTypesByExtension.TryGetValue(extension, out string[]? mimeTypes)
                 && mimeTypes.Contains(mediaType, StringComparer.OrdinalIgnoreCase);

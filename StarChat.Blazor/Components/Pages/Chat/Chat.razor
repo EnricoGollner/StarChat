@@ -1,4 +1,4 @@
-﻿@page "/chat"
+@page "/chat"
 @attribute [Authorize]
 @using StarChat.Blazor.Data
 @using StarChat.Blazor.Components.Pages.Chat.Dialogs
@@ -65,23 +65,31 @@
 
                             @foreach (ChatMessage message in group.Messages)
                             {
-                                <MudChatBubble @key="message.Id" Class="@(isMine ? "chat-bubble anim-msg-mine" : "chat-bubble anim-msg-theirs")">
+                                <MudChatBubble @key="message.Id" Class="@($"{(message.IsSticker ? "chat-sticker-bubble" : "chat-bubble")} {(isMine ? "anim-msg-mine" : "anim-msg-theirs")}")">
                                     <div class="chat-content">
                                         <!-- Imagens -->
                                         @{
-                                            List<ChatMessageAttachment> messageImages = message.Attachments.Where(a => a.ContentType.StartsWith("image/")).ToList();
+                                            List<ChatMessageAttachment> messageImages = message.Attachments.Where(IsImage).ToList();
                                         }
-                                        @if (messageImages.Count() > 0)
+                                        @if (message.IsSticker && messageImages.Count == 1)
+                                        {
+                                            var sticker = messageImages[0];
+                                            <img class="chat-sticker" src="@sticker.PresignedURL.URL"
+                                                 alt="@($"Figurinha {System.IO.Path.GetFileNameWithoutExtension(sticker.Name)}")"
+                                                 width="152" height="152" @onerror="() => RenewAttachmentURL(sticker)" />
+                                        }
+                                        else if (message.Attachments.Count > 0)
                                         {
                                             <div class="chat-attachments">
                                                 @if (messageImages.Count == 1)
                                                 {
                                                     ChatMessageAttachment attachment = messageImages.First();
                                                     <MudImage Src="@attachment.PresignedURL.URL"
+                                                              Alt="@attachment.Name" title="@attachment.Name"
                                                               Class="chat-image-single"
                                                               ObjectFit="ObjectFit.Contain"
                                                               @onclick="() => OpenImages(0, messageImages)"
-                                                              @onerror="() => RenewImageURL(attachment)" />
+                                                              @onerror="() => RenewAttachmentURL(attachment)" />
                                                 }
                                                 else if (messageImages.Count == 2)
                                                 {
@@ -92,10 +100,11 @@
                                                             ChatMessageAttachment attachment = messageImages[i];
                                                             <MudItem xs="6">
                                                                 <MudImage Src="@attachment.PresignedURL.URL"
+                                                                          Alt="@attachment.Name" title="@attachment.Name"
                                                                           Class="chat-image-grid"
                                                                           ObjectFit="ObjectFit.Cover"
                                                                           @onclick="() => OpenImages(index, messageImages)"
-                                                                          @onerror="() => RenewImageURL(attachment)" />
+                                                                          @onerror="() => RenewAttachmentURL(attachment)" />
                                                             </MudItem>
                                                         }
                                                     </MudGrid>
@@ -105,24 +114,27 @@
                                                     <MudGrid Spacing="1" Class="chat-images-grid">
                                                         <MudItem xs="12">
                                                             <MudImage Src="@messageImages[0].PresignedURL.URL"
+                                                                      Alt="@messageImages[0].Name" title="@messageImages[0].Name"
                                                                       Class="chat-image-grid"
                                                                       ObjectFit="ObjectFit.Cover"
                                                                       @onclick="() => OpenImages(0, messageImages)"
-                                                                      @onerror="() => RenewImageURL(messageImages[0])" />
+                                                                      @onerror="() => RenewAttachmentURL(messageImages[0])" />
                                                         </MudItem>
                                                         <MudItem xs="6">
                                                             <MudImage Src="@messageImages[1].PresignedURL.URL"
+                                                                      Alt="@messageImages[1].Name" title="@messageImages[1].Name"
                                                                       Class="chat-image-grid"
                                                                       ObjectFit="ObjectFit.Cover"
                                                                       @onclick="() => OpenImages(1, messageImages)"
-                                                                      @onerror="() => RenewImageURL(messageImages[1])" />
+                                                                      @onerror="() => RenewAttachmentURL(messageImages[1])" />
                                                         </MudItem>
                                                         <MudItem xs="6">
                                                             <MudImage Src="@messageImages[2].PresignedURL.URL"
+                                                                      Alt="@messageImages[2].Name" title="@messageImages[2].Name"
                                                                       Class="chat-image-grid"
                                                                       ObjectFit="ObjectFit.Cover"
                                                                       @onclick="() => OpenImages(2, messageImages)"
-                                                                      @onerror="() => RenewImageURL(messageImages[2])" />
+                                                                      @onerror="() => RenewAttachmentURL(messageImages[2])" />
                                                         </MudItem>
                                                     </MudGrid>
                                                 }
@@ -138,10 +150,11 @@
                                                             <MudItem xs="6">
                                                                 <div class="chat-image-container">
                                                                     <MudImage Src="@attachment.PresignedURL.URL"
+                                                                              Alt="@attachment.Name" title="@attachment.Name"
                                                                               Class="chat-image-grid"
                                                                               ObjectFit="ObjectFit.Cover"
                                                                               @onclick="() => OpenImages(index, messageImages)"
-                                                                              @onerror="() => RenewImageURL(attachment)" />
+                                                                              @onerror="() => RenewAttachmentURL(attachment)" />
 
                                                                     @if (isLast)
                                                                     {
@@ -158,33 +171,34 @@
                                                 }
 
                                                 <!-- Outros arquivos -->
-                                                @foreach (ChatMessageAttachment attachment in message.Attachments.Where(a => !a.ContentType.StartsWith("image/")))
+                                                @foreach (ChatMessageAttachment attachment in message.Attachments.Where(a => !IsImage(a)))
                                                 {
-                                                    <div>
-                                                        <MudPaper Class="file-attachment" Elevation="1">
-                                                            <MudStack Row AlignItems="AlignItems.Center" Spacing="1">
-
-                                                                <MudIcon Icon="@GetAttachmentIcon(attachment.ContentType)"
-                                                                         Size="Size.Medium" />
-
-                                                                <MudStack Spacing="0">
-                                                                    <MudText Typo="Typo.body2">
-                                                                        @attachment.Name
-                                                                    </MudText>
-
-                                                                    <MudText Typo="Typo.caption" Color="Color.Secondary">
-                                                                        @FormatSize(attachment.Size)
-                                                                    </MudText>
-                                                                </MudStack>
-
-                                                                <MudSpacer />
-
-                                                                <MudIconButton Icon="@Icons.Material.Filled.Visibility"
-                                                                               Color="Color.Primary"
-                                                                               OnClick="() => OpenFile(attachment)" />
-                                                            </MudStack>
-                                                        </MudPaper>
-                                                    </div>
+                                                    if (attachment.ContentType.StartsWith("audio/", StringComparison.OrdinalIgnoreCase))
+                                                    {
+                                                        <AudioPlayer @key="attachment.Id" Attachment="attachment" OnError="RenewAttachmentURL" />
+                                                    }
+                                                    else
+                                                    {
+                                                        string extension = Path.GetExtension(attachment.Name);
+                                                        string fileType = extension.Length > 1 ? extension[1..].ToUpperInvariant() : "Arquivo";
+                                                        bool isPdf = IsPdf(attachment.ContentType);
+                                                        <button @key="attachment.Id" type="button" class="file-attachment"
+                                                                title="@attachment.Name"
+                                                                aria-label="@(isPdf ? $"Visualizar {attachment.Name} no chat" : $"Abrir {attachment.Name} em uma nova aba")"
+                                                                aria-haspopup="@(isPdf ? "dialog" : null)"
+                                                                @onclick="() => OpenFile(attachment)">
+                                                            <span class="file-attachment-icon" aria-hidden="true">
+                                                                <MudIcon Icon="@GetAttachmentIcon(extension, attachment.ContentType)" />
+                                                            </span>
+                                                            <span class="file-attachment-details">
+                                                                <span class="file-attachment-name">@attachment.Name</span>
+                                                                <span class="file-attachment-meta">@fileType · @FormatSize(attachment.Size)</span>
+                                                            </span>
+                                                            <span class="file-attachment-open" aria-hidden="true">
+                                                                <MudIcon Icon="@(isPdf ? Icons.Material.Filled.Visibility : Icons.Material.Filled.OpenInNew)" Size="Size.Small" />
+                                                            </span>
+                                                        </button>
+                                                    }
                                                 }
 
                                             </div>
@@ -221,37 +235,49 @@
                 <MudText Class="my-2 anim-fade-in">@selectedFiles.Count de @AttachmentRules.MaxFiles arquivo(s) selecionado(s) para envio</MudText>
             }
 
-            <MudPaper Class="d-flex gap-2 mt-2 pa-3 anim-fade-up anim-delay-1" Elevation="2">
-                <MudTextField @ref="@SendMessageTextField"
-                              @bind-Value="messageInput"
-                              Placeholder="Digite sua mensagem..."
-                              AutoGrow="true"
-                              Lines=1
-                              MaxLines=4
-                              Variant="Variant.Outlined"
-                              Class="flex-grow-1 chat-input"
-                              Immediate="true"
-                              OnKeyDown="HandleKeyDown"
-                              Counter="1000"
-                              MaxLength="1000" />
+            <MudPaper Class="mt-2 pa-3" Elevation="2">
+                <div class="chat-composer">
+                    <ChatMediaPicker Owner="@currentUser.Id" ComposerId="@MessageInputId" MaxMessageLength="@MaxMessageLength"
+                                     Disabled="@(_recordingAudio || _loading || string.IsNullOrEmpty(currentUser.Id))"
+                                     OnSendSticker="SendSticker" />
+                    <div id="@MessageInputId" class="chat-composer-input">
+                        <MudTextField @ref="@SendMessageTextField"
+                                      @bind-Value="messageInput"
+                                      Placeholder="Digite sua mensagem..."
+                                      AutoGrow="true"
+                                      Lines="1"
+                                      MaxLines="4"
+                                      Variant="Variant.Outlined"
+                                      Class="chat-input"
+                                      Disabled="@_recordingAudio"
+                                      Immediate="true"
+                                      OnKeyDown="HandleKeyDown"
+                                      Counter="@MaxMessageLength"
+                                      MaxLength="@MaxMessageLength" />
+                    </div>
 
-                <MudIconButton Icon="@Icons.Material.Filled.Archive"
-                               Class="px-7"
-                               Variant="Variant.Filled"
-                               Color="Color.Primary"
-                               OnClick="ShowUploadAttachmentsDialog" />
+                    <MudIconButton Icon="@Icons.Material.Filled.Archive"
+                                   aria-label="Adicionar anexos"
+                                   Variant="Variant.Filled"
+                                   Color="Color.Primary"
+                                   Disabled="@_recordingAudio"
+                                   OnClick="ShowUploadAttachmentsDialog" />
 
-                <MudIconButton Class="px-7"
-                               Icon="@(_loading ? null : Icons.Material.Filled.Send)"
-                               Variant="Variant.Filled"
-                               Color="Color.Success"
-                               OnClick="SendMessage"
-                               Disabled="@(string.IsNullOrWhiteSpace(messageInput) && selectedFiles.Count == 0 || _loading)">
-                    @if (_loading)
-                    {
-                        <MudProgressCircular Size="Size.Small" Indeterminate="true" Color="Color.Surface" />
-                    }
-                </MudIconButton>
+                    <AudioRecorderButton Disabled="@_loading" CurrentFileCount="@selectedFiles.Count"
+                                         OnRecordingChanged="SetRecordingAudio" OnRecorded="OnAudioRecorded" />
+
+                    <MudIconButton Icon="@(_loading ? null : Icons.Material.Filled.Send)"
+                                   aria-label="Enviar mensagem"
+                                   Variant="Variant.Filled"
+                                   Color="Color.Success"
+                                   OnClick="SendMessage"
+                                   Disabled="@(!CanSend)">
+                        @if (_loading)
+                        {
+                            <MudProgressCircular Size="Size.Small" Indeterminate="true" Color="Color.Surface" />
+                        }
+                    </MudIconButton>
+                </div>
             </MudPaper>
         </MudItem>
 

@@ -1,0 +1,25 @@
+::deep .audio-record-button {
+    height: 100%;
+}
+
+.recording-controls {
+    display: flex;
+    align-items: center;
+    gap: .25rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.recording-level {
+    display: block;
+    inline-size: clamp(1.25rem, 7vw, 3rem);
+    block-size: .3rem;
+    border-radius: .25rem;
+    background: var(--mud-palette-action-disabled-background);
+    overflow: hidden;
+}
+
+.recording-level > span {
+    display: block;
+    height: 100%;
+    background: var(--mud-palette-error);
+}

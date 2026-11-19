@@ -1,0 +1,26 @@
+@using StarChat.Blazor.Data.Entity
+@implements IAsyncDisposable
+
+@if (_recording || _finishing)
+{
+    <div class="recording-controls">
+        <span role="timer" aria-label="Tempo de gravação">@_elapsed.ToString(@"m\:ss")</span>
+        <span class="recording-level" aria-hidden="true">
+            <span style="width: @((int)(_level * 100))%"></span>
+        </span>
+        <MudIconButton Icon="@Icons.Material.Filled.Close" Color="Color.Error" Disabled="@_finishing"
+                       aria-label="Cancelar gravação" OnClick="CancelRecordingAsync" />
+        <MudIconButton Icon="@Icons.Material.Filled.Send" Color="Color.Success" Disabled="@_finishing"
+                       aria-label="Enviar gravação" OnClick="@(() => FinishRecordingAsync(send: true))" />
+    </div>
+}
+else
+{
+    <MudTooltip Text="@_unavailableReason" Disabled="@(_unavailableReason is null)">
+        <span tabindex="@(_unavailableReason is null ? null : "0")" aria-label="@_unavailableReason">
+            <MudIconButton Icon="@Icons.Material.Filled.Mic" Class="px-7 audio-record-button" Variant="Variant.Filled"
+                           Color="Color.Primary" aria-label="@(_unavailableReason ?? "Gravar áudio")"
+                           Disabled="@(Disabled || !_available || _starting)" OnClick="StartRecordingAsync" />
+        </span>
+    </MudTooltip>
+}

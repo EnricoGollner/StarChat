@@ -17,5 +17,6 @@
 
 	<ItemGroup>
 	  <ProjectReference Include="..\StarChat.Core\StarChat.Core.csproj" />
+	  <EmbeddedResource Include="Data\Emojis\catalog.json;Data\Emojis\UNICODE-LICENSE.txt" />
 	</ItemGroup>
 </Project>

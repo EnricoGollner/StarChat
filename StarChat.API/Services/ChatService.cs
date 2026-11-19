@@ -1,7 +1,6 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using StarChat.API.Data;
 using StarChat.API.Data.Entities.Chat;
-using StarChat.API.Data.Entities.Chat.Enums;
 using StarChat.API.Services.Interfaces;
 using StarChat.API.Utils;
 using StarChat.Core;
@@ -18,12 +17,13 @@ namespace StarChat.API.Services
         public async Task<Result<ChatMessageResponseDTO>> SaveMessage(
             string userId,
             string? textMessage,
-             List<IFormFile> files,
-            CancellationToken cancellationToken)
+            List<IFormFile> files,
+            CancellationToken cancellationToken,
+            bool isSticker = false)
         {
             // Chaves que chegaram ao storage; preenchida pelos uploads em paralelo.
             var uploadedS3Keys = new ConcurrentQueue<string>();
-            var prepared = new List<(IFormFile File, MemoryStream Content)>(files.Count);
+            var prepared = new List<PreparedUpload>(files.Count);
 
             try
             {
@@ -36,16 +36,18 @@ namespace StarChat.API.Services
 
                 // Os streams de IFormFile compartilham o corpo da requisição e não podem ser lidos em paralelo,
                 // então a leitura/compressão é sequencial e só o envio ao storage é paralelo.
+                // A conversão de áudio também ocorre aqui, antes de qualquer envio: se ela falhar, nada chegou ao storage.
                 foreach (IFormFile file in files)
-                    prepared.Add((file, await PrepareUpload(file, cancellationToken)));
+                    prepared.Add(await PrepareUpload(file, isSticker, cancellationToken));
 
                 ChatMessageAttachment[] attachments = await Task.WhenAll(
-                    prepared.Select(p => UploadAttachment(p.File, p.Content, uploadedS3Keys, cancellationToken)));
+                    prepared.Select(p => UploadAttachment(p, uploadedS3Keys, cancellationToken)));
 
                 ChatMessage message = new()
                 {
                     UserId = userId,
                     Content = textMessage,
+                    IsSticker = isSticker,
                     SentAt = DateTime.UtcNow,
                     Attachments = attachments.ToList(),
                 };
@@ -58,6 +60,7 @@ namespace StarChat.API.Services
                 {
                     Id = message.Id,
                     Text = message.Content,
+                    IsSticker = message.IsSticker,
                     SentAt = message.SentAt,
                     UserId = message.UserId,
                     DisplayName = userName!,
@@ -68,6 +71,8 @@ namespace StarChat.API.Services
                         ContentType = a.ContentType,
                         Size = a.Size,
                         StorageKey = a.StorageKey,
+                        DurationMs = a.DurationMs,
+                        Waveform = a.Waveform,
                         PresignedURL = s3Service.GeneratePreSignedURL(a.StorageKey)
                     }).ToList()
                 };
@@ -86,26 +91,45 @@ namespace StarChat.API.Services
             }
             finally
             {
-                foreach (var (_, content) in prepared)
-                    content.Dispose();
+                foreach (PreparedUpload upload in prepared)
+                    upload.Content.Dispose();
             }
         }
 
+        /// <summary>Conteúdo pronto para o storage, com o nome e o tipo efetivamente armazenados (que mudam na conversão de áudio).</summary>
+        private sealed record PreparedUpload(MemoryStream Content, string FileName, string ContentType, int? DurationMs = null, string? Waveform = null);
+
         /// <summary>
-        /// Lê o arquivo para a memória, comprimindo-o quando for imagem, e libera o stream original.
-        /// O tamanho do stream devolvido é o tamanho que será armazenado.
+        /// Lê o arquivo para a memória, comprimindo-o quando for imagem ou convertendo-o para .m4a quando for áudio,
+        /// e libera o stream original. O tamanho do stream devolvido é o tamanho que será armazenado.
         /// </summary>
-        private static async Task<MemoryStream> PrepareUpload(IFormFile file, CancellationToken cancellationToken)
+        private static async Task<PreparedUpload> PrepareUpload(IFormFile file, bool isSticker, CancellationToken cancellationToken)
         {
             await using Stream source = file.OpenReadStream();
 
-            if (file.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
-                return await Compressor.CompressImage(source, file.ContentType);
+            string contentType = AttachmentRules.IsSourceCodeExtension(Path.GetExtension(file.FileName))
+                ? AttachmentRules.SourceCodeContentType
+                : file.ContentType;
+
+            // Preserve a transparência e os quadros de WebP animado.
+            if (!isSticker && contentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+                return new PreparedUpload(await Compressor.CompressImage(source, contentType), file.FileName, contentType);
+
+            if (AudioTranscoder.IsAudio(contentType))
+            {
+                TranscodedAudio audio = await AudioTranscoder.TranscodeAsync(source, cancellationToken);
+                return new PreparedUpload(
+                    audio.Content,
+                    Path.ChangeExtension(file.FileName, AudioTranscoder.OutputExtension),
+                    AudioTranscoder.OutputContentType,
+                    audio.DurationMs,
+                    Convert.ToBase64String(audio.Peaks));
+            }
 
             var buffer = new MemoryStream();
             await source.CopyToAsync(buffer, cancellationToken);
             buffer.Position = 0;
-            return buffer;
+            return new PreparedUpload(buffer, file.FileName, contentType);
         }
 
         /// <summary>
@@ -113,27 +137,28 @@ namespace StarChat.API.Services
         /// e devolve o anexo (ainda não gravado) com o tamanho efetivamente armazenado.
         /// </summary>
         private async Task<ChatMessageAttachment> UploadAttachment(
-            IFormFile file,
-            MemoryStream content,
+            PreparedUpload upload,
             ConcurrentQueue<string> uploadedS3Keys,
             CancellationToken cancellationToken)
         {
-            long size = content.Length;
+            long size = upload.Content.Length;
 
             var storageKey = await s3Service.UploadFileAsync(
-                content,
-                file.FileName,
-                file.ContentType,
+                upload.Content,
+                upload.FileName,
+                upload.ContentType,
                 cancellationToken);
 
             uploadedS3Keys.Enqueue(storageKey);
 
             return new ChatMessageAttachment
             {
-                FileName = file.FileName,
-                ContentType = file.ContentType,
+                FileName = upload.FileName,
+                ContentType = upload.ContentType,
                 Size = size,
                 StorageKey = storageKey,
+                DurationMs = upload.DurationMs,
+                Waveform = upload.Waveform,
                 UploadedAt = DateTime.UtcNow
             };
         }
@@ -199,6 +224,7 @@ namespace StarChat.API.Services
                 {
                     Id = m.Id,
                     Text = m.Content,
+                    IsSticker = m.IsSticker,
                     SentAt = m.SentAt,
                     UserId = m.UserId,
                     DisplayName = m.User!.DisplayName,
@@ -209,6 +235,8 @@ namespace StarChat.API.Services
                         ContentType = a.ContentType,
                         Size = a.Size,
                         StorageKey = a.StorageKey,
+                        DurationMs = a.DurationMs,
+                        Waveform = a.Waveform,
                         PresignedURL = s3Service.GeneratePreSignedURL(a.StorageKey)
                     }).ToList()
                 });

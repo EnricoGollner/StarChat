@@ -1,5 +1,6 @@
 ﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using StarChat.API.Data.Entities.Chat;
 using StarChat.API.Services;
 using StarChat.API.Services.Interfaces;
@@ -17,7 +18,11 @@ namespace StarChat.API.Controllers
     public class ChatController(IChatService chatService) : ControllerBase
     {
         [HttpPost]
-        public async Task<ActionResult<APIResponse<object>>> SaveMessage([FromForm] string? textMessage, [FromForm] List<IFormFile> files, CancellationToken cancellationToken)
+        [EnableRateLimiting(ChatMessageRateLimitPolicy.Name)]
+        [ProducesResponseType<APIResponse<object>>(StatusCodes.Status429TooManyRequests)]
+        public async Task<ActionResult<APIResponse<object>>> SaveMessage(
+            [FromForm] string? textMessage, [FromForm] List<IFormFile> files, CancellationToken cancellationToken,
+            [FromForm] bool isSticker = false)
         {
             var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
 
@@ -26,6 +31,9 @@ namespace StarChat.API.Controllers
 
             if (string.IsNullOrWhiteSpace(textMessage) && files.Count == 0)
                 return BadRequest(APIResponse<object>.Fail("Mensagem vazia e sem anexos."));
+
+            if (isSticker && (files.Count != 1 || !string.IsNullOrWhiteSpace(textMessage)))
+                return BadRequest(APIResponse<object>.Fail("Envie uma figurinha por mensagem."));
 
             if (files.Count > AttachmentRules.MaxFiles)
                 return BadRequest(APIResponse<object>.Fail($"Máximo de {AttachmentRules.MaxFiles} anexos por mensagem."));
@@ -37,12 +45,14 @@ namespace StarChat.API.Controllers
 
             foreach (IFormFile file in files)
             {
-                string? validationError = await FileValidator.ValidateAsync(file, cancellationToken);
+                string? validationError = isSticker
+                    ? await FileValidator.ValidateStickerAsync(file, cancellationToken)
+                    : await FileValidator.ValidateAsync(file, cancellationToken);
                 if (validationError != null)
                     return BadRequest(APIResponse<object>.Fail(validationError));
             }
 
-            var result = await chatService.SaveMessage(userId, textMessage, files, cancellationToken);
+            var result = await chatService.SaveMessage(userId, isSticker ? null : textMessage, files, cancellationToken, isSticker);
 
             if (!result.Success)
                 return BadRequest(APIResponse<object>.Fail(result.Errors[0]));

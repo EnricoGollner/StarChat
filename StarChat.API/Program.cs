@@ -42,6 +42,7 @@ builder.Services.AddRateLimiter(options =>
         Window = TimeSpan.FromMinutes(1),
         QueueLimit = 0
     }));
+    options.AddPolicy<string, ChatMessageRateLimitPolicy>(ChatMessageRateLimitPolicy.Name);
 });
 
 builder.Services.AddEndpointsApiExplorer();
@@ -90,8 +91,8 @@ using (var scope = app.Services.CreateScope())
 
 app.UseStatusCodePages();
 app.UseRouting();
-app.UseRateLimiter();
 app.UseAuthentication();
+app.UseRateLimiter();
 app.UseAuthorization();
 
 app.MapControllers();

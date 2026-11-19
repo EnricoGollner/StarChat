@@ -122,8 +122,17 @@ Alternativa na máquina do Docker: `docker compose cp starchat.proxy:/data/caddy
 - **Cadastro/login:** senha com no mínimo 8 caracteres, com letra minúscula e número. Após 5 tentativas erradas o
   login fica bloqueado por 5 minutos.
 - **Mensagens:** chegam ao vivo para todos. O histórico é paginado (50 por vez) com o botão "Carregar mensagens anteriores".
-- **Anexos:** até 10 por mensagem, 10 MB cada. Tipos aceitos: PNG, JPG, SVG (sem scripts), PDF, ZIP e RAR. O servidor
+- **Emojis:** abra o seletor ao lado do campo de mensagem para buscar em português e navegar por categorias ou emojis recentes.
+- **Figurinhas:** abra a aba **Figurinhas** e use **Importar** para adicionar arquivos WebP, PNG ou JPEG. Clique em uma figurinha
+  para enviá-la ao chat. A coleção e os favoritos ficam salvos por conta no navegador. WebP de até 512 KB e 512 × 512 px
+  mantém a animação e a transparência do arquivo.
+- **Anexos:** até 10 por mensagem, 10 MB cada. São aceitos PNG, JPG, SVG (sem scripts), PDF, ZIP, RAR, WEBM, OGG,
+  M4A, MP3 e arquivos de código-fonte. O servidor
   confere extensão, tipo MIME e o conteúdo real do arquivo. Imagens grandes são reduzidas (até 1280 px) para economizar espaço.
+- **Mensagens de voz:** grave pelo botão de microfone por até 5 minutos. Ao atingir o limite, o áudio fica nos anexos
+  para você revisar ou enviar. A API converte gravações e anexos de áudio para AAC/M4A com o ffmpeg já instalado no
+  container. A gravação requer HTTPS para o navegador liberar o microfone. Com `STARCHAT_HTTP_MODE=serve`, quem abre
+  o chat por `http://` na rede local vê a mensagem "Use o endereço https:// para gravar áudio".
 - **Excluir:** cada pessoa exclui só as próprias mensagens (ícone de lixeira), e os anexos são removidos junto.
 - **Online:** o chat avisa quando alguém entra ou sai.
 - **Sessão:** o login dura 8 horas e é renovado sozinho enquanto você usa o chat.
@@ -218,6 +227,9 @@ administrador, usando SQLite em memória e storage simulado):
 ```bash
 dotnet test StarChat.Tests
 ```
+
+Para rodar a API fora do Docker, disponibilize o `ffmpeg` no `PATH` ou aponte `FFMPEG_PATH` para o executável.
+O CI instala o `ffmpeg` antes de executar os testes, incluindo os de conversão de áudio.
 
 Estrutura:
 

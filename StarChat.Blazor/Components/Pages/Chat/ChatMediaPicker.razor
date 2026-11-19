@@ -1,0 +1,110 @@
+@using StarChat.Blazor.Data.Emojis
+@implements IAsyncDisposable
+
+<div class="media-picker" @onkeydown="HandleKeyDown">
+    <button type="button" class="media-picker-trigger" @ref="_trigger" title="Emojis e figurinhas"
+            aria-label="Emojis e figurinhas" aria-expanded="@Aria(_open)" disabled="@Disabled" @onclick="ToggleAsync">
+        <MudIcon Icon="@Icons.Material.Outlined.EmojiEmotions" />
+    </button>
+
+    @if (_open)
+    {
+        <section class="media-panel" aria-label="Emojis e figurinhas">
+            <div class="media-panel-header">
+                <button type="button" @ref="_emojiTab" aria-pressed="@Aria(!_showStickers)" @onclick="ShowEmojis">Emojis</button>
+                <button type="button" @ref="_stickerTab" aria-pressed="@Aria(_showStickers)" @onclick="ShowStickersAsync">Figurinhas</button>
+                <button type="button" class="media-close" title="Fechar" aria-label="Fechar seletor" @onclick="CloseAsync">×</button>
+            </div>
+
+            @if (_showStickers)
+            {
+                <div class="sticker-toolbar">
+                    <div role="group" aria-label="Filtrar figurinhas">
+                        <button type="button" aria-pressed="@Aria(!_favoritesOnly)" @onclick="() => _favoritesOnly = false">Todas</button>
+                        <button type="button" aria-pressed="@Aria(_favoritesOnly)" @onclick="() => _favoritesOnly = true">Favoritas</button>
+                    </div>
+                    <label class="sticker-import">
+                        <input type="file" @ref="_fileInput" accept=".webp,.png,.jpg,.jpeg,image/webp,image/png,image/jpeg" multiple
+                               disabled="@ActionsDisabled" @onchange="ImportAsync" />
+                        <MudIcon Icon="@Icons.Material.Filled.Add" Size="Size.Small" />
+                        Importar
+                    </label>
+                </div>
+
+                <div class="media-results" aria-busy="@Aria(_busy)">
+                    @{
+                        var stickers = _stickers.Where(sticker => !_favoritesOnly || sticker.Favorite).ToArray();
+                    }
+                    @if (_busy)
+                    {
+                        <p class="media-status" role="status">Aguarde…</p>
+                    }
+                    @if (stickers.Length == 0 && !_busy && _library != null)
+                    {
+                        <p class="media-status">@(_favoritesOnly ? "Nenhuma figurinha favorita." : "Importe imagens WebP, PNG ou JPEG para começar.")</p>
+                    }
+                    @if (_library == null && !_busy)
+                    {
+                        <button type="button" @onclick="ShowStickersAsync">Tentar novamente</button>
+                    }
+                    <div class="sticker-grid">
+                        @foreach (var sticker in stickers)
+                        {
+                            <div class="sticker-card" @key="sticker.Id">
+                                <button type="button" class="sticker-send" title="@sticker.Name" aria-label="@($"Enviar figurinha {sticker.Name}")"
+                                        disabled="@ActionsDisabled" @onclick="() => SendStickerAsync(sticker)">
+                                    <img src="@sticker.Preview" alt="" loading="lazy" />
+                                </button>
+                                <div class="sticker-actions">
+                                    <button type="button" aria-pressed="@Aria(sticker.Favorite)" title="Favorito"
+                                            aria-label="@($"Favoritar figurinha {sticker.Name}")" disabled="@ActionsDisabled"
+                                            @onclick="() => UpdateStickerAsync(sticker, remove: false)">@(sticker.Favorite ? "★" : "☆")</button>
+                                    <button type="button" title="Remover da coleção" aria-label="@($"Remover figurinha {sticker.Name}")"
+                                            disabled="@ActionsDisabled" @onclick="() => UpdateStickerAsync(sticker, remove: true)">×</button>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
+            else
+            {
+                <div class="emoji-toolbar">
+                    <input type="search" aria-label="Buscar emojis" placeholder="Buscar emojis" maxlength="60"
+                           @bind="_query" @bind:event="oninput" @bind:after="ResetEmojiPage" />
+                    @if (string.IsNullOrWhiteSpace(_query))
+                    {
+                        <select aria-label="Categoria de emojis" @bind="_groupIndex" @bind:after="ResetEmojiPage">
+                            <option value="-1">Recentes</option>
+                            @for (var index = 0; index < EmojiCatalog.Groups.Count; index++)
+                            {
+                                <option value="@index">@EmojiCatalog.Groups[index].Name</option>
+                            }
+                        </select>
+                    }
+                </div>
+
+                <div class="media-results" @key="_emojiPageKey">
+                    @{
+                        var emojis = FindEmojis().Take(_emojiLimit + 1).ToArray();
+                    }
+                    @if (emojis.Length == 0)
+                    {
+                        <p class="media-status" role="status">@(_groupIndex == -1 && string.IsNullOrWhiteSpace(_query) ? "Nenhum emoji recente." : "Nenhum emoji encontrado.")</p>
+                    }
+                    <div class="emoji-grid">
+                        @foreach (var emoji in emojis.Take(_emojiLimit))
+                        {
+                            <button type="button" @key="emoji.Symbol" title="@emoji.Name" aria-label="@emoji.Name"
+                                    disabled="@Disabled" @onclick="() => InsertEmojiAsync(emoji.Symbol)">@emoji.Symbol</button>
+                        }
+                    </div>
+                    @if (emojis.Length > _emojiLimit)
+                    {
+                        <button type="button" class="media-more" @onclick="ShowMoreEmojis">Mostrar mais</button>
+                    }
+                </div>
+            }
+        </section>
+    }
+</div>

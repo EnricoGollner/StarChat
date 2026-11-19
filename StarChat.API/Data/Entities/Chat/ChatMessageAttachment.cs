@@ -15,6 +15,13 @@ namespace StarChat.API.Data.Entities.Chat
 
         public string StorageKey { get; set; } = null!;
 
+        /// <summary>Duração em milissegundos; só para áudio.</summary>
+        public int? DurationMs { get; set; }
+
+        /// <summary>Picos da forma de onda (64 bytes de 0 a 255) em base64; só para áudio.</summary>
+        [MaxLength(128)]
+        public string? Waveform { get; set; }
+
         public DateTime UploadedAt { get; set; } = DateTime.UtcNow;
 
         [Required]

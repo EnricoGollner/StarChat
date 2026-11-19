@@ -13,6 +13,15 @@
 		defer
 	}
 
+	# O Safari usa requisições Range; o proxy repassa o status 206 do storage.
+	header {
+		Accept-Ranges bytes
+		match {
+			header Content-Type audio/*
+		}
+		defer
+	}
+
 	# SVG pode conter script: se aberto direto, é baixado e, se renderizado, fica sem script (sandbox).
 	# Só para SVG: o visualizador de PDF do Chrome não abre em documento sandboxed. Em <img> nada muda.
 	@svg path *.svg *.SVG

@@ -10,6 +10,8 @@ namespace StarChat.Blazor.Data.Entity
         [MaxLength(1000)]
         public string? Text { get; set; }
 
+        public bool IsSticker { get; set; }
+
         public List<ChatMessageAttachment> Attachments { get; set; } = [];
 
         [Required]

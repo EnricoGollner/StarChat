@@ -26,5 +26,10 @@ jobs:
           dotnet build StarChat.Tests/StarChat.Tests.csproj --configuration Release
           dotnet build StarChat.Blazor/StarChat.Blazor.csproj --configuration Release
 
+      - name: Instalar ffmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
       - name: Testar
         run: dotnet test StarChat.Tests/StarChat.Tests.csproj --no-build --configuration Release --logger "console;verbosity=normal"

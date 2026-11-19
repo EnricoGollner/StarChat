@@ -1,13 +1,31 @@
 ﻿using StarChat.Core;
 using System.Text;
+using SkiaSharp;
 
 namespace StarChat.API.Utils
 {
     /// <summary>
-    /// Valida anexos no servidor: extensão, tipo MIME declarado e assinatura (magic bytes) do conteúdo.
+    /// Valida extensão, tipo MIME e conteúdo dos anexos.
     /// </summary>
     public static class FileValidator
     {
+        /// <summary>Verifica o início do arquivo contra uma assinatura que não é um prefixo fixo (deslocamento ou máscara).</summary>
+        private delegate bool SignatureMatcher(ReadOnlySpan<byte> header);
+
+        private static readonly Encoding StrictUtf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+
+        private static readonly Dictionary<string, SignatureMatcher> AudioSignatures = new(StringComparer.OrdinalIgnoreCase)
+        {
+            // EBML (WebM/Matroska).
+            [".webm"] = header => header.StartsWith(new byte[] { 0x1A, 0x45, 0xDF, 0xA3 }),
+            // "OggS".
+            [".ogg"] = header => header.StartsWith("OggS"u8),
+            // "ftyp" no deslocamento 4 (caixa inicial do contêiner MP4/M4A).
+            [".m4a"] = header => header.Length >= 8 && header.Slice(4, 4).SequenceEqual("ftyp"u8),
+            // Tag ID3 ou sincronismo de quadro MPEG (FF Fx: 11 bits de sincronismo).
+            [".mp3"] = header => header.StartsWith("ID3"u8) || (header.Length >= 2 && header[0] == 0xFF && (header[1] & 0xE0) == 0xE0),
+        };
+
         private static readonly Dictionary<string, byte[][]> Signatures = new(StringComparer.OrdinalIgnoreCase)
         {
             [".png"] = [[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]],
@@ -42,16 +60,82 @@ namespace StarChat.API.Utils
 
             await using Stream stream = file.OpenReadStream();
 
+            if (AttachmentRules.IsSourceCodeExtension(extension))
+                return await ValidateSourceCodeAsync(file.FileName, stream, cancellationToken);
+
             if (extension.Equals(".svg", StringComparison.OrdinalIgnoreCase))
                 return await ValidateSvgAsync(file.FileName, stream, cancellationToken);
 
             byte[] header = new byte[8];
             int read = await stream.ReadAtLeastAsync(header, header.Length, throwOnEndOfStream: false, cancellationToken);
 
-            bool matches = Signatures[extension].Any(signature =>
-                read >= signature.Length && header.AsSpan(0, signature.Length).SequenceEqual(signature));
+            bool matches = AudioSignatures.TryGetValue(extension, out SignatureMatcher? matcher)
+                ? matcher(header.AsSpan(0, read))
+                : Signatures[extension].Any(signature =>
+                    read >= signature.Length && header.AsSpan(0, signature.Length).SequenceEqual(signature));
 
             return matches ? null : $"'{file.FileName}': o conteúdo não corresponde ao tipo do arquivo.";
+        }
+
+        public static async Task<string?> ValidateStickerAsync(IFormFile file, CancellationToken cancellationToken)
+        {
+            if (file.Length <= 0 || file.Length > AttachmentRules.MaxStickerSizeBytes)
+                return "A figurinha precisa ter entre 1 byte e 512 KB.";
+
+            SKEncodedImageFormat? expectedFormat = (Path.GetExtension(file.FileName).ToLowerInvariant(), file.ContentType.ToLowerInvariant()) switch
+            {
+                (".png", "image/png") => SKEncodedImageFormat.Png,
+                (".webp", "image/webp") => SKEncodedImageFormat.Webp,
+                _ => null
+            };
+
+            if (expectedFormat == null)
+                return "Envie a figurinha em PNG ou WebP.";
+
+            await using Stream source = file.OpenReadStream();
+            using var buffer = new MemoryStream();
+            await source.CopyToAsync(buffer, cancellationToken);
+            using SKData encoded = SKData.CreateCopy(buffer.ToArray());
+            using SKCodec? codec = SKCodec.Create(encoded);
+            if (codec == null || codec.EncodedFormat != expectedFormat)
+                return "O conteúdo não corresponde ao formato da figurinha.";
+
+            SKImageInfo info = codec.Info;
+            if (info.Width is <= 0 or > AttachmentRules.MaxStickerDimension ||
+                info.Height is <= 0 or > AttachmentRules.MaxStickerDimension)
+                return $"A figurinha pode ter até {AttachmentRules.MaxStickerDimension} pixels de largura e altura.";
+
+            using var bitmap = new SKBitmap(info);
+            return codec.GetPixels(info, bitmap.GetPixels()) == SKCodecResult.Success
+                ? null
+                : "Não foi possível ler a figurinha.";
+        }
+
+        private static async Task<string?> ValidateSourceCodeAsync(string fileName, Stream stream, CancellationToken cancellationToken)
+        {
+            string invalidText = $"'{fileName}': o código-fonte deve ser um arquivo de texto UTF-8.";
+            using var reader = new StreamReader(stream, StrictUtf8, detectEncodingFromByteOrderMarks: false, leaveOpen: true);
+            char[] buffer = new char[4096];
+
+            try
+            {
+                int read;
+                while ((read = await reader.ReadAsync(buffer.AsMemory(), cancellationToken)) > 0)
+                {
+                    for (int i = 0; i < read; i++)
+                    {
+                        char character = buffer[i];
+                        if (char.IsControl(character) && character is not ('\t' or '\r' or '\n' or '\f'))
+                            return invalidText;
+                    }
+                }
+            }
+            catch (DecoderFallbackException)
+            {
+                return invalidText;
+            }
+
+            return null;
         }
 
         private static async Task<string?> ValidateSvgAsync(string fileName, Stream stream, CancellationToken cancellationToken)

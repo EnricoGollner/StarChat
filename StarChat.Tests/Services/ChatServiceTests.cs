@@ -9,8 +9,10 @@ using StarChat.API.Data;
 using StarChat.API.Data.Entities.Chat;
 using StarChat.API.Services;
 using StarChat.API.Services.Interfaces;
+using StarChat.API.Utils;
 using StarChat.Core.Entities;
 using StarChat.Data;
+using StarChat.Tests.Utils;
 
 namespace StarChat.Tests.Services
 {
@@ -127,14 +129,62 @@ namespace StarChat.Tests.Services
         }
 
         [Fact]
-        public async Task SaveMessage_somente_texto_persiste_e_retorna_dto()
+        public async Task SaveMessage_armazena_codigo_fonte_como_texto_simples()
         {
-            var result = await _service.SaveMessage("u1", "olá", [], default);
+            var file = File("app.ts", "video/mp2t", "const value = 1;"u8.ToArray());
+            var result = await _service.SaveMessage("u1", null, [file], default);
 
             Assert.True(result.Success);
-            Assert.Equal("olá", result.Data!.Text);
+            var attachment = Assert.Single(result.Data!.Attachments);
+            Assert.Equal("app.ts", attachment.Name);
+            Assert.Equal("text/plain", attachment.ContentType);
+            await _storage.Received(1).UploadFileAsync(Arg.Any<Stream>(), "app.ts", "text/plain", Arg.Any<CancellationToken>());
+        }
+
+        [Fact]
+        public async Task SaveMessage_somente_texto_persiste_e_retorna_dto()
+        {
+            const string text = "olá 👩🏽‍💻";
+            var result = await _service.SaveMessage("u1", text, [], default);
+
+            Assert.True(result.Success);
+            Assert.Equal(text, result.Data!.Text);
             Assert.Equal("ana", result.Data.DisplayName);
             Assert.Equal(1, await _context.ChatMessages.CountAsync());
+        }
+
+        [Fact]
+        public async Task SaveMessage_persiste_figurinha_animada_e_preserva_bytes_no_storage()
+        {
+            // WebP de 32 × 32 com dois quadros.
+            byte[] graphic = Convert.FromBase64String(
+                "UklGRtgAAABXRUJQVlA4WAoAAAACAAAAHwAAHwAAQU5JTQYAAAAAAAAAAABBTk1GUgAAAAAAAAAAAB8AAB8AAGQAAAJWUDggOgAAABADAJ0B" +
+                "KiAAIAA+bTSWR6QjIiEoCACADYllAHYAAICgoAD+8MQL/7oMs4abf//qDP/IM/8gz9PAAABBTk1GUgAAAAAAAAAAAB8AAB8AAGQAAAJWUDgg" +
+                "OgAAAFADAJ0BKiAAIAA+bTKVR6QioiEoCACADYllAHYA/AAAgyggAP7hw3//5SrwWN0ef//Owey796iAAAA=");
+            var file = File("animada.webp", "image/webp", graphic);
+            Assert.Null(await FileValidator.ValidateStickerAsync(file, default));
+
+            byte[]? stored = null;
+            _storage.UploadFileAsync(Arg.Any<Stream>(), file.FileName, file.ContentType, Arg.Any<CancellationToken>())
+                .Returns(call =>
+                {
+                    using var copy = new MemoryStream();
+                    call.Arg<Stream>().CopyTo(copy);
+                    stored = copy.ToArray();
+                    return "chat/animada.webp";
+                });
+
+            var result = await _service.SaveMessage("u1", null, [file], default, isSticker: true);
+
+            Assert.True(result.Success);
+            Assert.True(result.Data!.IsSticker);
+            Assert.Equal(graphic, stored);
+
+            _context.ChangeTracker.Clear();
+            var history = Assert.Single(await _service.GetMessages(null, 1, default));
+            Assert.True(history.IsSticker);
+            Assert.Null(history.Text);
+            Assert.Equal("image/webp", Assert.Single(history.Attachments).ContentType);
         }
 
         [Fact]
@@ -148,6 +198,52 @@ namespace StarChat.Tests.Services
             Assert.Equal("chat/a.pdf", attachment.StorageKey);
             Assert.Equal("https://x/chat/a.pdf", attachment.PresignedURL.URL);
             Assert.Equal(1, await _context.ChatAttachments.CountAsync());
+        }
+
+        [RequiresFfmpeg]
+        public async Task SaveMessage_somente_audio_converte_e_persiste_metadados()
+        {
+            byte[] audio = await FfmpegAudioTestData.GenerateAsync("webm", "libopus");
+            var result = await _service.SaveMessage("u1", null, [File("voz.webm", "audio/webm;codecs=opus", audio)], default);
+
+            Assert.True(result.Success, string.Join("\n", result.Errors));
+            var response = Assert.Single(result.Data!.Attachments);
+            Assert.Equal("voz.m4a", response.Name);
+            Assert.Equal("audio/mp4", response.ContentType);
+            Assert.InRange(response.DurationMs!.Value, 1850, 2150);
+            Assert.Equal(64, Convert.FromBase64String(response.Waveform!).Length);
+            await _storage.Received(1).UploadFileAsync(Arg.Any<Stream>(), "voz.m4a", "audio/mp4", Arg.Any<CancellationToken>());
+
+            var saved = Assert.Single(await _context.ChatAttachments.AsNoTracking().ToListAsync());
+            Assert.Equal(response.Name, saved.FileName);
+            Assert.Equal(response.ContentType, saved.ContentType);
+            Assert.Equal(response.DurationMs, saved.DurationMs);
+            Assert.Equal(response.Waveform, saved.Waveform);
+            var history = Assert.Single(await _service.GetMessages(null, 1, default));
+            var attachment = Assert.Single(history.Attachments);
+            Assert.Equal(saved.DurationMs, attachment.DurationMs);
+            Assert.Equal(saved.Waveform, attachment.Waveform);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task SaveMessage_com_audio_invalido_falha_antes_de_qualquer_upload(bool withPdf)
+        {
+            var files = new List<IFormFile>();
+            if (withPdf)
+                files.Add(File("arquivo.pdf", "application/pdf", "%PDF-1.7"u8.ToArray()));
+            files.Add(File("voz.webm", "audio/webm", [0x1A, 0x45, 0xDF, 0xA3, 0]));
+
+            var result = await _service.SaveMessage("u1", null, files, default);
+
+            Assert.False(result.Success);
+            string error = Assert.Single(result.Errors);
+            Assert.Contains("áudio", error);
+            Assert.DoesNotContain("ffmpeg", error, StringComparison.OrdinalIgnoreCase);
+            await _storage.DidNotReceive().UploadFileAsync(Arg.Any<Stream>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+            Assert.Empty(await _context.ChatMessages.ToListAsync());
+            Assert.Empty(await _context.ChatAttachments.ToListAsync());
         }
 
         [Fact]

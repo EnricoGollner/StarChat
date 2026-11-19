@@ -343,6 +343,7 @@ namespace StarChat.Blazor.Services
             UserId = message.UserId,
             DisplayName = message.DisplayName,
             Text = message.Text,
+            IsSticker = message.IsSticker,
             Attachments = message.Attachments.Select(a => new ChatMessageAttachment
             {
                 Id = a.Id,
@@ -350,6 +351,8 @@ namespace StarChat.Blazor.Services
                 ContentType = a.ContentType,
                 Size = a.Size,
                 StorageKey = a.StorageKey,
+                DurationMs = a.DurationMs,
+                Waveform = a.Waveform,
                 PresignedURL = AdaptUrlToPageScheme(a.PresignedURL)
             }).ToList(),
             SentAt = message.SentAt,

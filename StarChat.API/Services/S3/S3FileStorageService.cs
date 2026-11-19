@@ -3,6 +3,7 @@ using Amazon.S3.Model;
 using Amazon.S3.Util;
 using Microsoft.Extensions.Options;
 using StarChat.API.Services.Interfaces;
+using StarChat.Core;
 using StarChat.Core.Entities;
 using System.Runtime.CompilerServices;
 
@@ -27,9 +28,9 @@ namespace StarChat.API.Services.S3
                 ContentType = contentType,
             };
 
-            // SVG pode conter script: abrir o link direto deve baixar em vez de renderizar no origin do armazenamento.
-            // No chat ele continua exibido via <img>, que não executa scripts.
-            if (string.Equals(contentType, "image/svg+xml", StringComparison.OrdinalIgnoreCase))
+            // Links diretos de SVG e código-fonte devem iniciar o download.
+            if (string.Equals(contentType, "image/svg+xml", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(contentType, AttachmentRules.SourceCodeContentType, StringComparison.OrdinalIgnoreCase))
                 request.Headers.ContentDisposition = $"attachment; filename=\"{SanitizeFileName(fileName)}\"";
 
             await s3Client.PutObjectAsync(request, cancellationToken);
