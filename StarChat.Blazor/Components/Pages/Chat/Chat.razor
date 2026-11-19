@@ -18,13 +18,31 @@
         <MudButton Variant="Variant.Outlined" Color="Color.Default" Class="ban-button" OnClick="LeaveAfterBan">Voltar ao login</MudButton>
     </div>
 }
-else if (_adminPromoted)
+else if (_deleted)
+{
+    <div class="ban-overlay deleted-overlay" role="alert">
+        <div class="ban-title">DELETADO</div>
+        <div class="ban-subtitle">Sua conta foi excluída</div>
+        <div class="ban-reason">@_banReason</div>
+        <MudButton Variant="Variant.Outlined" Color="Color.Default" Class="ban-button" OnClick="LeaveAfterBan">Voltar ao login</MudButton>
+    </div>
+}
+else if (_roleBanner == RoleBanner.Promoted)
 {
     <div class="ban-overlay admin-overlay" role="alert">
         <div class="ban-title">ADMIN</div>
         <div class="ban-subtitle">Você agora é administrador</div>
         <div class="ban-reason">Você recebeu acesso de administrador: agora pode gerenciar usuários, apagar mensagens de qualquer pessoa e limpar o chat.</div>
-        <MudButton Variant="Variant.Outlined" Color="Color.Default" Class="ban-button" OnClick="DismissAdminPromoted">Entendido</MudButton>
+        <MudButton Variant="Variant.Outlined" Color="Color.Default" Class="ban-button" OnClick="DismissRoleBanner">Entendido</MudButton>
+    </div>
+}
+else if (_roleBanner == RoleBanner.Demoted)
+{
+    <div class="ban-overlay demoted-overlay" role="alert">
+        <div class="ban-title">REBAIXADO</div>
+        <div class="ban-subtitle">Você perdeu o acesso de administrador</div>
+        <div class="ban-reason">Você continua no chat como usuário comum e só pode excluir as suas próprias mensagens.</div>
+        <MudButton Variant="Variant.Outlined" Color="Color.Default" Class="ban-button" OnClick="DismissRoleBanner">Entendido</MudButton>
     </div>
 }
 

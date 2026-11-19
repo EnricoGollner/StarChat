@@ -195,3 +195,24 @@
     color: #ffc107 !important;
     border-color: #ffc107 !important;
 }
+
+/* Banner de perda de administrador: laranja, sem o filtro cinza */
+.demoted-overlay {
+    backdrop-filter: blur(2px);
+}
+
+.demoted-overlay .ban-title {
+    color: #ff7a1a;
+    text-shadow: 0 0 24px rgba(255, 122, 26, 0.55), 0 4px 0 #4a2200;
+}
+
+.demoted-overlay .ban-button {
+    color: #ff7a1a !important;
+    border-color: #ff7a1a !important;
+}
+
+/* Banner de conta excluída: cinza, como se a conta tivesse desbotado */
+.deleted-overlay .ban-title {
+    color: #9aa0a6;
+    text-shadow: 0 0 24px rgba(154, 160, 166, 0.45), 0 4px 0 #1c1e20;
+}

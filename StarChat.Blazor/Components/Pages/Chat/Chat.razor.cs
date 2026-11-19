@@ -278,14 +278,16 @@ namespace StarChat.Blazor.Components.Pages.Chat
         private bool _isAdmin;
         private bool IsAdmin => _isAdmin;
 
-        /// <summary>Exibe o banner de promoção a administrador.</summary>
-        private bool _adminPromoted;
+        /// <summary>Mudança de perfil anunciada em tela cheia.</summary>
+        private enum RoleBanner { None, Promoted, Demoted }
 
-        /// <summary>Tempo que o banner de promoção fica na tela antes de fechar sozinho.</summary>
-        private static readonly TimeSpan AdminPromotedDuration = TimeSpan.FromSeconds(10);
+        private RoleBanner _roleBanner = RoleBanner.None;
 
-        /// <param name="announcePromotion">Só vale quando a mudança acabou de ser feita por um administrador (evento ao vivo): na carga inicial, quem já era admin não vê o banner.</param>
-        private async Task RefreshAdminStatus(bool announcePromotion = false)
+        /// <summary>Tempo que o banner de mudança de perfil fica na tela antes de fechar sozinho.</summary>
+        private static readonly TimeSpan RoleBannerDuration = TimeSpan.FromSeconds(10);
+
+        /// <param name="announceChange">Só vale quando a mudança acabou de ser feita por um administrador (evento ao vivo): na carga inicial, o perfil que a API devolve não é anunciado.</param>
+        private async Task RefreshAdminStatus(bool announceChange = false)
         {
             var result = await ChatService.GetRolesAsync();
             if (!result.Success) return;
@@ -294,29 +296,30 @@ namespace StarChat.Blazor.Components.Pages.Chat
             _isAdmin = result.Data!.Contains(StarChat.Core.AppRoles.Admin);
             await InvokeAsync(StateHasChanged);
 
-            if (announcePromotion && !wasAdmin && _isAdmin)
-                await ShowAdminPromotedAsync();
+            if (announceChange && wasAdmin != _isAdmin)
+                await ShowRoleBannerAsync(_isAdmin ? RoleBanner.Promoted : RoleBanner.Demoted);
         }
 
-        private async Task ShowAdminPromotedAsync()
+        private async Task ShowRoleBannerAsync(RoleBanner banner)
         {
-            _adminPromoted = true;
+            _roleBanner = banner;
             await InvokeAsync(StateHasChanged);
 
-            // Fecha sozinho; se o usuário já fechou (ou foi promovido de novo), não faz nada.
-            await Task.Delay(AdminPromotedDuration);
-            await DismissAdminPromoted();
+            // Fecha sozinho; se o usuário já fechou ou outro banner entrou no lugar, não faz nada.
+            await Task.Delay(RoleBannerDuration);
+            if (_roleBanner == banner)
+                await DismissRoleBanner();
         }
 
-        private Task DismissAdminPromoted()
+        private Task DismissRoleBanner()
         {
-            if (!_adminPromoted) return Task.CompletedTask;
+            if (_roleBanner == RoleBanner.None) return Task.CompletedTask;
 
-            _adminPromoted = false;
+            _roleBanner = RoleBanner.None;
             return InvokeAsync(StateHasChanged);
         }
 
-        private void OnRolesChanged() => _ = RefreshAdminStatus(announcePromotion: true);
+        private void OnRolesChanged() => _ = RefreshAdminStatus(announceChange: true);
 
         private async Task ClearChat()
         {
@@ -356,32 +359,27 @@ namespace StarChat.Blazor.Components.Pages.Chat
         /// <summary>Conta excluída ou banida por um administrador: encerra a sessão e volta para o login.</summary>
         private void OnAccountRemoved(string reason, bool banned) => InvokeAsync(async () =>
         {
-            if (banned)
-            {
-                _banReason = reason;
-                _banned = true;
-                StateHasChanged();
+            _banReason = reason;
+            _banned = banned;
+            _deleted = !banned;
+            StateHasChanged();
 
-                // Deixa o banner na tela por alguns segundos e então volta para o login.
-                await Task.Delay(TimeSpan.FromSeconds(12));
-                await LeaveAfterBan();
-                return;
-            }
-
-            Snackbar.Add(reason, Severity.Error);
-            await AuthService.LogoutAsync();
-            Navigation.NavigateTo("/");
+            // Deixa o banner (banimento ou exclusão) na tela por alguns segundos e então volta para o login.
+            await Task.Delay(TimeSpan.FromSeconds(12));
+            await LeaveAfterBan();
         });
 
         private bool _banned;
+        private bool _deleted;
         private string _banReason = string.Empty;
 
         /// <summary>Encerra a sessão do usuário banido e volta para o login.</summary>
         private async Task LeaveAfterBan()
         {
-            if (!_banned) return;
+            if (!_banned && !_deleted) return;
 
             _banned = false;
+            _deleted = false;
             await AuthService.LogoutAsync();
             Navigation.NavigateTo("/");
         }
@@ -540,7 +538,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
             }
         }
 
-        private bool CanChangeReply => !_loading && !_recordingAudio && !_banned;
+        private bool CanChangeReply => !_loading && !_recordingAudio && !_banned && !_deleted;
 
         private async Task StartReplyAsync(ChatMessage message)
         {
@@ -760,7 +758,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
 
         #endregion
 
-        private bool CanEditAttachments => !_loading && !_recordingAudio && !_pastingImages && !_editingAttachments && !_banned;
+        private bool CanEditAttachments => !_loading && !_recordingAudio && !_pastingImages && !_editingAttachments && !_banned && !_deleted;
         private bool CanSend => CanEditAttachments && (!string.IsNullOrWhiteSpace(messageInput) || selectedFiles.Count > 0);
 
         private void SetRecordingAudio(bool recording) => _recordingAudio = recording;
