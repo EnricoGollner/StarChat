@@ -458,7 +458,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
         {
             if (!CanSend) return;
 
-            if (messageInput.Length > 1000)
+            if (messageInput?.Length > 1000)
             {
                 Snackbar.Add("A mensagem não pode exceder 1000 caracteres.", Severity.Warning);
                 return;
