@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using StarChat.API.Data;
 using StarChat.API.Data.Entities.Chat;
 using StarChat.API.Services.Interfaces;
@@ -131,7 +131,9 @@ namespace StarChat.API.Services
                 : file.ContentType;
 
             // Preserve a transparência e os quadros de WebP animado.
-            if (!isSticker && contentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+            // GIF também não é recomprimido, para manter a animação.
+            if (!isSticker && !contentType.Equals("image/gif", StringComparison.OrdinalIgnoreCase) &&
+                contentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
                 return new PreparedUpload(await Compressor.CompressImage(source, contentType), file.FileName, contentType);
 
             if (AudioTranscoder.IsAudio(contentType))

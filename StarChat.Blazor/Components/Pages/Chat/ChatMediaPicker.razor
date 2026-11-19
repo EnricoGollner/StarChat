@@ -2,21 +2,59 @@
 @implements IAsyncDisposable
 
 <div class="media-picker" @onkeydown="HandleKeyDown">
-    <button type="button" class="media-picker-trigger" @ref="_trigger" title="Emojis e figurinhas"
-            aria-label="Emojis e figurinhas" aria-expanded="@Aria(_open)" disabled="@Disabled" @onclick="ToggleAsync">
+    <button type="button" class="media-picker-trigger" @ref="_trigger" title="Emojis, figurinhas e GIFs"
+            aria-label="Emojis, figurinhas e GIFs" aria-expanded="@Aria(_open)" disabled="@Disabled" @onclick="ToggleAsync">
         <MudIcon Icon="@Icons.Material.Outlined.EmojiEmotions" />
     </button>
 
     @if (_open)
     {
-        <section class="media-panel" aria-label="Emojis e figurinhas">
+        <section class="media-panel" aria-label="Emojis, figurinhas e GIFs">
             <div class="media-panel-header">
-                <button type="button" @ref="_emojiTab" aria-pressed="@Aria(!_showStickers)" @onclick="ShowEmojis">Emojis</button>
+                <button type="button" @ref="_emojiTab" aria-pressed="@Aria(!_showStickers && !_showGifs)" @onclick="ShowEmojis">Emojis</button>
                 <button type="button" @ref="_stickerTab" aria-pressed="@Aria(_showStickers)" @onclick="ShowStickersAsync">Figurinhas</button>
+                <button type="button" @ref="_gifTab" aria-pressed="@Aria(_showGifs)" @onclick="ShowGifsAsync">GIFs</button>
                 <button type="button" class="media-close" title="Fechar" aria-label="Fechar seletor" @onclick="CloseAsync">×</button>
             </div>
 
-            @if (_showStickers)
+            @if (_showGifs)
+            {
+                <div class="emoji-toolbar">
+                    <input type="search" aria-label="Buscar GIFs" placeholder="Buscar GIFs" maxlength="50"
+                           @bind="_gifQuery" @bind:event="oninput" @bind:after="OnGifQueryChanged" />
+                </div>
+
+                <div class="media-results" aria-busy="@Aria(_gifsLoading)">
+                    @if (_gifError != null)
+                    {
+                        <p class="media-status" role="alert">@_gifError</p>
+                        <button type="button" @onclick="() => LoadGifsAsync(true)">Tentar novamente</button>
+                    }
+                    else if (_gifs.Count == 0 && !_gifsLoading)
+                    {
+                        <p class="media-status" role="status">Nenhum GIF encontrado.</p>
+                    }
+                    <div class="gif-grid">
+                        @foreach (var gif in _gifs)
+                        {
+                            <button type="button" @key="gif.Id" class="gif-send" title="@gif.Title" aria-label="@($"Enviar GIF {gif.Title}")"
+                                    disabled="@Disabled" @onclick="() => SendGifAsync(gif)">
+                                <img src="@gif.PreviewUrl" alt="" loading="lazy" referrerpolicy="no-referrer" />
+                            </button>
+                        }
+                    </div>
+                    @if (_gifsLoading)
+                    {
+                        <p class="media-status" role="status">Aguarde…</p>
+                    }
+                    @if (_gifNextOffset != null && !_gifsLoading)
+                    {
+                        <button type="button" class="media-more" @onclick="() => LoadGifsAsync(false)">Mostrar mais</button>
+                    }
+                </div>
+                <p class="gif-attribution">Powered by GIPHY</p>
+            }
+            else if (_showStickers)
             {
                 <div class="sticker-toolbar">
                     <div role="group" aria-label="Filtrar figurinhas">

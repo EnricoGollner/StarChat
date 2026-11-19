@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.AspNetCore.Components.Web;
@@ -881,6 +881,35 @@ namespace StarChat.Blazor.Components.Pages.Chat
             }
         }
 
+        private async Task SendGif(string gifId)
+        {
+            if (!CanEditAttachments)
+            {
+                Snackbar.Add("Aguarde para enviar o GIF.", Severity.Warning);
+                return;
+            }
+
+            _loading = true;
+            try
+            {
+                var result = await ChatService.SendGif(gifId, _replyTarget?.Id);
+                if (!result.Success)
+                    Snackbar.Add(result.Errors[0], Severity.Error);
+                else
+                {
+                    _replyTarget = null;
+                    await ScrollToBottom();
+                }
+            }
+            catch (Exception)
+            {
+                Snackbar.Add("Não foi possível enviar o GIF.", Severity.Error);
+            }
+            finally
+            {
+                _loading = false;
+            }
+        }
         /// <summary>
         /// Apaga o texto direto no elemento do navegador. Com <c>Immediate</c>, o texto digitado não passa pela árvore de
         /// renderização; se ela ainda guarda o valor vazio do último envio, o Blazor não vê diferença e não atualiza o DOM.

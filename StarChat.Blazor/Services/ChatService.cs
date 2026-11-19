@@ -1,10 +1,11 @@
-﻿using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components;
 using MudBlazor;
 using StarChat.Blazor.Components.Pages.Authentication.Token;
 using StarChat.Blazor.Data.Entity;
 using StarChat.Core;
 using StarChat.Core.Data.DTOs;
 using StarChat.Core.Data.DTOs.Authentication;
+using StarChat.Core.Data.DTOs.Chat;
 using StarChat.Core.Entities;
 
 namespace StarChat.Blazor.Services
@@ -435,13 +436,45 @@ namespace StarChat.Blazor.Services
             return Result.Ok();
         }
 
-        private async Task<Result<ChatMessageResponseDTO>> PersistMessage(MultipartFormDataContent multipartMessage)
+        /// <summary>GIFs em alta (<paramref name="query"/> vazio) ou resultado da busca no catálogo da API.</summary>
+        public async Task<Result<GifPageDTO>> SearchGifsAsync(string? query, int offset = 0)
+        {
+            string? token = await GetValidTokenAsync();
+            if (token == null)
+                return Result<GifPageDTO>.Fail("Usuário não autenticado.");
+
+            var url = $"gifs?offset={offset}&q={Uri.EscapeDataString(query?.Trim() ?? string.Empty)}";
+            var result = await _httpClient.SendAuthorizedAsync(HttpMethod.Get, url, token);
+            if (!result.IsSuccessStatusCode)
+            {
+                var error = await result.Content.ReadFromJsonAsync<APIResponse<object>>();
+                return Result<GifPageDTO>.Fail(error?.Message ?? "Não foi possível carregar os GIFs.");
+            }
+
+            var response = await result.Content.ReadFromJsonAsync<APIResponse<GifPageDTO>>();
+            return response?.Data == null
+                ? Result<GifPageDTO>.Fail("Resposta inválida vinda do servidor.")
+                : Result<GifPageDTO>.Ok(response.Data);
+        }
+
+        /// <summary>Pede à API que envie o GIF do catálogo e publica a mensagem devolvida para todos os circuitos.</summary>
+        public async Task<Result> SendGif(string gifId, long? replyToMessageId)
+        {
+            var result = await PersistMessage(JsonContent.Create(new SendGifRequestDTO { GifId = gifId, ReplyToMessageId = replyToMessageId }), "chat/gif");
+            if (!result.Success)
+                return Result.Fail(result.Errors);
+
+            _eventBus.PublishMessageReceived(result.Data!);
+            return Result.Ok();
+        }
+
+        private async Task<Result<ChatMessageResponseDTO>> PersistMessage(HttpContent multipartMessage, string path = "chat")
         {
             string? token = await GetValidTokenAsync();
             if (token == null)
                 return Result<ChatMessageResponseDTO>.Fail("Usuário não autenticado.");
 
-            var result = await _httpClient.SendAuthorizedAsync(HttpMethod.Post, "chat", token, multipartMessage);
+            var result = await _httpClient.SendAuthorizedAsync(HttpMethod.Post, path, token, multipartMessage);
 
             if (!result.IsSuccessStatusCode)
             {

@@ -1,4 +1,4 @@
-﻿using Amazon;
+using Amazon;
 using Amazon.Runtime;
 using Amazon.S3;
 using Microsoft.AspNetCore.Identity;
@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using StarChat.API.Data;
 using StarChat.API.Services;
+using StarChat.API.Services.Gifs;
 using StarChat.API.Services.Interfaces;
 using StarChat.API.Services.S3;
 using StarChat.API.Utils;
@@ -59,6 +60,10 @@ namespace StarChat.API.Extensions
             services.AddScoped<IAuthenticateService, AuthenticateService>();
             services.AddScoped<IRefreshTokenService, RefreshTokenService>();
             services.AddScoped<IChatService, ChatService>();
+
+            // Catálogo de GIFs (GIPHY). Sem Giphy:ApiKey o seletor de GIFs informa que está indisponível.
+            services.Configure<GiphySettings>(configuration.GetSection("Giphy"));
+            services.AddHttpClient<IGifCatalogService, GiphyCatalogService>(client => client.Timeout = TimeSpan.FromSeconds(15));
             services.AddScoped<IUserAdminService, UserAdminService>();
 
             // Limpeza periódica de anexos órfãos no storage e de refresh tokens expirados.

@@ -126,6 +126,8 @@ Alternativa na máquina do Docker: `docker compose cp starchat.proxy:/data/caddy
 - **Figurinhas:** abra a aba **Figurinhas** e use **Importar** para adicionar arquivos WebP, PNG ou JPEG. Clique em uma figurinha
   para enviá-la ao chat. A coleção e os favoritos ficam salvos por conta no navegador. WebP de até 512 KB e 512 × 512 px
   mantém a animação e a transparência do arquivo.
+- **GIFs:** abra a aba **GIFs** para ver os mais populares ou buscar por palavra; clique em um para enviá-lo. Requer `GIPHY_API_KEY`
+  no `.env` (veja [GIFs (GIPHY)](#gifs-giphy)).
 - **Anexos:** até 10 por mensagem, 10 MB cada. São aceitos PNG, JPG, SVG (sem scripts), PDF, ZIP, RAR, WEBM, OGG,
   M4A, MP3 e arquivos de código-fonte. O servidor
   confere extensão, tipo MIME e o conteúdo real do arquivo. Imagens grandes são reduzidas (até 1280 px) para economizar espaço.
@@ -173,6 +175,25 @@ O modelo está em `.env.example`. O `new-env.ps1` preenche tudo com segredos ale
 | `JWT_REFRESH_TOKEN_DAYS` | Validade do refresh token, em dias (opcional, padrão 30). Enquanto ele valer, a sessão é renovada sem pedir a senha |
 | `ADMIN_USERNAME`, `ADMIN_PASSWORD` | Administrador principal (opcional). Só valem no primeiro boot |
 | `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_BUCKET_NAME` | Credenciais e bucket do storage de anexos |
+| `GIPHY_API_KEY` | Chave da API do GIPHY para a aba **GIFs** (opcional). Sem ela, o chat funciona e a aba informa que o catálogo está indisponível. Veja [GIFs (GIPHY)](#gifs-giphy) |
+
+### GIFs (GIPHY)
+
+O catálogo de GIFs vem do [GIPHY](https://developers.giphy.com/). Cada instalação precisa da própria chave gratuita:
+
+1. Crie uma conta em <https://developers.giphy.com/> e clique em **Create an App**, escolhendo **API** (não SDK).
+2. Copie a **API Key** gerada e coloque no `.env`: `GIPHY_API_KEY=<sua-chave>`.
+3. Aplique com `docker compose up -d` (a API é recriada ao detectar a mudança).
+
+Observações:
+
+- A chave fica só no servidor; o navegador nunca a recebe. Os GIFs enviados são baixados pelo servidor e guardados como anexos,
+  então continuam disponíveis mesmo que o GIPHY saia do ar.
+- Chaves novas começam em modo de testes, com limite de requisições. Para uso contínuo, peça a promoção para produção no painel do GIPHY.
+- Rodando fora do Docker: `dotnet user-secrets set "Giphy:ApiKey" "<sua-chave>" --project StarChat.API`.
+- A classificação de conteúdo (`Giphy:Rating`, padrão `pg`) e o idioma da busca (`Giphy:Language`, padrão `pt`) são opcionais
+  e podem ser definidos como `Giphy__Rating` e `Giphy__Language` no ambiente da API.
+- `new-env.ps1 -Force` gera um `.env` novo e não preserva `GIPHY_API_KEY`: recoloque a chave depois.
 
 Se o IP da máquina mudar, atualize `STARCHAT_HOST` e rode `docker compose up -d`: o Caddy emite o certificado para o
 novo endereço e os links de anexos passam a usá-lo. A CA continua a mesma, então os dispositivos não precisam reinstalá-la.

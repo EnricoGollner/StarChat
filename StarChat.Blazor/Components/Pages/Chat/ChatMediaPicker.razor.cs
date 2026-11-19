@@ -4,7 +4,9 @@ using Microsoft.JSInterop;
 using MudBlazor;
 using StarChat.Blazor.Data.Emojis;
 using StarChat.Blazor.Data.Entity;
+using StarChat.Blazor.Services;
 using StarChat.Core;
+using StarChat.Core.Data.DTOs.Chat;
 using System.Globalization;
 using System.Text.Json;
 
@@ -15,12 +17,14 @@ namespace StarChat.Blazor.Components.Pages.Chat
         [Inject] private IJSRuntime JS { get; set; } = null!;
         [Inject] private NavigationManager Navigation { get; set; } = null!;
         [Inject] private ISnackbar Snackbar { get; set; } = null!;
+        [Inject] private ChatService ChatService { get; set; } = null!;
 
         [Parameter, EditorRequired] public string Owner { get; set; } = string.Empty;
         [Parameter, EditorRequired] public string ComposerId { get; set; } = string.Empty;
         [Parameter, EditorRequired] public int MaxMessageLength { get; set; }
         [Parameter] public bool Disabled { get; set; }
         [Parameter] public EventCallback<UploadAttachment> OnSendSticker { get; set; }
+        [Parameter] public EventCallback<string> OnSendGif { get; set; }
 
         private const int EmojiPageSize = 120;
         private const int RecentLimit = 24;
@@ -36,6 +40,15 @@ namespace StarChat.Blazor.Components.Pages.Chat
         private ElementReference _trigger;
         private ElementReference _emojiTab;
         private ElementReference _stickerTab;
+        private ElementReference _gifTab;
+        private List<GifDTO> _gifs = [];
+        private CancellationTokenSource? _gifSearch;
+        private int? _gifNextOffset;
+        private bool _showGifs;
+        private bool _gifsLoading;
+        private bool _gifsLoaded;
+        private string? _gifError;
+        private string _gifQuery = string.Empty;
         private Sticker[] _stickers = [];
         private List<string> _recent = [];
         private bool _recentLoaded;
@@ -66,7 +79,11 @@ namespace StarChat.Blazor.Components.Pages.Chat
 
             _open = true;
             _focusTab = true;
-            if (_showStickers)
+            if (_showGifs)
+            {
+                await ShowGifsAsync();
+            }
+            else if (_showStickers)
             {
                 await ShowStickersAsync();
             }
@@ -91,7 +108,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
             if (_open && _focusTab)
             {
                 _focusTab = false;
-                await (_showStickers ? _stickerTab : _emojiTab).FocusAsync(preventScroll: true);
+                await (_showGifs ? _gifTab : _showStickers ? _stickerTab : _emojiTab).FocusAsync(preventScroll: true);
             }
         }
 
@@ -104,11 +121,16 @@ namespace StarChat.Blazor.Components.Pages.Chat
         private Task HandleKeyDown(KeyboardEventArgs args) =>
             args.Key == "Escape" && _open ? CloseAsync() : Task.CompletedTask;
 
-        private void ShowEmojis() => _showStickers = false;
+        private void ShowEmojis()
+        {
+            _showStickers = false;
+            _showGifs = false;
+        }
 
         private async Task ShowStickersAsync()
         {
             _showStickers = true;
+            _showGifs = false;
             if (_busy) return;
 
             _busy = true;
@@ -129,6 +151,77 @@ namespace StarChat.Blazor.Components.Pages.Chat
             }
         }
 
+        private async Task ShowGifsAsync()
+        {
+            _showGifs = true;
+            _showStickers = false;
+            if (!_gifsLoaded) await LoadGifsAsync(reset: true);
+        }
+
+        private async Task OnGifQueryChanged()
+        {
+            // Espera o usuário parar de digitar antes de consultar o catálogo.
+            _gifSearch?.Cancel();
+            _gifSearch = new CancellationTokenSource();
+            CancellationToken token = _gifSearch.Token;
+
+            try
+            {
+                await Task.Delay(400, token);
+            }
+            catch (TaskCanceledException)
+            {
+                return;
+            }
+
+            await LoadGifsAsync(reset: true);
+        }
+
+        private async Task LoadGifsAsync(bool reset)
+        {
+            if (_gifsLoading) return;
+
+            _gifsLoading = true;
+            _gifError = null;
+            string query = _gifQuery;
+            try
+            {
+                var result = await ChatService.SearchGifsAsync(query, reset ? 0 : _gifNextOffset ?? 0);
+
+                // A busca mudou enquanto esta resposta vinha: ela já não vale.
+                if (query != _gifQuery) return;
+
+                if (!result.Success)
+                {
+                    _gifError = result.Errors[0];
+                    if (reset) _gifs = [];
+                    return;
+                }
+
+                _gifs = reset ? [.. result.Data!.Items] : [.. _gifs, .. result.Data!.Items.Where(item => _gifs.All(existing => existing.Id != item.Id))];
+                _gifNextOffset = result.Data.NextOffset;
+                _gifsLoaded = true;
+            }
+            catch (Exception exception) when (exception is HttpRequestException or System.Text.Json.JsonException)
+            {
+                _gifError = "Não foi possível carregar os GIFs.";
+            }
+            finally
+            {
+                _gifsLoading = false;
+            }
+
+            // Se o texto mudou durante a consulta, refaz a busca com o valor atual.
+            if (query != _gifQuery) await LoadGifsAsync(reset: true);
+        }
+
+        private async Task SendGifAsync(GifDTO gif)
+        {
+            if (Disabled || _gifsLoading) return;
+
+            await OnSendGif.InvokeAsync(gif.Id);
+            await CloseAsync();
+        }
         private IEnumerable<EmojiEntry> FindEmojis()
         {
             string query = _query.Trim();
@@ -295,6 +388,8 @@ namespace StarChat.Blazor.Components.Pages.Chat
 
         public async ValueTask DisposeAsync()
         {
+            _gifSearch?.Cancel();
+            _gifSearch?.Dispose();
             await ReleaseLibraryAsync();
             try
             {

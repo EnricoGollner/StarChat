@@ -332,7 +332,7 @@ else if (_roleBanner == RoleBanner.Demoted)
                 <div class="chat-composer">
                     <ChatMediaPicker Owner="@currentUser.Id" ComposerId="@MessageInputId" MaxMessageLength="@MaxMessageLength"
                                      Disabled="@(!CanEditAttachments || string.IsNullOrEmpty(currentUser.Id))"
-                                     OnSendSticker="SendSticker" />
+                                     OnSendSticker="SendSticker" OnSendGif="SendGif" />
                     <div id="@MessageInputId" class="chat-composer-input" @ref="_composerInput">
                         <MudTextField @ref="@SendMessageTextField"
                                       @bind-Value="messageInput"

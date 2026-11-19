@@ -1,12 +1,14 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using StarChat.API.Data.Entities.Chat;
 using StarChat.API.Services;
+using StarChat.API.Services.Gifs;
 using StarChat.API.Services.Interfaces;
 using StarChat.API.Utils;
 using StarChat.Core;
 using StarChat.Core.Data.DTOs;
+using StarChat.Core.Data.DTOs.Chat;
 using StarChat.Core.Entities;
 using System.Security.Claims;
 
@@ -15,7 +17,7 @@ namespace StarChat.API.Controllers
     [Route("api/v1/chat")]
     [ApiController]
     [Authorize]
-    public class ChatController(IChatService chatService) : ControllerBase
+    public class ChatController(IChatService chatService, IGifCatalogService gifCatalog) : ControllerBase
     {
         [HttpPost]
         [EnableRateLimiting(ChatMessageRateLimitPolicy.Name)]
@@ -62,6 +64,40 @@ namespace StarChat.API.Controllers
                 result.Data!,
                 message: "Mensagem salva com sucesso."
             ));
+        }
+
+        /// <summary>Envia um GIF do catálogo: o servidor o baixa e o guarda como anexo, sem depender do provedor depois.</summary>
+        [HttpPost("gif")]
+        [EnableRateLimiting(ChatMessageRateLimitPolicy.Name)]
+        [ProducesResponseType<APIResponse<object>>(StatusCodes.Status429TooManyRequests)]
+        public async Task<ActionResult<APIResponse<object>>> SendGif(
+            [FromBody] SendGifRequestDTO request, CancellationToken cancellationToken)
+        {
+            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+            if (string.IsNullOrEmpty(userId))
+                return Unauthorized(APIResponse<object>.Fail("Usuário não autenticado."));
+
+            var download = await gifCatalog.DownloadAsync(request.GifId, cancellationToken);
+            if (!download.Success)
+                return download.Errors[0] == GiphyCatalogService.UnavailableMessage
+                    ? StatusCode(StatusCodes.Status503ServiceUnavailable, APIResponse<object>.Fail(download.Errors[0]))
+                    : BadRequest(APIResponse<object>.Fail(download.Errors[0]));
+
+            using var content = new MemoryStream(download.Data!);
+            var file = new FormFile(content, 0, content.Length, "files", $"gif-{request.GifId}.gif")
+            {
+                Headers = new HeaderDictionary(),
+                ContentType = "image/gif"
+            };
+
+            var result = await chatService.SaveMessage(
+                userId, null, [file], cancellationToken, replyToMessageId: request.ReplyToMessageId);
+
+            if (!result.Success)
+                return BadRequest(APIResponse<object>.Fail(result.Errors[0]));
+
+            return Ok(APIResponse<ChatMessageResponseDTO>.Success(result.Data!, message: "Mensagem salva com sucesso."));
         }
 
         /// <summary>Página de mensagens (mais recentes, anteriores a <paramref name="before"/> ou posteriores a <paramref name="after"/>), em ordem cronológica.</summary>
