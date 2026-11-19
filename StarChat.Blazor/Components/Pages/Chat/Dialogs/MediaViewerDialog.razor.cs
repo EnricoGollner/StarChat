@@ -20,6 +20,10 @@ namespace StarChat.Blazor.Components.Pages.Chat.Dialogs
         [Parameter]
         public int InitialIndex { get; set; } = 0;
 
+        /// <summary>Renova a URL pré-assinada de um anexo cuja imagem não carregou (ex.: expirou com o visualizador aberto).</summary>
+        [Parameter]
+        public EventCallback<ChatMessageAttachment> OnImageError { get; set; }
+
         private int SelectedIndex { get; set; } = 0;
         private bool IsZoomed { get; set; } = false;
         private double ZoomLevel { get; set; } = 1.0;
@@ -128,6 +132,10 @@ namespace StarChat.Blazor.Components.Pages.Chat.Dialogs
             if (SelectedIndex >= 0 && SelectedIndex < Attachments.Count)
             {
                 var attachment = Attachments[SelectedIndex];
+
+                // O download é feito pelo servidor com a URL atual; se ela já expirou, renova antes.
+                if (attachment.PresignedURL.ExpirationDate < DateTime.UtcNow)
+                    await OnImageError.InvokeAsync(attachment);
 
                 try
                 {

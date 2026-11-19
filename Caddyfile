@@ -23,7 +23,36 @@
 	}
 }
 
-# Aplicação (Blazor Server + SignalR/WebSocket) também por HTTP simples (sem redirecionar para HTTPS).
+# Modo do HTTP simples (portas 80 e 9080), escolhido por STARCHAT_HTTP_MODE no .env:
+# "serve" (padrão) atende por HTTP como sempre; "redirect" manda tudo para HTTPS. Em qualquer modo o /ca.crt
+# continua por HTTP, pois é por ele que os dispositivos baixam o certificado antes de confiar na CA.
+# O redirecionamento é temporário (302) para o navegador não guardá-lo caso o modo volte para "serve".
+(http_serve) {
+	handle {
+		reverse_proxy starchat.blazor:8080
+	}
+}
+
+(http_redirect) {
+	handle {
+		redir https://{$STARCHAT_HOST}{uri}
+	}
+}
+
+(anexos_http_serve) {
+	import anexos_headers
+	# A URL é assinada para o host:9443, então o Host é reescrito para o mesmo valor para a assinatura continuar válida.
+	reverse_proxy starchat.storage:9000 {
+		header_up Host {$STARCHAT_HOST}:9443
+	}
+}
+
+# Caminho e query (assinatura da URL pré-assinada) são mantidos; como a assinatura é do host:9443, ela continua válida lá.
+(anexos_http_redirect) {
+	redir https://{$STARCHAT_HOST}:9443{uri}
+}
+
+# Aplicação (Blazor Server + SignalR/WebSocket) por HTTP simples (ou redirecionada para HTTPS, conforme o modo).
 http://{$STARCHAT_HOST}:80 {
 	handle /ca.crt {
 		root * /data/caddy/pki/authorities/local
@@ -33,9 +62,7 @@ http://{$STARCHAT_HOST}:80 {
 		file_server
 	}
 
-	handle {
-		reverse_proxy starchat.blazor:8080
-	}
+	import http_{$STARCHAT_HTTP_MODE:serve}
 }
 
 # Aplicação (Blazor Server + SignalR/WebSocket) por HTTPS
@@ -63,11 +90,7 @@ https://{$STARCHAT_HOST}:9443 {
 	reverse_proxy starchat.storage:9000
 }
 
-# Anexos por HTTP (páginas HTTP não podem carregar anexos HTTPS). A URL é assinada para o host:9443,
-# então o Host é reescrito para o mesmo valor para a assinatura continuar válida.
+# Anexos por HTTP (páginas HTTP não podem carregar anexos HTTPS), ou redirecionados para o :9443, conforme o modo.
 http://{$STARCHAT_HOST}:9080 {
-	import anexos_headers
-	reverse_proxy starchat.storage:9000 {
-		header_up Host {$STARCHAT_HOST}:9443
-	}
+	import anexos_http_{$STARCHAT_HTTP_MODE:serve}
 }

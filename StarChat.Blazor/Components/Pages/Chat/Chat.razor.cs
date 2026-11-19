@@ -70,7 +70,6 @@ namespace StarChat.Blazor.Components.Pages.Chat
             ChatService.OnRolesChanged += OnRolesChanged;
             ChatService.OnUserRenamed += OnUserRenamed;
             ChatService.OnAccountRemoved += OnAccountRemoved;
-            ChatService.OnReconnected += OnReconnected;
 
             authState = await AuthStateProvider.GetAuthenticationStateAsync();
             _isAdmin = authState.User.IsInRole(StarChat.Core.AppRoles.Admin);
@@ -100,7 +99,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
             else
                 Snackbar.Add(string.Join("\n", result.Errors), Severity.Error);
 
-            var resultJoin = await ChatService.JoinChatAsync(currentUser);
+            var resultJoin = await ChatService.JoinChatAsync();
             if (!resultJoin.Success)
                 Snackbar.Add(string.Join("\n", resultJoin.Errors), Severity.Error);
 
@@ -195,56 +194,35 @@ namespace StarChat.Blazor.Components.Pages.Chat
         #endregion
 
         #region Event Handlers
-        public void OnMessageReceived(UserDTO user, ChatMessage message)
+        // Os eventos chegam na thread de quem publicou (pode ser outro circuito): o estado da tela só muda dentro de InvokeAsync.
+
+        public void OnMessageReceived(ChatMessage message) => InvokeAsync(async () =>
         {
+            // A mensagem pode já ter vindo na carga inicial, feita depois da inscrição nos eventos.
+            if (Messages.Any(m => m.Id == message.Id)) return;
+
             Messages.Add(message);
-            BuildChatGroups();
-            InvokeAsync(StateHasChanged);
-            InvokeAsync(ScrollToBottom);
-        }
-
-        public void OnStateChanged() => InvokeAsync(StateHasChanged);
-
-        /// <summary>Depois de uma queda da conexão, busca as mensagens enviadas nesse intervalo (que não chegaram pelo hub).</summary>
-        private void OnReconnected() => InvokeAsync(async () =>
-        {
-            string? token = await AuthService.GetValidTokenAsync();
-            bool more = true;
-
-            while (more)
-            {
-                long lastId = Messages.Count == 0 ? 0 : Messages.Max(m => m.Id);
-                var result = await ChatService.GetMessages(token, after: lastId);
-                if (!result.Success)
-                {
-                    Snackbar.Add(string.Join("\n", result.Errors), Severity.Error);
-                    break;
-                }
-
-                // Uma mensagem pode ter chegado pelo hub enquanto a busca acontecia.
-                Messages.AddRange(result.Data!.Where(m => Messages.All(existing => existing.Id != m.Id)));
-                more = result.Data!.Count >= ChatService.PageSize;
-            }
-
             BuildChatGroups();
             StateHasChanged();
             await ScrollToBottom();
         });
 
-        public void OnMessageDeleted(long messageId)
+        public void OnStateChanged() => InvokeAsync(StateHasChanged);
+
+        public void OnMessageDeleted(long messageId) => InvokeAsync(() =>
         {
             Messages.RemoveAll(m => m.Id == messageId);
             BuildChatGroups();
-            InvokeAsync(StateHasChanged);
-        }
+            StateHasChanged();
+        });
 
-        public void OnChatCleared()
+        public void OnChatCleared() => InvokeAsync(() =>
         {
             Messages.Clear();
             hasMoreMessages = false;
             BuildChatGroups();
-            InvokeAsync(StateHasChanged);
-        }
+            StateHasChanged();
+        });
 
         // Começa pelo papel do token e é corrigido com o que a API diz (o token pode estar desatualizado).
         private bool _isAdmin;
@@ -277,7 +255,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
         }
 
         /// <summary>Atualiza o nome de exibição nas mensagens já exibidas (o histórico salvo já vem com o nome atual da API).</summary>
-        private void OnUserRenamed(string userId, string oldName, string newName)
+        private void OnUserRenamed(string userId, string oldName, string newName) => InvokeAsync(() =>
         {
             foreach (ChatMessage message in Messages.Where(m => m.UserId == userId))
                 message.DisplayName = newName;
@@ -287,8 +265,8 @@ namespace StarChat.Blazor.Components.Pages.Chat
             else
                 Snackbar.Add($"{oldName} agora se chama {newName}", Severity.Info);
 
-            InvokeAsync(StateHasChanged);
-        }
+            StateHasChanged();
+        });
 
         /// <summary>Conta excluída ou banida por um administrador: encerra a sessão e volta para o login.</summary>
         private void OnAccountRemoved(string reason, bool banned) => InvokeAsync(async () =>
@@ -349,7 +327,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
                 // O nome já mudou na API; os outros verão o nome novo ao recarregar.
             }
 
-            // Garante a tela local atualizada mesmo se o aviso pelo hub falhar.
+            // Garante a tela local atualizada mesmo se o aviso pelo barramento não for publicado.
             OnUserRenamed(currentUser.Id, currentUser.DisplayName, profile.DisplayName);
         }
 
@@ -478,7 +456,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
 
         private async Task SignOut()
         {
-            await ChatService.LeaveChatAsync(currentUser!);
+            ChatService.LeaveChat();
             await AuthService.LogoutAsync();
             Navigation.NavigateTo("/");
         }
@@ -500,7 +478,8 @@ namespace StarChat.Blazor.Components.Pages.Chat
                 new DialogParameters
                 {
                     ["Attachments"] = attachments,
-                    ["InitialIndex"] = selectedIndex
+                    ["InitialIndex"] = selectedIndex,
+                    [nameof(MediaViewerDialog.OnImageError)] = EventCallback.Factory.Create<ChatMessageAttachment>(this, RenewImageURL)
                 },
                 new DialogOptions
                 {
@@ -521,9 +500,53 @@ namespace StarChat.Blazor.Components.Pages.Chat
             await JSRuntime.InvokeVoidAsync("open", attachment.PresignedURL.URL, "_blank");
         }
 
+        /// <summary>Antecedência com que uma URL pré-assinada é renovada ao abrir o anexo, para não expirar logo depois de aberta.</summary>
+        private static readonly TimeSpan PressignedURLRenewalMargin = TimeSpan.FromMinutes(1);
+
+        /// <summary>URL obtida pela última renovação de cada imagem (por id do anexo); se ela também falhar antes de expirar, não há nova tentativa.</summary>
+        private readonly Dictionary<long, string> _renewedImageURLs = [];
+
+        /// <summary>Faz uma renovação por vez quando várias imagens expiradas falham ao mesmo tempo.</summary>
+        private readonly SemaphoreSlim _renewImageLock = new(1, 1);
+
+        /// <summary>
+        /// Chamado quando uma imagem não carrega (em geral porque a URL pré-assinada expirou, ex.: aba aberta há mais de 10 minutos):
+        /// gera uma URL nova para o anexo, e a tela é redesenhada ao fim do evento. Faz no máximo uma tentativa por anexo enquanto
+        /// a URL renovada não expirar, evitando um laço de erro → renovação → erro.
+        /// </summary>
+        private async Task RenewImageURL(ChatMessageAttachment attachment)
+        {
+            string failedURL = attachment.PresignedURL.URL;
+            if (_renewedImageURLs.TryGetValue(attachment.Id, out string? renewedURL) && renewedURL == failedURL
+                && attachment.PresignedURL.ExpirationDate > DateTime.UtcNow)
+                return;
+
+            await _renewImageLock.WaitAsync();
+            try
+            {
+                // Outro erro do mesmo anexo (ex.: no chat e no visualizador) já trocou a URL enquanto esta chamada esperava.
+                if (attachment.PresignedURL.URL != failedURL) return;
+
+                string? token = await AuthService.GetValidTokenAsync();
+                var result = await ChatService.GetAttachmentURL(attachment.StorageKey, token);
+                if (!result.Success) return;
+
+                attachment.PresignedURL = result.Data!;
+                _renewedImageURLs[attachment.Id] = result.Data!.URL;
+            }
+            catch (Exception)
+            {
+                // Uma exceção num evento derrubaria o circuito; sem a URL nova, a imagem só continua quebrada.
+            }
+            finally
+            {
+                _renewImageLock.Release();
+            }
+        }
+
         private async Task<PressignedURL?> ValidatePressignedURL(ChatMessageAttachment attachment)
         {
-            if (attachment.PresignedURL.ExpirationDate < DateTime.UtcNow)
+            if (attachment.PresignedURL.ExpirationDate < DateTime.UtcNow.Add(PressignedURLRenewalMargin))
             {
                 string? token = await AuthService.GetValidTokenAsync();
                 var result = await ChatService.GetAttachmentURL(attachment.StorageKey, token);
@@ -598,7 +621,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
             try
             {
                 using MultipartFormDataContent multipartMessage = GenerateMultipartMessage();
-                var result = await ChatService.SendMessage(currentUser!, multipartMessage);
+                var result = await ChatService.SendMessage(multipartMessage);
 
                 if (!result.Success)
                 {
@@ -658,7 +681,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
             return content;
         }
 
-        public async ValueTask DisposeAsync()
+        public ValueTask DisposeAsync()
         {
             ChatService.OnMessageReceived -= OnMessageReceived;
             ChatService.OnStateChanged -= OnStateChanged;
@@ -667,9 +690,10 @@ namespace StarChat.Blazor.Components.Pages.Chat
             ChatService.OnRolesChanged -= OnRolesChanged;
             ChatService.OnUserRenamed -= OnUserRenamed;
             ChatService.OnAccountRemoved -= OnAccountRemoved;
-            ChatService.OnReconnected -= OnReconnected;
 
-            await ChatService.DisposeAsync();
+            // O ChatService pertence ao circuito (o contêiner o descarta); a tela só sai do chat.
+            ChatService.LeaveChat();
+            return ValueTask.CompletedTask;
         }
     }
 }

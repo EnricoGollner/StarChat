@@ -1,4 +1,6 @@
-﻿<!DOCTYPE html>
+﻿@using StarChat.Blazor.Services
+
+<!DOCTYPE html>
 <html lang="en">
 
 <head>
@@ -17,10 +19,20 @@
 </head>
 
 <body>
-    <Routes @rendermode="InteractiveServer" />
+    <Routes @rendermode="InteractiveServer" ClientIp="@(ClientInfo.FormatIp(HttpContext?.Connection.RemoteIpAddress))" />
     <script src="_framework/blazor.web.js"></script>
     <script src=@Assets["_content/MudBlazor/MudBlazor.min.js"]></script>
     <script src="js/mediaViewer.js"></script>
 </body>
 
 </html>
+
+@code {
+    /// <summary>
+    /// Requisição HTTP inicial. Só existe aqui, no render estático do App; durante o circuito interativo não há HttpContext confiável.
+    /// O IP vai como parâmetro do componente interativo raiz: o Blazor serializa e protege (Data Protection) esses parâmetros
+    /// no HTML, então o navegador não consegue alterá-los.
+    /// </summary>
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+}

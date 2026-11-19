@@ -24,5 +24,8 @@ namespace StarChat.API.Services.Interfaces
 
         /// <summary>Revoga todos os refresh tokens ativos do usuário.</summary>
         Task RevokeAll(string userId);
+
+        /// <summary>Exclui os refresh tokens já expirados de todos os usuários e devolve quantos foram removidos.</summary>
+        Task<int> DeleteExpired(CancellationToken cancellationToken = default);
     }
 }

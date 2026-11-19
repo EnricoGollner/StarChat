@@ -7,11 +7,12 @@ services:
     container_name: starchat.proxy
     environment:
       STARCHAT_HOST: ${STARCHAT_HOST}
+      STARCHAT_HTTP_MODE: ${STARCHAT_HTTP_MODE:-serve}
     ports:
-      - "80:80"     # aplicação (Blazor) por HTTP
+      - "80:80"     # aplicação (Blazor) por HTTP (ou redirecionamento para HTTPS) e /ca.crt
       - "443:443"   # aplicação (Blazor)
       - "9443:9443" # armazenamento de anexos (S3 compatível)
-      - "9080:9080" # anexos por HTTP
+      - "9080:9080" # anexos por HTTP (ou redirecionamento para a 9443)
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
@@ -33,10 +34,6 @@ services:
     # Sem "ports": o acesso externo é feito somente pelo proxy (HTTPS).
     environment:
       APISettings__BaseURL: "http://starchat.api:5000"
-      HubSettings__InternalUrl: "http://127.0.0.1:8080"
-      Jwt__SecretKey: ${JWT_SECRET_KEY}
-      Jwt__Issuer: ${JWT_ISSUER}
-      Jwt__Audience: ${JWT_AUDIENCE}
     depends_on:
       starchat.api:
         condition: service_healthy
@@ -84,8 +81,10 @@ services:
       retries: 10
     networks:
       - starchat-network
+    restart: unless-stopped
 
   # Armazenamento de anexos compatível com S3 (RustFS). Roda como usuário não-root, por isso o "init" ajusta o volume.
+  # O "init" roda uma vez e termina: sem "restart" de propósito (senão ficaria reiniciando após concluir).
   starchat.storage.init:
     image: alpine:3
     command: chown -R 10001:10001 /data

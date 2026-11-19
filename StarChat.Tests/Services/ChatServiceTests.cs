@@ -1,8 +1,10 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
+using SkiaSharp;
 using StarChat.API.Data;
 using StarChat.API.Data.Entities.Chat;
 using StarChat.API.Services;
@@ -53,6 +55,23 @@ namespace StarChat.Tests.Services
 
         private static IFormFile File(string name, string type, byte[] content) =>
             new FormFile(new MemoryStream(content), 0, content.Length, "file", name) { Headers = new HeaderDictionary(), ContentType = type };
+
+        private static byte[] CreatePng(int width, int height)
+        {
+            using var bitmap = new SKBitmap(width, height);
+            bitmap.Erase(SKColors.CornflowerBlue);
+            using var image = SKImage.FromBitmap(bitmap);
+            using var data = image.Encode(SKEncodedImageFormat.Png, 100);
+            return data.ToArray();
+        }
+
+        /// <summary>Simula indisponibilidade do banco no momento de gravar.</summary>
+        private sealed class FailingSaveChangesInterceptor : SaveChangesInterceptor
+        {
+            public override ValueTask<InterceptionResult<int>> SavingChangesAsync(
+                DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default) =>
+                throw new InvalidOperationException("banco fora");
+        }
 
         [Fact]
         public async Task GetMessages_devolve_as_mais_recentes_em_ordem_cronologica()
@@ -142,20 +161,68 @@ namespace StarChat.Tests.Services
         }
 
         [Fact]
-        public async Task SaveMessage_com_falha_no_upload_faz_rollback_e_apaga_arquivos_enviados()
+        public async Task SaveMessage_com_falha_no_upload_nao_grava_e_apaga_arquivos_enviados()
         {
             _storage.UploadFileAsync(Arg.Any<Stream>(), "b.pdf", Arg.Any<string>(), Arg.Any<CancellationToken>())
                 .Returns<string>(_ => throw new InvalidOperationException("storage fora"));
 
             var result = await _service.SaveMessage("u1", "x",
-                [File("a.pdf", "application/pdf", [1]), File("b.pdf", "application/pdf", [2])], default);
+                [File("a.pdf", "application/pdf", [1]), File("b.pdf", "application/pdf", [2]), File("c.pdf", "application/pdf", [3])], default);
 
             Assert.False(result.Success);
             Assert.Contains("Não foi possível salvar a mensagem.", result.Errors);
             Assert.DoesNotContain("storage fora", result.Errors);
+            // Os uploads são paralelos: os que concluíram são removidos; o que falhou não chegou ao storage.
             await _storage.Received(1).DeleteFileAsync("chat/a.pdf", Arg.Any<CancellationToken>());
+            await _storage.Received(1).DeleteFileAsync("chat/c.pdf", Arg.Any<CancellationToken>());
+            await _storage.DidNotReceive().DeleteFileAsync("chat/b.pdf", Arg.Any<CancellationToken>());
             _context.ChangeTracker.Clear();
             Assert.Equal(0, await _context.ChatMessages.CountAsync());
+            Assert.Equal(0, await _context.ChatAttachments.CountAsync());
+        }
+
+        [Fact]
+        public async Task SaveMessage_com_falha_no_banco_apaga_arquivos_do_storage()
+        {
+            var options = new DbContextOptionsBuilder<AppDBContext>()
+                .UseSqlite(_connection)
+                .AddInterceptors(new FailingSaveChangesInterceptor())
+                .Options;
+            using var failingContext = new AppDBContext(options);
+            var service = new ChatService(failingContext, _storage, NullLogger<ChatService>.Instance);
+
+            var result = await service.SaveMessage("u1", "x",
+                [File("a.pdf", "application/pdf", [1]), File("b.pdf", "application/pdf", [2])], default);
+
+            Assert.False(result.Success);
+            Assert.Contains("Não foi possível salvar a mensagem.", result.Errors);
+            Assert.DoesNotContain("banco fora", result.Errors);
+            await _storage.Received(1).DeleteFileAsync("chat/a.pdf", Arg.Any<CancellationToken>());
+            await _storage.Received(1).DeleteFileAsync("chat/b.pdf", Arg.Any<CancellationToken>());
+            Assert.Equal(0, await _context.ChatMessages.CountAsync());
+            Assert.Equal(0, await _context.ChatAttachments.CountAsync());
+        }
+
+        [Fact]
+        public async Task SaveMessage_size_do_anexo_e_o_tamanho_armazenado_apos_compressao()
+        {
+            byte[] png = CreatePng(2560, 1280);
+            long storedLength = -1;
+            _storage.UploadFileAsync(Arg.Any<Stream>(), "foto.png", Arg.Any<string>(), Arg.Any<CancellationToken>())
+                .Returns(call =>
+                {
+                    storedLength = call.Arg<Stream>().Length;
+                    return "chat/foto.png";
+                });
+
+            var result = await _service.SaveMessage("u1", null, [File("foto.png", "image/png", png)], default);
+
+            Assert.True(result.Success);
+            var attachment = Assert.Single(result.Data!.Attachments);
+            Assert.NotEqual((long)png.Length, storedLength); // a imagem foi recomprimida (reduzida para 1280 px)
+            Assert.Equal(storedLength, attachment.Size);
+            _context.ChangeTracker.Clear();
+            Assert.Equal(storedLength, (await _context.ChatAttachments.SingleAsync()).Size);
         }
 
         [Fact]
@@ -173,6 +240,28 @@ namespace StarChat.Tests.Services
             Assert.Equal(0, await _context.ChatAttachments.CountAsync());
             await _storage.Received(1).DeleteFileAsync("chat/a.pdf", Arg.Any<CancellationToken>());
             Assert.Equal(1, await _context.Users.CountAsync());
+        }
+
+        [Fact]
+        public async Task DeleteMessage_com_falha_no_storage_nao_lanca_e_remove_os_demais_arquivos()
+        {
+            var saved = await _service.SaveMessage("u1", "x",
+                [File("a.pdf", "application/pdf", [1]), File("b.pdf", "application/pdf", [2]), File("c.pdf", "application/pdf", [3])], default);
+            _context.ChangeTracker.Clear();
+            _storage.DeleteFileAsync("chat/b.pdf", Arg.Any<CancellationToken>()).Returns(Task.FromException(new InvalidOperationException("storage fora")));
+
+            using var requestCancellation = new CancellationTokenSource();
+
+            var message = await _service.GetMessageById(saved.Data!.Id, default);
+            await _service.DeleteMessage(message!, requestCancellation.Token);
+
+            _context.ChangeTracker.Clear();
+            Assert.Equal(0, await _context.ChatMessages.CountAsync());
+            Assert.Equal(0, await _context.ChatAttachments.CountAsync());
+            // Limpeza pós-commit sem o token da requisição.
+            await _storage.Received(1).DeleteFileAsync("chat/a.pdf", CancellationToken.None);
+            await _storage.Received(1).DeleteFileAsync("chat/b.pdf", CancellationToken.None);
+            await _storage.Received(1).DeleteFileAsync("chat/c.pdf", CancellationToken.None);
         }
 
         [Fact]
@@ -194,6 +283,21 @@ namespace StarChat.Tests.Services
 
             Assert.Equal(0, await _context.ChatMessages.CountAsync());
             await _storage.Received(1).DeleteFileAsync("chat/a.pdf", Arg.Any<CancellationToken>());
+        }
+
+        [Fact]
+        public async Task DeleteAllMessages_com_falha_no_storage_nao_lanca_e_remove_os_demais_arquivos()
+        {
+            await _service.SaveMessage("u1", "1", [File("a.pdf", "application/pdf", [1])], default);
+            await _service.SaveMessage("u1", "2", [File("b.pdf", "application/pdf", [2])], default);
+            _context.ChangeTracker.Clear();
+            _storage.DeleteFileAsync("chat/a.pdf", Arg.Any<CancellationToken>()).Returns(Task.FromException(new InvalidOperationException("storage fora")));
+
+            await _service.DeleteAllMessages(default);
+
+            Assert.Equal(0, await _context.ChatMessages.CountAsync());
+            await _storage.Received(1).DeleteFileAsync("chat/a.pdf", Arg.Any<CancellationToken>());
+            await _storage.Received(1).DeleteFileAsync("chat/b.pdf", Arg.Any<CancellationToken>());
         }
 
         [Fact]

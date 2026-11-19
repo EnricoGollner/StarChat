@@ -32,15 +32,6 @@
         }
     </MudContainer>
 
-    @if (ChatService.IsReconnecting)
-    {
-        <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-2">Conexão perdida. Reconectando…</MudAlert>
-    }
-    else if (ChatService.IsConnectionLost)
-    {
-        <MudAlert Severity="Severity.Error" Dense="true" Class="mb-2">Sem conexão com o chat. Recarregue a página.</MudAlert>
-    }
-
     <MudGrid>
         <MudItem xs="12" md="8">
             <div>
@@ -81,7 +72,8 @@
                                                     <MudImage Src="@attachment.PresignedURL.URL"
                                                               Class="chat-image-single"
                                                               ObjectFit="ObjectFit.Contain"
-                                                              @onclick="() => OpenImages(0, messageImages)" />
+                                                              @onclick="() => OpenImages(0, messageImages)"
+                                                              @onerror="() => RenewImageURL(attachment)" />
                                                 }
                                                 else if (messageImages.Count == 2)
                                                 {
@@ -94,7 +86,8 @@
                                                                 <MudImage Src="@attachment.PresignedURL.URL"
                                                                           Class="chat-image-grid"
                                                                           ObjectFit="ObjectFit.Cover"
-                                                                          @onclick="() => OpenImages(index, messageImages)" />
+                                                                          @onclick="() => OpenImages(index, messageImages)"
+                                                                          @onerror="() => RenewImageURL(attachment)" />
                                                             </MudItem>
                                                         }
                                                     </MudGrid>
@@ -106,19 +99,22 @@
                                                             <MudImage Src="@messageImages[0].PresignedURL.URL"
                                                                       Class="chat-image-grid"
                                                                       ObjectFit="ObjectFit.Cover"
-                                                                      @onclick="() => OpenImages(0, messageImages)" />
+                                                                      @onclick="() => OpenImages(0, messageImages)"
+                                                                      @onerror="() => RenewImageURL(messageImages[0])" />
                                                         </MudItem>
                                                         <MudItem xs="6">
                                                             <MudImage Src="@messageImages[1].PresignedURL.URL"
                                                                       Class="chat-image-grid"
                                                                       ObjectFit="ObjectFit.Cover"
-                                                                      @onclick="() => OpenImages(1, messageImages)" />
+                                                                      @onclick="() => OpenImages(1, messageImages)"
+                                                                      @onerror="() => RenewImageURL(messageImages[1])" />
                                                         </MudItem>
                                                         <MudItem xs="6">
                                                             <MudImage Src="@messageImages[2].PresignedURL.URL"
                                                                       Class="chat-image-grid"
                                                                       ObjectFit="ObjectFit.Cover"
-                                                                      @onclick="() => OpenImages(2, messageImages)" />
+                                                                      @onclick="() => OpenImages(2, messageImages)"
+                                                                      @onerror="() => RenewImageURL(messageImages[2])" />
                                                         </MudItem>
                                                     </MudGrid>
                                                 }
@@ -136,7 +132,8 @@
                                                                     <MudImage Src="@attachment.PresignedURL.URL"
                                                                               Class="chat-image-grid"
                                                                               ObjectFit="ObjectFit.Cover"
-                                                                              @onclick="() => OpenImages(index, messageImages)" />
+                                                                              @onclick="() => OpenImages(index, messageImages)"
+                                                                              @onerror="() => RenewImageURL(attachment)" />
 
                                                                     @if (isLast)
                                                                     {

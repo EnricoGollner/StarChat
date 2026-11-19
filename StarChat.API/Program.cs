@@ -2,6 +2,8 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using StarChat.API.Extensions;
 using StarChat.API.Data;
+using StarChat.API.Utils;
+using System.Threading.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -17,16 +19,20 @@ builder.Services.AddInfrastructureSwagger();
 
 builder.Services.AddControllers();
 
-// Limita login/cadastro/refresh. Todas as chamadas chegam do Blazor (mesmo IP), então o limite é global.
+// Limita login/cadastro/refresh/logout/perfil por navegador. Todas as chamadas chegam do Blazor (mesmo IP de origem),
+// então a partição é o IP que o Blazor informa no cabeçalho X-Client-IP (confiável só porque a API não sai da rede do compose;
+// veja ClientIp). Sem o cabeçalho, as requisições dividem a partição "desconhecido".
+// 20/min por IP: folga para várias pessoas atrás do mesmo NAT e para as renovações automáticas de token,
+// e ainda assim segura tentativas de senha em força bruta.
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    options.AddFixedWindowLimiter("auth", limiter =>
+    options.AddPolicy("auth", context => RateLimitPartition.GetFixedWindowLimiter(ClientIp.GetPartitionKey(context), _ => new FixedWindowRateLimiterOptions
     {
-        limiter.PermitLimit = 30;
-        limiter.Window = TimeSpan.FromMinutes(1);
-        limiter.QueueLimit = 0;
-    });
+        PermitLimit = 20,
+        Window = TimeSpan.FromMinutes(1),
+        QueueLimit = 0
+    }));
 });
 
 builder.Services.AddEndpointsApiExplorer();

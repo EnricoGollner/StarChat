@@ -91,6 +91,12 @@ namespace StarChat.API.Services
             await _db.RefreshTokens.Where(t => t.UserId == userId && t.RevokedAt == null).ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, now));
         }
 
+        public async Task<int> DeleteExpired(CancellationToken cancellationToken = default)
+        {
+            DateTime now = _time.GetUtcNow().UtcDateTime;
+            return await _db.RefreshTokens.Where(t => t.ExpiresAt < now).ExecuteDeleteAsync(cancellationToken);
+        }
+
         private async Task<IssuedRefreshToken> Create(string userId, DateTime now)
         {
             string token = Generate();

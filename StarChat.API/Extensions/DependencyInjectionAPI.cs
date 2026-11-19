@@ -61,6 +61,9 @@ namespace StarChat.API.Extensions
             services.AddScoped<IChatService, ChatService>();
             services.AddScoped<IUserAdminService, UserAdminService>();
 
+            // Limpeza periódica de anexos órfãos no storage e de refresh tokens expirados.
+            services.AddHostedService<MaintenanceService>();
+
             return services;
         }
 

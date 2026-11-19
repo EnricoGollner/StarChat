@@ -1,11 +1,6 @@
 ﻿using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Forms;
-using Microsoft.AspNetCore.SignalR;
-using Microsoft.AspNetCore.SignalR.Client;
 using MudBlazor;
-using StarChat.Blazor.Components.Pages.Authentication.Token;
 using StarChat.Blazor.Data.Entity;
-using StarChat.Blazor.Hubs;
 using StarChat.Core;
 using StarChat.Core.Data.DTOs;
 using StarChat.Core.Data.DTOs.Authentication;
@@ -13,16 +8,29 @@ using StarChat.Core.Entities;
 
 namespace StarChat.Blazor.Services
 {
+    /// <summary>
+    /// Chat de um circuito (scoped): conversa com a API e, só depois de ela confirmar cada operação, publica o resultado
+    /// no <see cref="ChatEventBus"/>, que avisa os demais circuitos do mesmo processo.
+    /// </summary>
     public class ChatService : IAsyncDisposable
     {
         private readonly AuthService _authService;
+        private readonly UserAdminService _userAdminService;
+        private readonly ChatEventBus _eventBus;
         private readonly HttpClient _httpClient;
         private readonly NavigationManager _navigationManager;
         private readonly ISnackbar _snackbar;
 
-        private HubConnection? _hubConnection;
+        /// <summary>Identifica esta instância (este circuito) na presença do barramento.</summary>
+        private readonly Guid _sessionId = Guid.NewGuid();
 
-        public event Action<UserDTO, ChatMessage>? OnMessageReceived;
+        /// <summary>Indica se os eventos do barramento estão sendo recebidos.</summary>
+        private bool _subscribed;
+
+        /// <summary>Id do usuário que entrou no chat (confirmado na API), ou null fora do chat. Filtra os avisos destinados a ele.</summary>
+        private string? _joinedUserId;
+
+        public event Action<ChatMessage>? OnMessageReceived;
         public event Action? OnStateChanged;
         public event Action<long>? OnMessageDeleted;
         public event Action? OnChatCleared;
@@ -31,153 +39,145 @@ namespace StarChat.Blazor.Services
         public event Action<string, string, string>? OnUserRenamed;
         /// <summary>A conta do usuário atual foi excluída ou banida por um administrador (recebe o motivo e se foi banimento).</summary>
         public event Action<string, bool>? OnAccountRemoved;
-        /// <summary>A conexão com o hub voltou depois de uma queda: a tela deve buscar as mensagens que chegaram nesse intervalo.</summary>
-        public event Action? OnReconnected;
 
-        /// <summary>Usuário que entrou no chat, reaproveitado para entrar de novo quando a conexão é refeita.</summary>
-        private UserDTO? _joinedUser;
+        public ICollection<UserDTO> ConnectedUsers => [.. _eventBus.GetOnlineUsers()];
 
-        public ICollection<UserDTO> ConnectedUsers => MyHubUsers.GetAllUsers();
+        /// <summary>O usuário entrou no chat neste circuito.</summary>
+        public bool IsConnected => _joinedUserId != null;
 
-        public bool IsConnected => _hubConnection?.State == HubConnectionState.Connected;
-
-        /// <summary>A conexão caiu e está sendo refeita automaticamente.</summary>
-        public bool IsReconnecting => _hubConnection?.State == HubConnectionState.Reconnecting;
-
-        /// <summary>O usuário entrou no chat, mas a conexão caiu de vez (a reconexão automática desistiu).</summary>
-        public bool IsConnectionLost => _joinedUser != null && _hubConnection?.State == HubConnectionState.Disconnected;
-
-        private readonly string _hubBaseUrl;
-
-        public ChatService(AuthService authService, IHttpClientFactory httpClientFactory, NavigationManager navigationManager, ISnackbar snackbar, IConfiguration configuration)
+        public ChatService(AuthService authService, UserAdminService userAdminService, ChatEventBus eventBus, IHttpClientFactory httpClientFactory, ClientInfo clientInfo, NavigationManager navigationManager, ISnackbar snackbar)
         {
-            // O hub é acessado pelo próprio servidor Blazor; usar o endereço interno evita depender do host/porta
-            // vistos pelo navegador (que mudam atrás de um proxy reverso).
-            _hubBaseUrl = configuration["HubSettings:InternalUrl"] ?? "http://127.0.0.1:8080";
             _authService = authService;
-            _httpClient = httpClientFactory.CreateClient("BaseClient");
+            _userAdminService = userAdminService;
+            _eventBus = eventBus;
+            _httpClient = httpClientFactory.CreateApiClient(clientInfo);
             _navigationManager = navigationManager;
             _snackbar = snackbar;
         }
 
-        public async Task InitializeAsync()
+        /// <summary>Passa a receber os eventos do barramento. Pode ser chamado de novo ao voltar para a tela do chat.</summary>
+        public Task InitializeAsync()
         {
-            _hubConnection = new HubConnectionBuilder()
-                .WithUrl($"{_hubBaseUrl.TrimEnd('/')}/chatHub", options =>
-                {
-                    options.AccessTokenProvider = () => GetValidTokenAsync();
-                })
-                .WithAutomaticReconnect()
-                .Build();
-
-            _hubConnection.Reconnecting += _ =>
-            {
-                OnStateChanged?.Invoke();
+            if (_subscribed)
                 return Task.CompletedTask;
-            };
 
-            // A conexão refeita ganha outro ConnectionId e o hub já removeu a antiga: sem um novo JoinChat o usuário some da lista de online.
-            _hubConnection.Reconnected += async _ =>
-            {
-                if (_joinedUser != null)
-                {
-                    try
-                    {
-                        await _hubConnection.InvokeAsync("JoinChat", _joinedUser);
-                    }
-                    catch (HubException)
-                    {
-                        _snackbar.Add("Não foi possível voltar ao chat. Recarregue a página.", Severity.Error);
-                    }
-                }
+            _eventBus.MessageReceived += HandleMessageReceived;
+            _eventBus.MessageDeleted += HandleMessageDeleted;
+            _eventBus.ChatCleared += HandleChatCleared;
+            _eventBus.RolesChanged += HandleRolesChanged;
+            _eventBus.AdminsChanged += HandleAdminsChanged;
+            _eventBus.UserRenamed += HandleUserRenamed;
+            _eventBus.AccountRemoved += HandleAccountRemoved;
+            _eventBus.UserConnectionChanged += HandleUserConnectionChanged;
+            _subscribed = true;
 
-                OnReconnected?.Invoke();
-                OnStateChanged?.Invoke();
-            };
-
-            _hubConnection.Closed += _ =>
-            {
-                OnStateChanged?.Invoke();
-                return Task.CompletedTask;
-            };
-
-            _hubConnection.On<UserDTO, ChatMessage>("ReceiveMessage", (user, chatMessage) =>
-            {
-                OnMessageReceived?.Invoke(user, chatMessage);
-                OnStateChanged?.Invoke();
-            });
-
-            _hubConnection.On<long>("MessageDeleted", messageId =>
-            {
-                OnMessageDeleted?.Invoke(messageId);
-                OnStateChanged?.Invoke();
-            });
-
-            _hubConnection.On("ChatCleared", () =>
-            {
-                OnChatCleared?.Invoke();
-                OnStateChanged?.Invoke();
-            });
-
-            _hubConnection.On("RolesChanged", () =>
-            {
-                OnRolesChanged?.Invoke();
-            });
-
-            _hubConnection.On<string, bool>("AccountRemoved", (reason, banned) => OnAccountRemoved?.Invoke(reason, banned));
-
-            _hubConnection.On("AdminsChanged", () => OnStateChanged?.Invoke());
-
-            _hubConnection.On<string, string, string>("UserRenamed", (userId, oldName, newName) =>
-            {
-                OnUserRenamed?.Invoke(userId, oldName, newName);
-                OnStateChanged?.Invoke();
-            });
-
-            _hubConnection.On<string, bool>("UserConnection", (userName, join) =>
-            {
-                if (join)
-                    _snackbar.Add($"{userName} entrou no chat", Severity.Info);
-                else
-                    _snackbar.Add($"{userName} saiu do chat", Severity.Error);
-                OnStateChanged?.Invoke();
-            });
+            return Task.CompletedTask;
         }
 
-        /// <summary>Token de acesso válido, renovado pelo refresh token quando está para vencer. A reconexão do hub e cada chamada à API usam este caminho.</summary>
+        /// <summary>Para de receber os eventos do barramento.</summary>
+        private void Unsubscribe()
+        {
+            if (!_subscribed)
+                return;
+
+            _eventBus.MessageReceived -= HandleMessageReceived;
+            _eventBus.MessageDeleted -= HandleMessageDeleted;
+            _eventBus.ChatCleared -= HandleChatCleared;
+            _eventBus.RolesChanged -= HandleRolesChanged;
+            _eventBus.AdminsChanged -= HandleAdminsChanged;
+            _eventBus.UserRenamed -= HandleUserRenamed;
+            _eventBus.AccountRemoved -= HandleAccountRemoved;
+            _eventBus.UserConnectionChanged -= HandleUserConnectionChanged;
+            _subscribed = false;
+        }
+
+        #region Eventos do barramento
+
+        private void HandleMessageReceived(ChatMessageResponseDTO message)
+        {
+            OnMessageReceived?.Invoke(ToChatMessage(message));
+            OnStateChanged?.Invoke();
+        }
+
+        private void HandleMessageDeleted(long messageId)
+        {
+            OnMessageDeleted?.Invoke(messageId);
+            OnStateChanged?.Invoke();
+        }
+
+        private void HandleChatCleared()
+        {
+            OnChatCleared?.Invoke();
+            OnStateChanged?.Invoke();
+        }
+
+        /// <summary>Só o circuito do próprio usuário reage; a tela relê os papéis na API.</summary>
+        private void HandleRolesChanged(string userId)
+        {
+            if (userId == _joinedUserId)
+                OnRolesChanged?.Invoke();
+        }
+
+        private void HandleAdminsChanged() => OnStateChanged?.Invoke();
+
+        private void HandleUserRenamed(string userId, string oldName, string newName)
+        {
+            OnUserRenamed?.Invoke(userId, oldName, newName);
+            OnStateChanged?.Invoke();
+        }
+
+        private void HandleAccountRemoved(string userId, string reason, bool banned)
+        {
+            if (userId == _joinedUserId)
+                OnAccountRemoved?.Invoke(reason, banned);
+        }
+
+        private void HandleUserConnectionChanged(string displayName, bool joined)
+        {
+            if (joined)
+                _snackbar.Add($"{displayName} entrou no chat", Severity.Info);
+            else
+                _snackbar.Add($"{displayName} saiu do chat", Severity.Error);
+            OnStateChanged?.Invoke();
+        }
+
+        #endregion
+
+        /// <summary>Token de acesso válido, renovado pelo refresh token quando está para vencer. Cada chamada à API usa este caminho.</summary>
         private Task<string?> GetValidTokenAsync() => _authService.GetValidTokenAsync();
 
-        public async Task<Result> JoinChatAsync(UserDTO user)
+        /// <summary>
+        /// Entra no chat (aparece na lista de conectados). O nome e o perfil vêm da API, não do token (que pode estar desatualizado);
+        /// a API recusa conta excluída ou banida.
+        /// </summary>
+        public async Task<Result> JoinChatAsync()
         {
-            if (_hubConnection == null)
-                return Result.Fail(["Não foi possível estabelecer uma conexão com o servidor do chat."]);
+            if (_joinedUserId != null)
+                return Result.Fail("Você já está no chat.");
 
-            if (_hubConnection.State == HubConnectionState.Disconnected)
-            {
-                await _hubConnection.StartAsync();
-                await _hubConnection.InvokeAsync("JoinChat", user);
-                _joinedUser = user;
+            UserDTO? me = await GetCurrentUserAsync();
+            if (me == null)
+                return Result.Fail("Não foi possível entrar no chat.");
 
+            var roles = await GetRolesAsync();
+            bool isAdmin = roles.Success && roles.Data!.Contains(AppRoles.Admin);
 
-                OnStateChanged?.Invoke();
-                return Result.Ok();
-            }
+            _joinedUserId = me.Id;
+            _eventBus.Join(_sessionId, new UserDTO { Id = me.Id, UserName = me.UserName, DisplayName = me.DisplayName, IsAdmin = isAdmin });
 
-            return Result.Fail(["Erro ao tentar conectar ao chat."]);
+            OnStateChanged?.Invoke();
+            return Result.Ok();
         }
 
         /// <summary>
-        /// Busca mensagens salvas: as mais recentes, as anteriores a <paramref name="before"/> ou as posteriores a <paramref name="after"/>
-        /// (sempre em ordem cronológica crescente).
+        /// Busca mensagens salvas: as mais recentes ou as anteriores a <paramref name="before"/> (sempre em ordem cronológica crescente).
         /// </summary>
-        public async Task<Result<List<ChatMessage>>> GetMessages(string? token, long? before = null, int limit = PageSize, long? after = null)
+        public async Task<Result<List<ChatMessage>>> GetMessages(string? token, long? before = null, int limit = PageSize)
         {
             if (token == null)
                 return Result<List<ChatMessage>>.Fail("Usuário não autenticado.");
 
-            var url = after != null ? $"chat?after={after}&limit={limit}"
-                : before != null ? $"chat?before={before}&limit={limit}"
-                : $"chat?limit={limit}";
+            var url = before != null ? $"chat?before={before}&limit={limit}" : $"chat?limit={limit}";
             var result = await _httpClient.SendAuthorizedAsync(HttpMethod.Get, url, token);
 
             if (!result.IsSuccessStatusCode)
@@ -187,38 +187,12 @@ namespace StarChat.Blazor.Services
             if (response == null)
                 return Result<List<ChatMessage>>.Fail("Resposta inválida vinda do servidor.");
 
-            List<ChatMessage> messages = [];
-
-            var list = response.ToList();
-            for (int i = 0; i < response.Count; i++)
-            {
-                var message = list[i];
-                var previousMessage = i > 0 ? list[i - 1] : null;
-
-                messages.Add(new ChatMessage
-                {
-                    Id = message.Id,
-                    UserId = message.UserId,
-                    DisplayName = message.DisplayName,
-                    Text = message.Text,
-                    Attachments = message.Attachments.Select(m => new ChatMessageAttachment()
-                    {
-                       Id = m.Id,
-                       Name = m.Name,
-                       ContentType = m.ContentType,
-                       Size = m.Size,
-                       StorageKey = m.StorageKey,
-                       PresignedURL = AdaptUrlToPageScheme(m.PresignedURL)
-                    }).ToList(),
-                    SentAt = message.SentAt,
-                });
-            }
-
-            return Result<List<ChatMessage>>.Ok(messages);
+            return Result<List<ChatMessage>>.Ok(response.Select(ToChatMessage).ToList());
         }
 
         public const int PageSize = 50;
 
+        /// <summary>Exclui a mensagem na API e, depois da confirmação, avisa todos os circuitos.</summary>
         public async Task<Result> DeleteMessage(long messageId)
         {
             string? token = await GetValidTokenAsync();
@@ -231,13 +205,11 @@ namespace StarChat.Blazor.Services
             if (!response.IsSuccessStatusCode)
                 return Result.Fail("Não foi possível excluir a mensagem.");
 
-            if (_hubConnection != null)
-                await _hubConnection.InvokeAsync("DeleteMessage", messageId, token);
-
+            _eventBus.PublishMessageDeleted(messageId);
             return Result.Ok();
         }
 
-        /// <summary>Apaga todo o histórico (somente administradores) e avisa os demais clientes.</summary>
+        /// <summary>Apaga todo o histórico (somente administradores) e, depois da confirmação da API, avisa todos os circuitos.</summary>
         public async Task<Result> ClearChat()
         {
             string? token = await GetValidTokenAsync();
@@ -250,9 +222,7 @@ namespace StarChat.Blazor.Services
             if (!response.IsSuccessStatusCode)
                 return Result.Fail("Não foi possível apagar o chat.");
 
-            if (_hubConnection != null)
-                await _hubConnection.InvokeAsync("ClearChat", token);
-
+            _eventBus.PublishChatCleared();
             return Result.Ok();
         }
 
@@ -278,12 +248,11 @@ namespace StarChat.Blazor.Services
             }
         }
 
-        /// <summary>Avisa o usuário de que o perfil dele mudou, para a tela dele se atualizar na hora.</summary>
-        /// <summary>Avisa os demais clientes que o usuário atual trocou de nome (o hub confirma o nome na API).</summary>
+        /// <summary>Avisa os demais circuitos que o usuário atual trocou de nome. O nome novo é lido da API, nunca da tela.</summary>
         public async Task NotifyUserRenamedAsync()
         {
-            if (_hubConnection?.State == HubConnectionState.Connected && await GetValidTokenAsync() is { } token)
-                await _hubConnection.InvokeAsync("UserRenamed", token);
+            if (await GetCurrentUserAsync() is { } me)
+                _eventBus.RenameUser(me.Id, me.DisplayName);
         }
 
         /// <summary>Dados atuais do usuário (login e nome de exibição) na API (o token pode estar desatualizado após uma troca feita por um administrador).</summary>
@@ -308,34 +277,82 @@ namespace StarChat.Blazor.Services
             }
         }
 
-        /// <summary>Avisa o hub de que um administrador alterou o usuário (renomeou, baniu ou excluiu), para refletir ao vivo.</summary>
+        /// <summary>
+        /// Aplica ao vivo uma alteração feita por um administrador em outro usuário: se ele foi banido ou excluído, é desconectado
+        /// (e avisado); se foi renomeado, todos veem o nome novo. O estado é lido da API com o token do administrador (que também
+        /// confirma que quem chamou é administrador), nunca da tela.
+        /// </summary>
         public async Task NotifyUserChangedAsync(string userId)
         {
-            if (_hubConnection?.State == HubConnectionState.Connected && await GetValidTokenAsync() is { } token)
-                await _hubConnection.InvokeAsync("NotifyUserChanged", userId, token);
+            var users = await _userAdminService.ListUsersAsync();
+            if (!users.Success)
+                return;
+
+            UserSummaryDTO? target = users.Data!.FirstOrDefault(u => u.Id == userId);
+            if (target == null || target.IsBanned)
+            {
+                _eventBus.RemoveUser(userId, target == null
+                    ? "Sua conta foi excluída pelo administrador."
+                    : "Sua conta foi banida pelo administrador.", target != null);
+                return;
+            }
+
+            _eventBus.RenameUser(userId, target.DisplayName);
         }
 
+        /// <summary>
+        /// Avisa o usuário (em todas as abas) de que o perfil dele mudou, para a tela dele reler os papéis na API, e atualiza a estrela
+        /// na lista de conectados com o perfil confirmado na API (com o token do administrador que chamou).
+        /// </summary>
         public async Task NotifyRolesChangedAsync(string userId)
         {
-            if (_hubConnection?.State == HubConnectionState.Connected && await GetValidTokenAsync() is { } token)
-                await _hubConnection.InvokeAsync("NotifyRolesChanged", userId, token);
+            var users = await _userAdminService.ListUsersAsync();
+            if (!users.Success)
+                return;
+
+            _eventBus.PublishRolesChanged(userId);
+
+            if (users.Data!.FirstOrDefault(u => u.Id == userId) is { } target)
+                _eventBus.SetAdmin(userId, target.IsAdmin);
         }
 
         /// <summary>
         /// Quando a página é acessada por HTTP, o navegador bloqueia anexos vindos de HTTPS (conteúdo misto);
         /// nesse caso troca o endereço assinado (https:9443) pelo equivalente HTTP do proxy (http:9080).
+        /// Devolve uma cópia: o original pode estar compartilhado com outros circuitos (mensagens do barramento).
         /// </summary>
         private PressignedURL AdaptUrlToPageScheme(PressignedURL url)
         {
+            var adapted = new PressignedURL { URL = url.URL, ExpirationDate = url.ExpirationDate };
+
             if (_navigationManager.BaseUri.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
-                && url.URL.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
-                && url.URL.Contains(":9443/", StringComparison.Ordinal))
+                && adapted.URL.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+                && adapted.URL.Contains(":9443/", StringComparison.Ordinal))
             {
-                url.URL = "http://" + url.URL["https://".Length..].Replace(":9443/", ":9080/", StringComparison.Ordinal);
+                adapted.URL = "http://" + adapted.URL["https://".Length..].Replace(":9443/", ":9080/", StringComparison.Ordinal);
             }
 
-            return url;
+            return adapted;
         }
+
+        /// <summary>Monta a mensagem exibida por este circuito (cópia própria, com os endereços dos anexos adaptados à página).</summary>
+        private ChatMessage ToChatMessage(ChatMessageResponseDTO message) => new()
+        {
+            Id = message.Id,
+            UserId = message.UserId,
+            DisplayName = message.DisplayName,
+            Text = message.Text,
+            Attachments = message.Attachments.Select(a => new ChatMessageAttachment
+            {
+                Id = a.Id,
+                Name = a.Name,
+                ContentType = a.ContentType,
+                Size = a.Size,
+                StorageKey = a.StorageKey,
+                PresignedURL = AdaptUrlToPageScheme(a.PresignedURL)
+            }).ToList(),
+            SentAt = message.SentAt,
+        };
 
         public async Task<Result<PressignedURL>> GetAttachmentURL(string attachmentKey, string? token)
         {
@@ -351,74 +368,58 @@ namespace StarChat.Blazor.Services
             return Result<PressignedURL>.Ok(AdaptUrlToPageScheme(response));
         }
 
-        public async Task<Result> SendMessage(UserDTO user, MultipartFormDataContent multipartMessage)
+        /// <summary>Salva a mensagem na API e publica para todos os circuitos a mensagem devolvida por ela (identidade e nome definidos pela API).</summary>
+        public async Task<Result> SendMessage(MultipartFormDataContent multipartMessage)
         {
             var result = await PersistMessage(multipartMessage);
-
             if (!result.Success)
                 return Result.Fail(result.Errors);
 
-            if (_hubConnection == null)
-                return Result.Fail(["Não foi possível estabelecer uma conexão com o servidor do chat."]);
-
-            await _hubConnection.InvokeAsync("SendMessage", user, result.Data);
-
+            _eventBus.PublishMessageReceived(result.Data!);
             return Result.Ok();
         }
 
-        public async Task<Result<ChatMessage>> PersistMessage(MultipartFormDataContent multipartMessage)
+        private async Task<Result<ChatMessageResponseDTO>> PersistMessage(MultipartFormDataContent multipartMessage)
         {
             string? token = await GetValidTokenAsync();
             if (token == null)
-                return Result<ChatMessage>.Fail("Usuário não autenticado.");
+                return Result<ChatMessageResponseDTO>.Fail("Usuário não autenticado.");
 
             var result = await _httpClient.SendAuthorizedAsync(HttpMethod.Post, "chat", token, multipartMessage);
 
             if (!result.IsSuccessStatusCode)
             {
                 var errorResponse = await result.Content.ReadFromJsonAsync<APIResponse<object>>();
-                return Result<ChatMessage>.Fail(errorResponse?.Message ?? "Não foi possível salvar a mensagem.");
+                return Result<ChatMessageResponseDTO>.Fail(errorResponse?.Message ?? "Não foi possível salvar a mensagem.");
             }
 
             var response = await result.Content.ReadFromJsonAsync<APIResponse<ChatMessageResponseDTO>>();
-            if (response == null)
-                return Result<ChatMessage>.Fail("Resposta inválida vinda do servidor.");
+            if (response?.Data == null)
+                return Result<ChatMessageResponseDTO>.Fail("Resposta inválida vinda do servidor.");
 
-            var messageResponse = response.Data!;
-            return Result<ChatMessage>.Ok(new ChatMessage()
-            {
-                Id = messageResponse.Id,
-                UserId = messageResponse.UserId,
-                DisplayName = messageResponse.DisplayName,
-                Text = messageResponse.Text,
-                Attachments = messageResponse.Attachments.Select(a => new ChatMessageAttachment
-                {
-                    Id = a.Id,
-                    Name = a.Name,
-                    ContentType = a.ContentType,
-                    Size = a.Size,
-                    StorageKey = a.StorageKey,
-                    PresignedURL = AdaptUrlToPageScheme(a.PresignedURL)
-                }).ToList(),
-                SentAt = messageResponse.SentAt,
-            });
+            return Result<ChatMessageResponseDTO>.Ok(response.Data);
         }
 
-        public async Task<Result> LeaveChatAsync(UserDTO user)
+        /// <summary>Sai do chat (some da lista de conectados se era a última aba) e para de receber eventos. Pode ser chamado mais de uma vez.</summary>
+        public void LeaveChat()
         {
-            if (_hubConnection == null)
-                return Result.Fail(["Não foi possível estabelecer uma conexão com o servidor do chat."]);
+            Unsubscribe();
 
-            _joinedUser = null;
-            await _hubConnection.StopAsync();
-            OnStateChanged?.Invoke();
-            return Result.Ok();
+            if (_joinedUserId == null)
+                return;
+
+            _joinedUserId = null;
+            _eventBus.Leave(_sessionId);
         }
 
-        public async ValueTask DisposeAsync()
+        /// <summary>
+        /// Chamado pelo contêiner quando o circuito termina (aba fechada, navegação para fora do app ou fim do prazo de retenção
+        /// de um circuito desconectado): garante a saída do chat mesmo sem a tela ter chamado <see cref="LeaveChat"/>.
+        /// </summary>
+        public ValueTask DisposeAsync()
         {
-            if (_hubConnection != null)
-                await _hubConnection.DisposeAsync();
+            LeaveChat();
+            return ValueTask.CompletedTask;
         }
     }
 }

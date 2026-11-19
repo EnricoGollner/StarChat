@@ -11,6 +11,7 @@ using StarChat.Core;
 using StarChat.Core.Data.DTOs;
 using StarChat.Core.Data.DTOs.Chat;
 using StarChat.Core.Entities;
+using System.Collections.Concurrent;
 using System.Net.Mime;
 
 namespace StarChat.API.Services
@@ -25,71 +26,38 @@ namespace StarChat.API.Services
              List<IFormFile> files,
             CancellationToken cancellationToken)
         {
-            await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
-
-            ChatMessage message = new()
-            {
-                UserId = userId,
-                Content = textMessage,
-                SentAt = DateTime.UtcNow,
-            };
-
-            var uploadedS3Keys = new List<string>();
+            // Chaves que chegaram ao storage; preenchida pelos uploads em paralelo.
+            var uploadedS3Keys = new ConcurrentQueue<string>();
+            var prepared = new List<(IFormFile File, MemoryStream Content)>(files.Count);
 
             try
             {
-                context.ChatMessages.Add(message);
-                await context.SaveChangesAsync(cancellationToken);
-
-                foreach (IFormFile file in files)
-                {
-                    Stream uploadStream;
-
-                    if (file.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
-                    {
-                        uploadStream = await Compressor.CompressImage(
-                            file.OpenReadStream(),
-                            file.ContentType
-                        );
-                    }
-                    else
-                    {
-                        uploadStream = file.OpenReadStream();
-                    }
-
-                    var storageKey = await s3Service.UploadFileAsync(
-                        uploadStream,
-                        file.FileName,
-                        file.ContentType,
-                        cancellationToken);
-
-                    uploadedS3Keys.Add(storageKey);
-
-                    var attachment = new ChatMessageAttachment
-                    {
-                        ChatMessageId = message.Id,
-                        FileName = file.FileName,
-                        ContentType = file.ContentType,
-                        Size = file.Length,
-                        StorageKey = storageKey,
-                        UploadedAt = DateTime.UtcNow
-                    };
-
-                    context.ChatAttachments.Add(attachment);
-                }
-
-                await context.SaveChangesAsync(cancellationToken);
-                await transaction.CommitAsync(cancellationToken);
-
+                // Lido antes de qualquer efeito colateral, para não haver consulta ao banco depois da gravação.
                 var userName = await context.Users
                     .AsNoTracking()
                     .Where(u => u.Id == userId)
                     .Select(u => u.DisplayName)
                     .SingleAsync(cancellationToken);
 
-                await context.Entry(message)
-                    .Collection(m => m.Attachments)
-                    .LoadAsync(cancellationToken);
+                // Os streams de IFormFile compartilham o corpo da requisição e não podem ser lidos em paralelo,
+                // então a leitura/compressão é sequencial e só o envio ao storage é paralelo.
+                foreach (IFormFile file in files)
+                    prepared.Add((file, await PrepareUpload(file, cancellationToken)));
+
+                ChatMessageAttachment[] attachments = await Task.WhenAll(
+                    prepared.Select(p => UploadAttachment(p.File, p.Content, uploadedS3Keys, cancellationToken)));
+
+                ChatMessage message = new()
+                {
+                    UserId = userId,
+                    Content = textMessage,
+                    SentAt = DateTime.UtcNow,
+                    Attachments = attachments.ToList(),
+                };
+
+                // Mensagem e anexos são gravados num único SaveChanges, que já é atômico.
+                context.ChatMessages.Add(message);
+                await context.SaveChangesAsync(cancellationToken);
 
                 ChatMessageResponseDTO response = new()
                 {
@@ -115,30 +83,84 @@ namespace StarChat.API.Services
             {
                 logger.LogError(exception, "Falha ao salvar a mensagem do usuário {UserId}.", userId);
 
-                try
-                {
-                    await transaction.RollbackAsync(cancellationToken);
-                }
-                catch (Exception rollbackException)
-                {
-                    logger.LogError(rollbackException, "Falha no rollback ao salvar a mensagem do usuário {UserId}.", userId);
-                }
-
-                foreach (var key in uploadedS3Keys)
-                {
-                    try
-                    {
-                        await s3Service.DeleteFileAsync(key, cancellationToken);
-                    }
-                    catch (Exception cleanupException)
-                    {
-                        logger.LogError(cleanupException, "Falha ao remover do storage o arquivo {StorageKey} após erro ao salvar a mensagem.", key);
-                    }
-                }
+                await DeleteUploadedFiles(uploadedS3Keys);
 
                 // A mensagem do compressor é pensada para o usuário; as demais exceções são internas e não devem vazar.
                 string error = exception is InvalidDataException ? exception.Message : "Não foi possível salvar a mensagem.";
                 return Result<ChatMessageResponseDTO>.Fail(error);
+            }
+            finally
+            {
+                foreach (var (_, content) in prepared)
+                    content.Dispose();
+            }
+        }
+
+        /// <summary>
+        /// Lê o arquivo para a memória, comprimindo-o quando for imagem, e libera o stream original.
+        /// O tamanho do stream devolvido é o tamanho que será armazenado.
+        /// </summary>
+        private static async Task<MemoryStream> PrepareUpload(IFormFile file, CancellationToken cancellationToken)
+        {
+            await using Stream source = file.OpenReadStream();
+
+            if (file.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+                return await Compressor.CompressImage(source, file.ContentType);
+
+            var buffer = new MemoryStream();
+            await source.CopyToAsync(buffer, cancellationToken);
+            buffer.Position = 0;
+            return buffer;
+        }
+
+        /// <summary>
+        /// Envia o conteúdo já preparado ao storage, registra a chave em <paramref name="uploadedS3Keys"/>
+        /// e devolve o anexo (ainda não gravado) com o tamanho efetivamente armazenado.
+        /// </summary>
+        private async Task<ChatMessageAttachment> UploadAttachment(
+            IFormFile file,
+            MemoryStream content,
+            ConcurrentQueue<string> uploadedS3Keys,
+            CancellationToken cancellationToken)
+        {
+            long size = content.Length;
+
+            var storageKey = await s3Service.UploadFileAsync(
+                content,
+                file.FileName,
+                file.ContentType,
+                cancellationToken);
+
+            uploadedS3Keys.Enqueue(storageKey);
+
+            return new ChatMessageAttachment
+            {
+                FileName = file.FileName,
+                ContentType = file.ContentType,
+                Size = size,
+                StorageKey = storageKey,
+                UploadedAt = DateTime.UtcNow
+            };
+        }
+
+        /// <summary>
+        /// Remove do storage os arquivos informados: os enviados de uma mensagem que não foi gravada
+        /// ou os anexos de mensagens já excluídas do banco.
+        /// Cada falha é apenas registrada, para não interromper as demais remoções; o que sobrar é limpo pelo <see cref="MaintenanceService"/>.
+        /// </summary>
+        private async Task DeleteUploadedFiles(IEnumerable<string> keys)
+        {
+            foreach (var key in keys)
+            {
+                try
+                {
+                    // Sem o token da requisição: a limpeza deve ocorrer mesmo se ela tiver sido cancelada.
+                    await s3Service.DeleteFileAsync(key, CancellationToken.None);
+                }
+                catch (Exception cleanupException)
+                {
+                    logger.LogError(cleanupException, "Falha ao remover do storage o arquivo {StorageKey}.", key);
+                }
             }
         }
 
@@ -257,10 +279,8 @@ namespace StarChat.API.Services
                 
                 await transaction.CommitAsync(cancellationToken);
 
-                foreach (var s3Key in s3Keys)
-                {
-                    await s3Service.DeleteFileAsync(s3Key, cancellationToken);
-                }
+                // A mensagem já foi apagada: falhas no storage são só registradas (não lançam) e não devem falhar a operação.
+                await DeleteUploadedFiles(s3Keys);
             }
             catch
             {
@@ -285,8 +305,7 @@ namespace StarChat.API.Services
 
                 await transaction.CommitAsync(cancellationToken);
 
-                foreach (var s3Key in s3Keys)
-                    await s3Service.DeleteFileAsync(s3Key, cancellationToken);
+                await DeleteUploadedFiles(s3Keys);
             }
             catch
             {
@@ -310,8 +329,7 @@ namespace StarChat.API.Services
 
                 await transaction.CommitAsync(cancellationToken);
 
-                foreach (var s3Key in allS3Keys)
-                    await s3Service.DeleteFileAsync(s3Key, cancellationToken);
+                await DeleteUploadedFiles(allS3Keys);
             }
             catch
             {

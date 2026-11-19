@@ -1,5 +1,7 @@
 ﻿@using StarChat.Blazor.Components.Pages.Authentication
 @using StarChat.Blazor.Components.Layout
+@using StarChat.Blazor.Services
+@inject ClientInfo ClientInfo
 
 <CascadingAuthenticationState>
     <Router AppAssembly="typeof(Program).Assembly">
@@ -12,3 +14,16 @@
         </Found>
     </Router>
 </CascadingAuthenticationState>
+
+@code {
+    /// <summary>IP do navegador capturado pelo App.razor na requisição inicial.</summary>
+    [Parameter]
+    public string? ClientIp { get; set; }
+
+    /// <summary>Grava o IP no serviço do circuito antes de criar as páginas (e os serviços que elas injetam).</summary>
+    protected override void OnInitialized()
+    {
+        if (!string.IsNullOrEmpty(ClientIp))
+            ClientInfo.IpAddress = ClientIp;
+    }
+}

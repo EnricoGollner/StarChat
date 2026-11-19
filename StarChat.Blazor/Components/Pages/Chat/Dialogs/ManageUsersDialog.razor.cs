@@ -121,7 +121,7 @@ namespace StarChat.Blazor.Components.Pages.Chat.Dialogs
             }, NotifyUserChanged);
         }
 
-        /// <summary>Executa a ação na API; em caso de sucesso atualiza a lista, avisa o hub (para refletir ao vivo) e mostra a mensagem.</summary>
+        /// <summary>Executa a ação na API; em caso de sucesso atualiza a lista, avisa os demais circuitos (para refletir ao vivo) e mostra a mensagem.</summary>
         private async Task Run(UserSummaryDTO user, Func<Task<Result>> action, Func<string> onSuccess, Func<string, Task>? notify = null)
         {
             _busyId = user.Id;

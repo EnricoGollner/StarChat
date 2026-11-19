@@ -4,6 +4,7 @@ using Amazon.S3.Util;
 using Microsoft.Extensions.Options;
 using StarChat.API.Services.Interfaces;
 using StarChat.Core.Entities;
+using System.Runtime.CompilerServices;
 
 namespace StarChat.API.Services.S3
 {
@@ -81,6 +82,33 @@ namespace StarChat.API.Services.S3
         public async Task DeleteFileAsync(string key, CancellationToken cancellationToken = default)
         {
             await s3Client.DeleteObjectAsync(settings.Value.BucketName, key, cancellationToken);
+        }
+
+        /// <summary>Percorre o ListObjectsV2 seguindo o token de continuação até a última página.</summary>
+        public async IAsyncEnumerable<StoredFile> ListFilesAsync(string prefix, [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            var request = new ListObjectsV2Request
+            {
+                BucketName = settings.Value.BucketName,
+                Prefix = prefix,
+            };
+
+            ListObjectsV2Response response;
+            do
+            {
+                response = await s3Client.ListObjectsV2Async(request, cancellationToken);
+
+                // No SDK v4 as coleções e datas da resposta podem vir nulas.
+                foreach (S3Object item in response.S3Objects ?? [])
+                {
+                    // Sem data, o objeto é tratado como recém-gravado, para nunca ser considerado antigo por engano.
+                    DateTime lastModified = item.LastModified?.ToUniversalTime() ?? DateTime.UtcNow;
+                    yield return new StoredFile(item.Key, lastModified);
+                }
+
+                request.ContinuationToken = response.NextContinuationToken;
+            }
+            while (response.IsTruncated == true && !string.IsNullOrEmpty(response.NextContinuationToken));
         }
     }
 }

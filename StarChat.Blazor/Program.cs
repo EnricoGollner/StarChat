@@ -7,13 +7,9 @@ using MudBlazor;
 using MudBlazor.Services;
 using StarChat.Blazor.Components;
 using StarChat.Blazor.Components.Pages.Authentication.Token;
-using StarChat.Blazor.Extensions;
-using StarChat.Blazor.Hubs;
 using StarChat.Blazor.Services;
 
 var builder = WebApplication.CreateBuilder(args);
-
-builder.Services.AddSignalR();
 
 // Configure response compression to include "application/octet-stream"
 // Compresses the data sent between the server and client to make it faster
@@ -45,8 +41,6 @@ builder.Services.ConfigureApplicationCookie(options =>
     options.AccessDeniedPath = "/";
 });
 
-builder.Services.AddInfrastructureHubJWT(builder.Configuration);
-
 // As chaves ficam fora do wwwroot (que é servido como arquivo estático) e em um volume dedicado.
 builder.Services.AddDataProtection()
     .PersistKeysToFileSystem(new DirectoryInfo("/var/dpkeys/"))
@@ -58,6 +52,10 @@ builder.Services.AddHttpClient("BaseClient", client =>
     client.BaseAddress = new Uri(baseUrl);
 });
 
+// Todos os circuitos rodam neste processo: o tempo real do chat é um barramento em memória compartilhado.
+builder.Services.AddSingleton<ChatEventBus>();
+// IP do navegador do circuito, enviado à API no cabeçalho X-Client-IP (preenchido em Routes a partir do App.razor).
+builder.Services.AddScoped<ClientInfo>();
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<ChatService>();
 builder.Services.AddScoped<UserAdminService>();
@@ -96,7 +94,5 @@ app.UseAuthorization();
 app.MapStaticAssets();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
-
-app.MapHub<ChatHub>("/chatHub");
 
 app.Run("http://0.0.0.0:8080");

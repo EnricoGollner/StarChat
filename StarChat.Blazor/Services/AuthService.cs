@@ -34,11 +34,11 @@ namespace StarChat.Blazor.Services
 
 
 
-        public AuthService(IHttpClientFactory httpClientFactory, AuthenticationStateProvider authenticationStateProvider, ITokenProvider tokenProvider)
+        public AuthService(IHttpClientFactory httpClientFactory, ClientInfo clientInfo, AuthenticationStateProvider authenticationStateProvider, ITokenProvider tokenProvider)
 
         {
 
-            _httpClient = httpClientFactory.CreateClient("BaseClient");
+            _httpClient = httpClientFactory.CreateApiClient(clientInfo);
 
             _authenticationStateProvider = authenticationStateProvider;
 

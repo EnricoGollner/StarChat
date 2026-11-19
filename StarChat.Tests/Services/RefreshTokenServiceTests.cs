@@ -206,6 +206,27 @@ namespace StarChat.Tests.Services
         }
 
         [Fact]
+        public async Task DeleteExpired_remove_os_expirados_de_todos_os_usuarios_e_preserva_os_validos()
+        {
+            string ana = await CreateUser("ana");
+            string bruno = await CreateUser("bruno");
+            await Issue(ana);
+            await Issue(bruno);
+
+            _time.Now = _time.Now.AddDays(31);
+            IssuedRefreshToken valid = await Issue(ana);
+
+            int removed;
+            using (var scope = _provider.CreateScope())
+                removed = await CreateService(scope).DeleteExpired();
+
+            Assert.Equal(1, removed); // o expirado da ana já foi descartado ao emitir o novo; resta o do bruno
+            using (var scope = _provider.CreateScope())
+                Assert.Equal(1, await scope.ServiceProvider.GetRequiredService<AppDBContext>().RefreshTokens.CountAsync());
+            Assert.True((await Rotate(valid.Token)).Success);
+        }
+
+        [Fact]
         public async Task Excluir_o_usuario_remove_os_refresh_tokens_dele()
         {
             string id = await CreateUser("ana");

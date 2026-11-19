@@ -44,7 +44,7 @@ anexos (imagens, PDF, ZIP...), aviso de quem entra e sai e um perfil de administ
 | Serviço | Projeto / imagem | Papel |
 |---|---|---|
 | `starchat.proxy` | `caddy:2` | Único ponto de entrada (portas 443 e 9443), HTTPS com certificado de uma CA interna |
-| `starchat.blazor` | `StarChat.Blazor` | Interface (Blazor Server + MudBlazor) e hub SignalR (`/chatHub`) para o tempo real |
+| `starchat.blazor` | `StarChat.Blazor` | Interface (Blazor Server + MudBlazor); o tempo real é distribuído em memória entre as sessões abertas |
 | `starchat.api` | `StarChat.API` | Regras de negócio: Identity, JWT, mensagens, anexos, migrations |
 | `starchat.db` | `postgres:17-alpine` | Usuários e mensagens |
 | `starchat.storage` | `rustfs/rustfs` | Armazenamento de anexos compatível com S3 |
@@ -103,8 +103,8 @@ de segurança e as imagens e anexos não carregam.
 
 O Caddy cria uma autoridade certificadora própria. Cada dispositivo precisa confiar nela:
 
-1. No dispositivo, abra `https://<IP>/ca.crt`. O navegador avisa de certificado não confiável só neste primeiro
-   download; aceite e baixe o arquivo `starchat-ca.crt` (é só a parte pública, sem chave privada).
+1. No dispositivo, abra `https://<IP>/ca.crt` (ou `http://<IP>/ca.crt`, que funciona em qualquer `STARCHAT_HTTP_MODE`).
+   O navegador avisa de certificado não confiável só neste primeiro download; aceite e baixe o arquivo `starchat-ca.crt` (é só a parte pública, sem chave privada).
 2. Instale como **autoridade raiz confiável**:
    - **Windows** (PowerShell como administrador): `certutil -addstore -f "ROOT" starchat-ca.crt`
    - **Android:** Configurações > Segurança > Instalar certificado > Certificado de CA
@@ -155,6 +155,7 @@ O modelo está em `.env.example`. O `new-env.ps1` preenche tudo com segredos ale
 | Variável | Para quê |
 |---|---|
 | `STARCHAT_HOST` | IP/nome da máquina, como os dispositivos a acessam. Vira o endereço do certificado e dos links de anexos |
+| `STARCHAT_HTTP_MODE` | Acesso pelas portas HTTP 80 e 9080: `serve` (padrão) atende por HTTP; `redirect` manda para HTTPS (veja [Segurança](#segurança)) |
 | `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | Banco de dados |
 | `ConnectionString_Database` | String de conexão usada pela API (o host é `starchat.db`) |
 | `JWT_SECRET_KEY` | Segredo de assinatura dos tokens, 32+ caracteres aleatórios. Compartilhado entre API e Blazor |
@@ -195,7 +196,13 @@ Os dados ficam em volumes do Docker: `pg_data` (banco), `storage_data` (anexos),
 ## Segurança
 
 - Segredos só no `.env` (fora do git). O histórico do repositório já foi limpo de segredos antigos.
-- Tudo trafega por HTTPS; o hub SignalR exige token JWT e a identidade de quem envia vem do token, não do cliente.
+- Pelo HTTPS (443 e 9443) tudo trafega criptografado; mensagens e avisos só são distribuídos depois de a API confirmar a operação, com a identidade lida do token pela API.
+- **HTTP simples (portas 80 e 9080):** no padrão (`STARCHAT_HTTP_MODE=serve`) o chat também funciona por `http://`, para quem ainda
+  não instalou a CA, mas aí login, tokens e mensagens trafegam **sem criptografia** na rede. Depois de instalar o certificado em
+  todos os dispositivos, ligue o redirecionamento: `STARCHAT_HTTP_MODE=redirect` no `.env` (ou `new-env.ps1 -HttpMode redirect`)
+  e `docker compose up -d starchat.proxy`. A porta 80 passa a redirecionar para `https://HOST` (mesmo caminho e query) e a 9080
+  para `https://HOST:9443`, onde as URLs pré-assinadas dos anexos continuam válidas. O `http://HOST/ca.crt` segue disponível
+  em qualquer modo, para instalar o certificado em dispositivos novos.
 - Anexos validados no servidor; SVG com scripts, `javascript:` ou eventos `on*` é recusado.
 - Downloads usam URLs pré-assinadas e temporárias do storage.
 - Login com bloqueio por tentativas, senha forte e limite de requisições em login, cadastro e renovação.
@@ -216,7 +223,7 @@ Estrutura:
 
 ```
 StarChat.API/      API (controllers, serviços, EF Core + migrations, S3)
-StarChat.Blazor/   Interface Blazor Server, hub SignalR e serviços de chat/autenticação
+StarChat.Blazor/   Interface Blazor Server, barramento de eventos em memória e serviços de chat/autenticação
 StarChat.Core/     DTOs e tipos compartilhados
 StarChat.Tests/    Testes de unidade
 Caddyfile          Configuração do proxy (HTTPS, /ca.crt)

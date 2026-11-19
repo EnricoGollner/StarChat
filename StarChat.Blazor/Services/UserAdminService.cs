@@ -12,9 +12,9 @@ namespace StarChat.Blazor.Services
         private readonly HttpClient _httpClient;
         private readonly AuthService _authService;
 
-        public UserAdminService(IHttpClientFactory httpClientFactory, AuthService authService)
+        public UserAdminService(IHttpClientFactory httpClientFactory, ClientInfo clientInfo, AuthService authService)
         {
-            _httpClient = httpClientFactory.CreateClient("BaseClient");
+            _httpClient = httpClientFactory.CreateApiClient(clientInfo);
             _authService = authService;
         }
 

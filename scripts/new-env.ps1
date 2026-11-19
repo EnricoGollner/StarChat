@@ -5,9 +5,12 @@
 .EXAMPLE
     ./scripts/new-env.ps1 -HostName 192.168.0.10
     ./scripts/new-env.ps1 -HostName 192.168.0.10 -Force   # sobrescreve um .env existente
+    ./scripts/new-env.ps1 -HostName 192.168.0.10 -HttpMode redirect   # HTTP redireciona para HTTPS (CA já instalada)
 #>
 param(
     [Parameter(Mandatory)] [string] $HostName,
+    # "serve" atende por HTTP simples (padrão); "redirect" manda o HTTP para HTTPS (veja STARCHAT_HTTP_MODE no .env.example).
+    [ValidateSet('serve', 'redirect')] [string] $HttpMode = 'serve',
     [switch] $Force
 )
 
@@ -31,6 +34,7 @@ function New-Secret([int] $bytes = 48) {
 $dbPassword = New-Secret 24
 $content = (Get-Content $example -Raw)
 $content = $content.Replace('<ip-ou-nome-da-maquina>', $HostName)
+$content = $content.Replace('STARCHAT_HTTP_MODE=serve', "STARCHAT_HTTP_MODE=$($HttpMode.ToLowerInvariant())")
 $content = $content.Replace('<senha-do-banco>', $dbPassword)
 $content = $content.Replace('<segredo-longo-e-aleatorio>', (New-Secret 48))
 $content = $content.Replace('<chave-secreta-do-storage>', (New-Secret 24))

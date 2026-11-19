@@ -35,7 +35,8 @@
                                   Alt="@currentAttachment.Name"
                                   Class="main-image"
                                   ObjectFit="ObjectFit.Contain"
-                                  Elevation="0" />
+                                  Elevation="0"
+                                  @onerror="() => OnImageError.InvokeAsync(currentAttachment)" />
                     </div>
 
                     @if (!IsZoomed)
@@ -89,7 +90,8 @@
                                       Alt="@attachment.Name"
                                       Class="thumbnail-image"
                                       ObjectFit="ObjectFit.Cover"
-                                      Elevation="0" />
+                                      Elevation="0"
+                                      @onerror="() => OnImageError.InvokeAsync(attachment)" />
                             @if (SelectedIndex == index)
                             {
                                 <div class="thumbnail-active-indicator"></div>
