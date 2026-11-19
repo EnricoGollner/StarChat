@@ -11,6 +11,12 @@ namespace StarChat.Blazor.Components.Pages.Chat.Dialogs
         [CascadingParameter]
         public IMudDialogInstance MudDialog { get; set; } = default!;
 
+        /// <summary>Arquivos já adicionados à mensagem; o diálogo parte deles e respeita o limite total.</summary>
+        [Parameter]
+        public IReadOnlyList<UploadAttachment> Initial { get; set; } = [];
+
+        public const int MaxFiles = 10;
+
         string? errorMessage;
         private const string DefaultDragClass = "relative rounded-lg border-2 border-dashed pa-4 mt-4 mud-width-full mud-height-full";
         private string _dragClass = DefaultDragClass;
@@ -18,6 +24,8 @@ namespace StarChat.Blazor.Components.Pages.Chat.Dialogs
         private MudFileUpload<IReadOnlyList<IBrowserFile>>? _attachmentUpload;
 
         private const long MaxFileSize = 10_485_760; // 10 MB
+
+        protected override void OnInitialized() => _selectedAttachments.AddRange(Initial);
 
         private Task OpenFilePickerAsync()
             => _attachmentUpload?.OpenFilePickerAsync() ?? Task.CompletedTask;
@@ -48,11 +56,18 @@ namespace StarChat.Blazor.Components.Pages.Chat.Dialogs
                 StringComparer.OrdinalIgnoreCase);
 
             List<string> invalidFiles = [];
+            bool limitReached = false;
 
-            foreach (IBrowserFile file in e.GetMultipleFiles())
+            foreach (IBrowserFile file in e.GetMultipleFiles(int.MaxValue))
             {
                 if (existingFileNames.Contains(file.Name))
                     continue;
+
+                if (_selectedAttachments.Count >= MaxFiles)
+                {
+                    limitReached = true;
+                    break;
+                }
 
                 if (!IsValidFile(file))
                 {
@@ -77,6 +92,9 @@ namespace StarChat.Blazor.Components.Pages.Chat.Dialogs
 
             if (invalidFiles.Count != 0)
                 errorMessage = BuildErrorMessage(invalidFiles);
+
+            if (limitReached)
+                errorMessage += $"{(errorMessage == null ? "" : "<br/>")}<strong>Limite de {MaxFiles} arquivos por mensagem:</strong> os que passaram do limite não foram adicionados.";
         }
 
 

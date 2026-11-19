@@ -21,6 +21,7 @@
                         <MudText Typo="Typo.h6">
                             Arraste os arquivos aqui ou clique para selecionar
                         </MudText>
+                        <MudText Typo="Typo.caption">@_selectedAttachments.Count de @MaxFiles arquivos</MudText>
                         @foreach (UploadAttachment attachment in _selectedAttachments)
                         {
                             <MudChip T="string" Class="attachment-chip"

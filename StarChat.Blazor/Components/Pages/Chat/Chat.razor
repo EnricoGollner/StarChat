@@ -1,6 +1,7 @@
 ﻿@page "/chat"
 @attribute [Authorize]
 @using StarChat.Blazor.Data
+@using StarChat.Blazor.Components.Pages.Chat.Dialogs
 @using StarChat.Blazor.Data.Entity
 @using StarChat.Core.Data.DTOs
 @using StarChat.Core.Data.DTOs.Authentication
@@ -193,7 +194,7 @@
 
             @if (selectedFiles.Count > 0)
             {
-                <MudText Class="my-2 anim-fade-in">@selectedFiles.Count arquivo(s) selecionado(s) para envio</MudText>
+                <MudText Class="my-2 anim-fade-in">@selectedFiles.Count de @AttachmentUploadDialog.MaxFiles arquivo(s) selecionado(s) para envio</MudText>
             }
 
             <MudPaper Class="d-flex gap-2 mt-2 pa-3 anim-fade-up anim-delay-1" Elevation="2">

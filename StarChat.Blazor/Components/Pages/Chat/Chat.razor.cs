@@ -441,6 +441,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
 
             var dialog = await DialogService.ShowAsync<AttachmentUploadDialog>(
                 "Adicionar Arquivos",
+                new DialogParameters { [nameof(AttachmentUploadDialog.Initial)] = selectedFiles },
                 dialogOptions
             );
             DialogResult? result = await dialog.Result;
