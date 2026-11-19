@@ -36,7 +36,7 @@
     <MudGrid>
         <MudItem xs="12" md="8">
             <div>
-                <MudPaper Class="chat-messages pa-3" Elevation="2">
+                <MudPaper Class="chat-messages pa-4" Elevation="0">
                     @if (hasMoreMessages)
                     {
                         <div class="d-flex justify-center mb-2">
@@ -235,7 +235,7 @@
                 <MudText Class="my-2 anim-fade-in">@selectedFiles.Count de @AttachmentRules.MaxFiles arquivo(s) selecionado(s) para envio</MudText>
             }
 
-            <MudPaper Class="mt-2 pa-3" Elevation="2">
+            <div class="chat-composer-shell mt-2">
                 <div class="chat-composer">
                     <ChatMediaPicker Owner="@currentUser.Id" ComposerId="@MessageInputId" MaxMessageLength="@MaxMessageLength"
                                      Disabled="@(_recordingAudio || _loading || string.IsNullOrEmpty(currentUser.Id))"
@@ -247,19 +247,24 @@
                                       AutoGrow="true"
                                       Lines="1"
                                       MaxLines="4"
-                                      Variant="Variant.Outlined"
+                                      Variant="Variant.Text"
+                                      Underline="false"
+                                      Margin="Margin.None"
                                       Class="chat-input"
                                       Disabled="@_recordingAudio"
                                       Immediate="true"
                                       OnKeyDown="HandleKeyDown"
-                                      Counter="@MaxMessageLength"
                                       MaxLength="@MaxMessageLength" />
                     </div>
 
-                    <MudIconButton Icon="@Icons.Material.Filled.Archive"
+                    @if ((messageInput?.Length ?? 0) >= MaxMessageLength * 0.8)
+                    {
+                        <span class="chat-composer-counter" aria-live="polite">@(messageInput?.Length ?? 0)/@MaxMessageLength</span>
+                    }
+
+                    <MudIconButton Icon="@Icons.Material.Filled.AttachFile"
                                    aria-label="Adicionar anexos"
-                                   Variant="Variant.Filled"
-                                   Color="Color.Primary"
+                                   Class="composer-btn composer-btn-ghost"
                                    Disabled="@_recordingAudio"
                                    OnClick="ShowUploadAttachmentsDialog" />
 
@@ -268,8 +273,7 @@
 
                     <MudIconButton Icon="@(_loading ? null : Icons.Material.Filled.Send)"
                                    aria-label="Enviar mensagem"
-                                   Variant="Variant.Filled"
-                                   Color="Color.Success"
+                                   Class="composer-btn composer-btn-send"
                                    OnClick="SendMessage"
                                    Disabled="@(!CanSend)">
                         @if (_loading)
@@ -278,7 +282,7 @@
                         }
                     </MudIconButton>
                 </div>
-            </MudPaper>
+            </div>
         </MudItem>
 
         <MudItem xs="12" md="4">

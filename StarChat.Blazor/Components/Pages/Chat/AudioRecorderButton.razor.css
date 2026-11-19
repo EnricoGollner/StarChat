@@ -1,11 +1,9 @@
-::deep .audio-record-button {
-    height: 100%;
-}
-
 .recording-controls {
     display: flex;
     align-items: center;
-    gap: .25rem;
+    gap: .5rem;
+    padding-inline: .5rem 0;
+    color: var(--mud-palette-error);
     font-variant-numeric: tabular-nums;
 }
 

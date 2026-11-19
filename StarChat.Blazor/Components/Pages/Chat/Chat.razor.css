@@ -4,7 +4,15 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
-    border-radius: 8px;
+    border-radius: 20px;
+    border: 1px solid var(--mud-palette-lines-default);
+    background: var(--mud-palette-background);
+    scrollbar-width: thin;
+    scrollbar-color: var(--mud-palette-lines-default) transparent;
+}
+
+::deep .chat-messages .mud-chat-bubble {
+    border-radius: 16px;
 }
 
 .chat-content {
@@ -45,29 +53,125 @@
     display: none;
 }
 
+/* Compositor: uma única barra arredondada; os botões ficam ancorados na base e crescem junto com o campo. */
+.chat-composer-shell {
+    padding: 6px;
+    border: 1px solid var(--mud-palette-lines-default);
+    border-radius: 28px;
+    background: var(--mud-palette-surface);
+    transition: border-color .2s ease, box-shadow .2s ease;
+}
+
+.chat-composer-shell:focus-within {
+    border-color: var(--mud-palette-primary);
+    box-shadow: 0 0 0 3px var(--mud-palette-primary-hover);
+}
+
 .chat-composer {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto auto auto;
-    align-items: center;
-    gap: 8px;
+    display: flex;
+    align-items: flex-end;
+    gap: 2px;
 }
 
 .chat-composer-input {
+    flex: 1 1 auto;
     min-width: 0;
+    /* Mesma altura dos botões (40px) e texto centralizado na vertical; cresce com o autogrow */
+    display: flex;
+    align-items: center;
+    min-height: 40px;
+    padding: 0 8px;
 }
 
-::deep .chat-composer .audio-record-button {
-    padding-inline: 12px !important;
+::deep .chat-composer-input .mud-input-control {
+    flex: 1 1 auto;
+    margin: 0;
+    min-height: 0;
+}
+
+::deep .chat-composer-input .mud-input,
+::deep .chat-composer-input .mud-input-control-input-container {
+    margin: 0 !important;
+    padding: 0 !important;
+    min-height: 0;
+}
+
+::deep .chat-composer-input .mud-input-slot {
+    margin: 0 !important;
+    padding: 8px 0 !important;
+    font-size: 1rem;
+    line-height: 24px;
+    /* O autogrow do MudBlazor grava height = scrollHeight (já com padding); em content-box o padding era somado de novo (+16px) */
+    box-sizing: border-box;
+}
+
+::deep .chat-composer-input .mud-input-control-helper-container {
+    display: none;
+}
+
+.chat-composer-counter {
+    align-self: center;
+    padding-inline: 4px;
+    font-size: .75rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--mud-palette-text-secondary);
+    white-space: nowrap;
+}
+
+/* Botões do compositor: todos circulares, 40px, ícone de 22px, centralizados. */
+.chat-composer ::deep .composer-btn {
+    flex: 0 0 auto;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border-radius: 50%;
+}
+
+.chat-composer ::deep .composer-btn .mud-icon-root {
+    width: 22px;
+    height: 22px;
+}
+
+.chat-composer ::deep .composer-btn-ghost {
+    color: var(--mud-palette-text-secondary);
+}
+
+.chat-composer ::deep .composer-btn-ghost:not(:disabled):hover {
+    color: var(--mud-palette-primary);
+    background: var(--mud-palette-primary-hover);
+}
+
+.chat-composer ::deep .composer-btn-send {
+    color: #fff;
+    background: var(--mud-palette-primary);
+}
+
+.chat-composer ::deep .composer-btn-send:not(:disabled):hover {
+    background: var(--mud-palette-primary-darken);
+}
+
+.chat-composer ::deep .composer-btn-send:disabled {
+    color: var(--mud-palette-text-disabled);
+    background: var(--mud-palette-action-disabled-background);
+}
+
+.chat-composer ::deep .composer-btn-danger {
+    color: var(--mud-palette-error);
+}
+
+.chat-composer ::deep .composer-btn-danger:not(:disabled):hover {
+    background: rgba(255, 63, 95, .12);
+}
+
+/* O wrapper do botão de áudio (tooltip) não pode deslocar o alinhamento. */
+.chat-composer ::deep .mud-tooltip-root,
+.chat-composer ::deep .mud-tooltip-root > span {
+    display: flex;
 }
 
 @media (max-width: 600px) {
-    .chat-composer-input {
-        grid-row: 1;
-        grid-column: 1 / -1;
-    }
-
-    .chat-composer-input + * {
-        grid-column: 3;
+    .chat-composer-shell {
+        border-radius: 24px;
     }
 }
 
