@@ -227,6 +227,14 @@
                                                            title="Responder"
                                                            Disabled="@(!CanChangeReply)"
                                                            OnClick="() => StartReplyAsync(message)" />
+                                            @if (!string.IsNullOrWhiteSpace(message.Text))
+                                            {
+                                                <ClipboardButton Text="@message.Text" Size="Size.Small" />
+                                            }
+                                            @if (messageImages.Count == 1)
+                                            {
+                                                <ClipboardButton Image="@messageImages[0]" OnImageError="RenewAttachmentURL" Size="Size.Small" />
+                                            }
                                             @if (isMine || IsAdmin)
                                             {
                                                 <MudIconButton Icon="@Icons.Material.Filled.DeleteOutline"

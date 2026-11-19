@@ -1,6 +1,7 @@
 ﻿@using StarChat.Blazor.Data.Entity
 @using StarChat.Core.Data.DTOs
 @using Microsoft.JSInterop
+@using StarChat.Blazor.Components.Pages.Chat
 
 <MudDialog ClassContent="media-viewer-dialog" ClassActions="media-viewer-actions">
     <DialogContent>
@@ -9,6 +10,11 @@
                 @(SelectedIndex + 1) / @Attachments.Count
             </MudText>
             <div class="header-actions">
+                @if (SelectedIndex >= 0 && SelectedIndex < Attachments.Count)
+                {
+                    <ClipboardButton Image="@Attachments[SelectedIndex]" OnImageError="OnImageError"
+                                     Color="Color.Inherit" CssClass="action-button" />
+                }
                 <MudIconButton Icon="@Icons.Material.Filled.Download"
                                Color="Color.Inherit"
                                OnClick="DownloadCurrentImage"

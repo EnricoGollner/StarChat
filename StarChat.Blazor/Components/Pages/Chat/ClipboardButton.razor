@@ -1,0 +1,54 @@
+@using StarChat.Blazor.Data.Entity
+@inject ISnackbar Snackbar
+
+<MudIconButton Icon="@(Image is null ? Icons.Material.Filled.ContentCopy : Icons.Material.Filled.PhotoLibrary)"
+               Color="@Color" Size="@Size" Class="@CssClass"
+               aria-label="@Label" title="@Label"
+               data-copy-text="@Text" data-copy-image="@Image?.PresignedURL.URL" data-copy-image-id="@Image?.Id"
+               @onclipboardresult="HandleResultAsync" />
+
+@code {
+    [Parameter] public string? Text { get; set; }
+    [Parameter] public ChatMessageAttachment? Image { get; set; }
+    [Parameter] public EventCallback<ChatMessageAttachment> OnImageError { get; set; }
+    [Parameter] public Color Color { get; set; } = Color.Default;
+    [Parameter] public Size Size { get; set; } = Size.Medium;
+    [Parameter] public string? CssClass { get; set; }
+
+    private string Label => Image is null ? "Copiar mensagem" : "Copiar imagem";
+
+    private async Task HandleResultAsync(ClipboardResultEventArgs result)
+    {
+        if (result.Status == "copied")
+        {
+            Snackbar.Add(result.IsImage ? "Imagem copiada." : "Mensagem copiada.", Severity.Success);
+            return;
+        }
+
+        if (result.Status == "insecure")
+        {
+            Snackbar.Add("Abra o StarChat por HTTPS para copiar imagens.", Severity.Warning);
+            return;
+        }
+
+        if (result.Status == "unsupported")
+        {
+            Snackbar.Add("Este navegador não oferece suporte à cópia de imagens pelo chat.", Severity.Warning);
+            return;
+        }
+
+        if (result.Status == "imageUnavailable" && Image is { } attachment
+            && result.ImageId == attachment.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            && attachment.PresignedURL.ExpirationDate <= DateTime.UtcNow)
+        {
+            await OnImageError.InvokeAsync(attachment);
+            if (attachment.PresignedURL.ExpirationDate > DateTime.UtcNow)
+            {
+                Snackbar.Add("Link da imagem renovado. Tente copiar novamente.", Severity.Info);
+                return;
+            }
+        }
+
+        Snackbar.Add(result.IsImage ? "Não foi possível copiar a imagem." : "Não foi possível copiar a mensagem.", Severity.Warning);
+    }
+}
