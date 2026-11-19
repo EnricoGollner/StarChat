@@ -117,17 +117,17 @@ namespace StarChat.API.Controllers
         public async Task<IActionResult> Refresh()
         {
             string? id = User.FindFirstValue(ClaimTypes.NameIdentifier);
-            string? userName = User.FindFirstValue(ClaimTypes.Name);
 
-            if (string.IsNullOrEmpty(id) || string.IsNullOrEmpty(userName))
+            if (string.IsNullOrEmpty(id))
                 return Unauthorized();
 
-            // Os papéis são relidos do banco: uma mudança de perfil vale na próxima renovação e usuário removido perde o acesso.
+            // Papéis e nome são relidos do banco: uma mudança de perfil ou de nome vale na próxima renovação e usuário removido ou banido perde o acesso.
             IList<string>? roles = await _authentication.GetRoles(id);
-            if (roles == null)
+            ApplicationUser? user = roles == null ? null : await _authentication.GetUser(id);
+            if (roles == null || user == null)
                 return Unauthorized();
 
-            return Ok(new APIResponse<UserToken> { Message = "Token renovado", Data = GenerateToken(id, userName, roles) });
+            return Ok(new APIResponse<UserToken> { Message = "Token renovado", Data = GenerateToken(id, user.UserName!, roles) });
         }
 
         /// <summary>Dados atuais do usuário autenticado, lidos do banco (o nome no token pode estar desatualizado).</summary>

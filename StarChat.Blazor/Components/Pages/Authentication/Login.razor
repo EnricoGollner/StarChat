@@ -9,7 +9,7 @@
             <MudImage Src="images/star_chat_logo.png" Height="300" Alt="Logo" Class="anim-float" />
         </MudStack>
 
-        <MudText Typo="Typo.h4" Class="mb-4">Bem-vindo!</MudText>
+        <MudText Typo="Typo.h4" Align="Align.Center" Class="mb-4">Bem-vindo!</MudText>
         <MudForm @ref="form" Model="@model" Class="gap-2">
             <MudTextField @ref="userNameTextField"
                 @bind-Value="model.UserName"
@@ -19,7 +19,6 @@
                           Required=true
                           RequiredError="O nome de usuário é obrigatório" />
             <MudTextField @bind-Value="model.Password"
-                          Class="mb-3"
                           For="() => model.Password"
                           Label="Senha"
                           InputType="@PasswordInput"
@@ -28,6 +27,12 @@
                           AdornmentIcon="@PasswordIcon" OnAdornmentClick="TogglePassword" AdornmentAriaLabel="Show Password"
                           Required=true
                           RequiredError="A senha é obrigatória" />
+
+            <MudCheckBox @bind-Value="rememberMe"
+                         T="bool"
+                         Class="mb-3"
+                         Color="Color.Primary"
+                         Label="Lembrar usuário" />
 
             <MudButton Class="pa-3"
                        Variant="Variant.Filled"

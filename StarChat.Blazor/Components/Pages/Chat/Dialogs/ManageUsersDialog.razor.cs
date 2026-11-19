@@ -1,0 +1,173 @@
+using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Authorization;
+using MudBlazor;
+using StarChat.Blazor.Services;
+using StarChat.Core;
+using StarChat.Core.Data.DTOs.Authentication;
+using System.Security.Claims;
+
+namespace StarChat.Blazor.Components.Pages.Chat.Dialogs
+{
+    /// <summary>Lista os usuários e permite ao administrador editar o nome, promover/rebaixar, banir/desbanir e excluir.</summary>
+    public partial class ManageUsersDialog
+    {
+        [CascadingParameter]
+        IMudDialogInstance MudDialog { get; set; } = null!;
+
+        [Inject]
+        UserAdminService UserAdminService { get; set; } = null!;
+
+        [Inject]
+        ChatService ChatService { get; set; } = null!;
+
+        [Inject]
+        ISnackbar Snackbar { get; set; } = null!;
+
+        [Inject]
+        IDialogService DialogService { get; set; } = null!;
+
+        [Inject]
+        AuthenticationStateProvider AuthStateProvider { get; set; } = null!;
+
+        private List<UserSummaryDTO> _users = [];
+        private bool _loading = true;
+        private string? _busyId;
+        private string _search = string.Empty;
+        private string _selfId = string.Empty;
+
+        private IEnumerable<UserSummaryDTO> Filtered =>
+            string.IsNullOrWhiteSpace(_search)
+                ? _users
+                : _users.Where(u => u.UserName.Contains(_search.Trim(), StringComparison.CurrentCultureIgnoreCase));
+
+        /// <summary>Só o administrador principal altera outros administradores; o principal e a própria conta ficam de fora.</summary>
+        private bool CanManage(UserSummaryDTO user) =>
+            user.Id != _selfId && !user.IsMaster && (!user.IsAdmin || _users.Any(u => u.Id == _selfId && u.IsMaster));
+
+        protected override async Task OnInitializedAsync()
+        {
+            AuthenticationState authState = await AuthStateProvider.GetAuthenticationStateAsync();
+            _selfId = authState.User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? string.Empty;
+
+            var result = await UserAdminService.ListUsersAsync();
+            if (result.Success)
+                _users = [.. result.Data!];
+            else
+                Snackbar.Add(result.Errors[0], Severity.Error);
+
+            _loading = false;
+        }
+
+        private Task Promote(UserSummaryDTO user) =>
+            Run(user, () => UserAdminService.PromoteToAdminAsync(user.Id), () =>
+            {
+                user.IsAdmin = true;
+                return $"{user.UserName} agora é administrador.";
+            }, NotifyRolesChanged);
+
+        private Task Demote(UserSummaryDTO user) =>
+            Run(user, () => UserAdminService.DemoteFromAdminAsync(user.Id), () =>
+            {
+                user.IsAdmin = false;
+                return $"{user.UserName} não é mais administrador.";
+            }, NotifyRolesChanged);
+
+        private async Task Edit(UserSummaryDTO user)
+        {
+            var dialog = await DialogService.ShowAsync<EditUserDialog>(
+                "Editar usuário",
+                new DialogParameters { [nameof(EditUserDialog.User)] = user },
+                new DialogOptions { CloseOnEscapeKey = true, CloseButton = true, MaxWidth = MaxWidth.ExtraSmall, FullWidth = true });
+
+            DialogResult? result = await dialog.Result;
+            if (result == null || result.Canceled || result.Data is not string newName) return;
+
+            user.UserName = newName;
+            _users = [.. _users.OrderBy(u => u.UserName)];
+            await NotifyUserChanged(user.Id);
+            Snackbar.Add("Usuário alterado.", Severity.Success);
+        }
+
+        private async Task Ban(UserSummaryDTO user)
+        {
+            if (!await Confirm("Banir usuário", $"{user.UserName} será desconectado e não poderá mais entrar no chat. Você pode remover o banimento depois.", "Banir"))
+                return;
+
+            await Run(user, () => UserAdminService.BanUserAsync(user.Id), () =>
+            {
+                user.IsBanned = true;
+                return $"{user.UserName} foi banido.";
+            }, NotifyUserChanged);
+        }
+
+        private Task Unban(UserSummaryDTO user) =>
+            Run(user, () => UserAdminService.UnbanUserAsync(user.Id), () =>
+            {
+                user.IsBanned = false;
+                return $"O banimento de {user.UserName} foi removido.";
+            });
+
+        private async Task Delete(UserSummaryDTO user)
+        {
+            if (!await Confirm("Excluir usuário", $"{user.UserName} e todas as mensagens e anexos dele serão removidos e não poderão ser recuperados. Deseja continuar?", "Excluir"))
+                return;
+
+            await Run(user, () => UserAdminService.DeleteUserAsync(user.Id), () =>
+            {
+                _users.Remove(user);
+                return $"{user.UserName} foi excluído.";
+            }, NotifyUserChanged);
+        }
+
+        /// <summary>Executa a ação na API; em caso de sucesso atualiza a lista, avisa o hub (para refletir ao vivo) e mostra a mensagem.</summary>
+        private async Task Run(UserSummaryDTO user, Func<Task<Result>> action, Func<string> onSuccess, Func<string, Task>? notify = null)
+        {
+            _busyId = user.Id;
+
+            var result = await action();
+            if (result.Success)
+            {
+                string message = onSuccess();
+                if (notify != null)
+                    await notify(user.Id);
+
+                Snackbar.Add(message, Severity.Success);
+            }
+            else
+                Snackbar.Add(result.Errors[0], Severity.Error);
+
+            _busyId = null;
+        }
+
+        private async Task<bool> Confirm(string title, string message, string yesText) =>
+            await DialogService.ShowMessageBox(title, message, yesText: yesText, cancelText: "Cancelar") == true;
+
+        /// <summary>Faz a tela do usuário afetado se atualizar na hora. Se falhar, a mudança já valeu na API.</summary>
+        private async Task NotifyRolesChanged(string userId)
+        {
+            try
+            {
+                await ChatService.NotifyRolesChangedAsync(userId);
+            }
+            catch
+            {
+                // Sem o aviso, o usuário só vê a mudança ao recarregar a página.
+            }
+        }
+
+        /// <summary>Desconecta (banido/excluído) ou atualiza o nome (editado) do usuário para todos. Se falhar, a mudança já valeu na API.</summary>
+        private async Task NotifyUserChanged(string userId)
+        {
+            try
+            {
+                await ChatService.NotifyUserChangedAsync(userId);
+            }
+            catch
+            {
+                // Sem o aviso, o efeito aparece só quando o usuário fizer a próxima requisição ou recarregar.
+            }
+        }
+
+        private void Close() => MudDialog.Close();
+    }
+}

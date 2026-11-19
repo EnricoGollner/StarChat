@@ -2,8 +2,11 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using NSubstitute;
 using StarChat.API.Data;
+using StarChat.API.Data.Entities.Chat;
 using StarChat.API.Services;
+using StarChat.API.Services.Interfaces;
 using StarChat.Core;
 using StarChat.Data;
 
@@ -50,7 +53,8 @@ namespace StarChat.Tests.Services
 
         private UserAdminService CreateService(IServiceScope scope) => new(
             scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>(),
-            scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>());
+            scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>(),
+            new ChatService(scope.ServiceProvider.GetRequiredService<AppDBContext>(), Substitute.For<IFileStorageService>()));
 
         /// <summary>Dá ao usuário os papéis Admin e MasterAdmin, como o AdminSeeder faz.</summary>
         private async Task MakeMaster(IServiceScope scope, string id)
@@ -170,6 +174,121 @@ namespace StarChat.Tests.Services
 
             Assert.True((await service.DemoteFromAdmin(ana)).Success);
             Assert.False((await service.DemoteFromAdmin("nao-existe")).Success);
+        }
+
+        [Fact]
+        public async Task Renomear_troca_o_nome_e_recusa_nome_repetido()
+        {
+            string admin = await CreateUser("admin");
+            string ana = await CreateUser("ana");
+            await CreateUser("bia");
+            using var scope = _provider.CreateScope();
+            var service = CreateService(scope);
+
+            Assert.True((await service.RenameUser(admin, ana, "  AnaMaria ")).Success);
+            Assert.Contains(await service.ListUsers(), u => u.UserName == "AnaMaria");
+            Assert.False((await service.RenameUser(admin, ana, "bia")).Success);
+            Assert.False((await service.RenameUser(admin, ana, "   ")).Success);
+        }
+
+        [Fact]
+        public async Task Banir_marca_o_usuario_e_desbanir_desfaz()
+        {
+            string admin = await CreateUser("admin");
+            string ana = await CreateUser("ana");
+            using var scope = _provider.CreateScope();
+            var service = CreateService(scope);
+
+            Assert.True((await service.BanUser(admin, ana)).Success);
+            Assert.True((await service.ListUsers()).Single(u => u.UserName == "ana").IsBanned);
+
+            Assert.True((await service.UnbanUser(admin, ana)).Success);
+            Assert.False((await service.ListUsers()).Single(u => u.UserName == "ana").IsBanned);
+        }
+
+        [Fact]
+        public async Task Banido_perde_o_acesso_porque_os_papeis_deixam_de_existir()
+        {
+            string admin = await CreateUser("admin");
+            string ana = await CreateUser("ana");
+            using var scope = _provider.CreateScope();
+            var service = CreateService(scope);
+            var auth = new AuthenticateService(
+                scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>(),
+                scope.ServiceProvider.GetRequiredService<SignInManager<ApplicationUser>>());
+
+            Assert.NotNull(await auth.GetRoles(ana));
+            await service.BanUser(admin, ana);
+            Assert.Null(await auth.GetRoles(ana));
+            await service.UnbanUser(admin, ana);
+            Assert.NotNull(await auth.GetRoles(ana));
+        }
+
+        [Fact]
+        public async Task Ninguem_bane_ou_exclui_a_si_mesmo_nem_o_principal()
+        {
+            string master = await CreateUser("chefe");
+            string ana = await CreateUser("ana");
+            using var scope = _provider.CreateScope();
+            var service = CreateService(scope);
+            await MakeMaster(scope, master);
+            await service.PromoteToAdmin(ana);
+
+            Assert.False((await service.BanUser(ana, ana)).Success);
+            Assert.False((await service.DeleteUser(ana, ana)).Success);
+            Assert.False((await service.BanUser(ana, master)).Success);
+            Assert.False((await service.DeleteUser(ana, master)).Success);
+            Assert.False((await service.RenameUser(ana, master, "outro")).Success);
+        }
+
+        [Fact]
+        public async Task Somente_o_principal_altera_outros_administradores()
+        {
+            string master = await CreateUser("chefe");
+            string ana = await CreateUser("ana");
+            string bia = await CreateUser("bia");
+            using var scope = _provider.CreateScope();
+            var service = CreateService(scope);
+            await MakeMaster(scope, master);
+            await service.PromoteToAdmin(ana);
+            await service.PromoteToAdmin(bia);
+
+            Assert.False((await service.BanUser(ana, bia)).Success);
+            Assert.True((await service.BanUser(master, bia)).Success);
+        }
+
+        [Fact]
+        public async Task Excluir_remove_o_usuario_e_as_mensagens_dele()
+        {
+            string admin = await CreateUser("admin");
+            string ana = await CreateUser("ana");
+            using (var seed = _provider.CreateScope())
+            {
+                var context = seed.ServiceProvider.GetRequiredService<AppDBContext>();
+                context.ChatMessages.Add(new ChatMessage { UserId = ana, Content = "oi" });
+                context.ChatMessages.Add(new ChatMessage { UserId = admin, Content = "olá" });
+                await context.SaveChangesAsync();
+            }
+
+            using (var scope = _provider.CreateScope())
+                Assert.True((await CreateService(scope).DeleteUser(admin, ana)).Success);
+
+            using var check = _provider.CreateScope();
+            var db = check.ServiceProvider.GetRequiredService<AppDBContext>();
+            Assert.Equal(["olá"], db.ChatMessages.Select(m => m.Content).ToList());
+            Assert.DoesNotContain(db.Users, u => u.Id == ana);
+        }
+
+        [Fact]
+        public async Task Acoes_em_usuario_inexistente_falham()
+        {
+            string admin = await CreateUser("admin");
+            using var scope = _provider.CreateScope();
+            var service = CreateService(scope);
+
+            Assert.False((await service.BanUser(admin, "nao-existe")).Success);
+            Assert.False((await service.DeleteUser(admin, "nao-existe")).Success);
+            Assert.False((await service.RenameUser(admin, "nao-existe", "x")).Success);
         }
     }
 }

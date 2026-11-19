@@ -46,7 +46,7 @@ anexos (imagens, PDF, ZIP...), aviso de quem entra e sai e um perfil de administ
 | `starchat.proxy` | `caddy:2` | Único ponto de entrada (portas 443 e 9443), HTTPS com certificado de uma CA interna |
 | `starchat.blazor` | `StarChat.Blazor` | Interface (Blazor Server + MudBlazor) e hub SignalR (`/chatHub`) para o tempo real |
 | `starchat.api` | `StarChat.API` | Regras de negócio: Identity, JWT, mensagens, anexos, migrations |
-| `starchat.db` | `postgres:17` | Usuários e mensagens |
+| `starchat.db` | `postgres:17-alpine` | Usuários e mensagens |
 | `starchat.storage` | `rustfs/rustfs` | Armazenamento de anexos compatível com S3 |
 | — | `StarChat.Core` | DTOs e `Result<T>` compartilhados |
 | — | `StarChat.Tests` | Testes de unidade (xUnit) |
@@ -139,6 +139,10 @@ O administrador pode **apagar todo o chat** (mensagens e anexos) pelo botão "Ap
 - Para **promover um usuário que já existe** a administrador principal na primeira subida, coloque o nome dele em `ADMIN_USERNAME`
   e reinicie a API (`docker compose restart starchat.api`). A senha dele não é alterada.
 - Quem se cadastra pela tela nunca vira administrador. O principal pode promover e rebaixar outros administradores pela interface.
+- Pelo botão **Usuários** o administrador vê a lista (com busca) e pode **editar o nome**, **banir/desbanir** e **excluir** usuários.
+  Banido é desconectado na hora e não consegue mais entrar; excluir remove também as mensagens e anexos da pessoa (não tem volta).
+  Ninguém bane ou exclui a própria conta, o administrador principal não pode ser alterado por outros, e os demais administradores
+  só são alterados pelo principal.
 - Deixando `ADMIN_USERNAME` em branco, nenhum administrador é criado.
 - Atualizando de uma versão anterior, o usuário que ainda tem o nome de `ADMIN_USERNAME` vira o administrador principal no primeiro boot.
 

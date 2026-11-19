@@ -8,6 +8,8 @@ namespace StarChat.API.Services
 {
     public class AuthenticateService : IAuthenticateService
     {
+        public const string BannedMessage = "Esta conta foi banida pelo administrador.";
+
         private readonly UserManager<ApplicationUser> _userManager;
         private readonly SignInManager<ApplicationUser> _signInManager;
 
@@ -28,6 +30,14 @@ namespace StarChat.API.Services
                 {
                     var user = await _userManager.FindByNameAsync(userName);
                     return Result<ApplicationUser>.Ok(user!);
+                }
+
+                // Só revela o banimento a quem acerta a senha, para não confirmar que um nome existe.
+                if (result.IsLockedOut)
+                {
+                    var locked = await _userManager.FindByNameAsync(userName);
+                    if (locked != null && UserAdminService.IsBanned(locked) && await _userManager.CheckPasswordAsync(locked, password))
+                        return Result<ApplicationUser>.Fail(BannedMessage);
                 }
 
                 return Result<ApplicationUser>.Fail("Usuário ou senha inválidos");
@@ -75,7 +85,7 @@ namespace StarChat.API.Services
         public async Task<IList<string>?> GetRoles(string userId)
         {
             ApplicationUser? user = await _userManager.FindByIdAsync(userId);
-            return user == null ? null : await _userManager.GetRolesAsync(user);
+            return user == null || UserAdminService.IsBanned(user) ? null : await _userManager.GetRolesAsync(user);
         }
 
         public Task<IList<string>> GetRoles(ApplicationUser user) => _userManager.GetRolesAsync(user);

@@ -1,0 +1,93 @@
+@using StarChat.Core.Data.DTOs.Authentication
+
+<MudDialog>
+    <DialogContent>
+        @if (_loading)
+        {
+            <div class="d-flex justify-center pa-4">
+                <MudProgressCircular Indeterminate="true" Color="Color.Primary" />
+            </div>
+        }
+        else if (_users.Count == 0)
+        {
+            <MudText Typo="Typo.body2">Nenhum usuário encontrado.</MudText>
+        }
+        else
+        {
+            <MudTextField T="string"
+                          @bind-Value="_search"
+                          Immediate="true"
+                          Placeholder="Buscar usuário"
+                          Adornment="Adornment.Start"
+                          AdornmentIcon="@Icons.Material.Filled.Search"
+                          Variant="Variant.Outlined"
+                          Margin="Margin.Dense"
+                          Class="mb-2" />
+
+            <MudList T="string" Dense="true">
+                @foreach (UserSummaryDTO user in Filtered)
+                {
+                    <MudListItem T="string" @key="user.Id">
+                        <div class="d-flex align-center flex-wrap gap-1">
+                            <MudText Typo="Typo.body1" Class="@(user.IsBanned ? "text-decoration-line-through" : null)">@user.UserName</MudText>
+                            @if (user.Id == _selfId)
+                            {
+                                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">Você</MudChip>
+                            }
+                            @if (user.IsMaster)
+                            {
+                                <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Outlined">Principal</MudChip>
+                            }
+                            else if (user.IsAdmin)
+                            {
+                                <MudChip T="string" Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined">Administrador</MudChip>
+                            }
+                            @if (user.IsBanned)
+                            {
+                                <MudChip T="string" Size="Size.Small" Color="Color.Error" Variant="Variant.Filled">Banido</MudChip>
+                            }
+                            <MudSpacer />
+                            @if (CanManage(user))
+                            {
+                                bool busy = _busyId != null;
+                                <MudTooltip Text="Editar nome">
+                                    <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Disabled="busy" OnClick="() => Edit(user)" />
+                                </MudTooltip>
+                                @if (user.IsAdmin)
+                                {
+                                    <MudTooltip Text="Remover admin">
+                                        <MudIconButton Icon="@Icons.Material.Filled.RemoveModerator" Size="Size.Small" Disabled="busy" OnClick="() => Demote(user)" />
+                                    </MudTooltip>
+                                }
+                                else
+                                {
+                                    <MudTooltip Text="Tornar admin">
+                                        <MudIconButton Icon="@Icons.Material.Filled.AddModerator" Size="Size.Small" Disabled="busy" OnClick="() => Promote(user)" />
+                                    </MudTooltip>
+                                }
+                                @if (user.IsBanned)
+                                {
+                                    <MudTooltip Text="Remover banimento">
+                                        <MudIconButton Icon="@Icons.Material.Filled.LockOpen" Size="Size.Small" Color="Color.Success" Disabled="busy" OnClick="() => Unban(user)" />
+                                    </MudTooltip>
+                                }
+                                else
+                                {
+                                    <MudTooltip Text="Banir">
+                                        <MudIconButton Icon="@Icons.Material.Filled.Block" Size="Size.Small" Color="Color.Warning" Disabled="busy" OnClick="() => Ban(user)" />
+                                    </MudTooltip>
+                                }
+                                <MudTooltip Text="Excluir">
+                                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" Disabled="busy" OnClick="() => Delete(user)" />
+                                </MudTooltip>
+                            }
+                        </div>
+                    </MudListItem>
+                }
+            </MudList>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Close">Fechar</MudButton>
+    </DialogActions>
+</MudDialog>

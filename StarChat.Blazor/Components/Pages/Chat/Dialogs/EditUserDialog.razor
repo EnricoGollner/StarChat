@@ -1,0 +1,36 @@
+@using StarChat.Core.Data.DTOs.Authentication
+
+<MudDialog>
+    <DialogContent>
+        <MudTextField @ref="_field"
+                      T="string"
+                      @bind-Value="_userName"
+                      Label="Nome de usuário"
+                      Variant="Variant.Outlined"
+                      Immediate="true"
+                      Counter="UserNameRules.MaxLength"
+                      MaxLength="UserNameRules.MaxLength"
+                      OnKeyDown="HandleKeyDown"
+                      Disabled="_saving" />
+
+        @if (_errors.Count > 0)
+        {
+            <MudAlert Severity="Severity.Error" Class="mt-3 anim-shake">
+                @foreach (string error in _errors)
+                {
+                    <MudText Typo="Typo.body2">@error</MudText>
+                }
+            </MudAlert>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" Disabled="_saving">Cancelar</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Save" Disabled="@(_saving || string.IsNullOrWhiteSpace(_userName))">
+            @if (_saving)
+            {
+                <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />
+            }
+            Salvar
+        </MudButton>
+    </DialogActions>
+</MudDialog>

@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage;
 using MudBlazor;
 using StarChat.Blazor.Services;
 using StarChat.Core.Data.DTOs.Authentication;
@@ -14,6 +15,11 @@ namespace StarChat.Blazor.Components.Pages.Authentication
         [Inject]
         private ISnackbar Snackbar { get; set; } = null!;
 
+        [Inject]
+        private ProtectedLocalStorage Storage { get; set; } = null!;
+
+        private const string RememberKey = "RememberedCredentials";
+        private bool rememberMe;
         private bool _loading = false;
         private List<string> errors = [];
 
@@ -34,9 +40,42 @@ namespace StarChat.Blazor.Components.Pages.Authentication
 
         protected override async Task OnAfterRenderAsync(bool firstRender)
         {
-            if (firstRender)
-                await userNameTextField.FocusAsync();
+            if (!firstRender)
+                return;
+
+            await LoadRememberedCredentialsAsync();
+            await userNameTextField.FocusAsync();
         }
+
+        /// <summary>Preenche o formulário com as credenciais salvas no armazenamento protegido do navegador.</summary>
+        private async Task LoadRememberedCredentialsAsync()
+        {
+            try
+            {
+                var result = await Storage.GetAsync<RememberedCredentials>(RememberKey);
+                if (!result.Success || result.Value is null)
+                    return;
+
+                model.UserName = result.Value.UserName;
+                model.Password = result.Value.Password;
+                rememberMe = true;
+                StateHasChanged();
+            }
+            catch (Exception)
+            {
+                // Dados corrompidos ou indisponíveis: segue com o formulário vazio.
+            }
+        }
+
+        private async Task SaveOrClearRememberedCredentialsAsync()
+        {
+            if (rememberMe)
+                await Storage.SetAsync(RememberKey, new RememberedCredentials(model.UserName, model.Password));
+            else
+                await Storage.DeleteAsync(RememberKey);
+        }
+
+        private sealed record RememberedCredentials(string UserName, string Password);
 
         private async Task LoginUser()
         {
@@ -54,6 +93,7 @@ namespace StarChat.Blazor.Components.Pages.Authentication
                     return;
                 }
 
+                await SaveOrClearRememberedCredentialsAsync();
                 _loading = false;
                 Navigation.NavigateTo("/chat");
             }

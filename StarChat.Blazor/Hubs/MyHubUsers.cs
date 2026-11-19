@@ -35,8 +35,34 @@ namespace StarChat.Blazor.Hubs
             foreach (var (connectionId, user) in _hubUsers)
             {
                 if (user.Id == userId)
-                    _hubUsers[connectionId] = new UserDTO { Id = user.Id, UserName = newUserName };
+                    _hubUsers[connectionId] = new UserDTO { Id = user.Id, UserName = newUserName, IsAdmin = user.IsAdmin };
             }
+        }
+
+        /// <summary>Atualiza o perfil de administrador em todas as conexões do usuário (todas as abas).</summary>
+        public static void SetAdmin(string userId, bool isAdmin)
+        {
+            foreach (var (connectionId, user) in _hubUsers)
+            {
+                if (user.Id == userId)
+                    _hubUsers[connectionId] = new UserDTO { Id = user.Id, UserName = user.UserName, IsAdmin = isAdmin };
+            }
+        }
+
+        /// <summary>Nome atual do usuário nas conexões ativas, ou null se ele não estiver online.</summary>
+        public static string? GetUserName(string userId) => _hubUsers.Values.FirstOrDefault(u => u.Id == userId)?.UserName;
+
+        /// <summary>Remove todas as conexões do usuário (todas as abas). Devolve false se ele não estava online.</summary>
+        public static bool RemoveByUserId(string userId)
+        {
+            bool removed = false;
+            foreach (var (connectionId, user) in _hubUsers)
+            {
+                if (user.Id == userId)
+                    removed |= _hubUsers.TryRemove(connectionId, out _);
+            }
+
+            return removed;
         }
 
         /// <summary>Indica se o usuário ainda tem alguma conexão ativa.</summary>

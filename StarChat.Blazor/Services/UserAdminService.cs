@@ -91,6 +91,48 @@ namespace StarChat.Blazor.Services
             }
         }
 
+        public Task<Result> RenameUserAsync(string userId, string newUserName) =>
+            SendAsync(HttpMethod.Put, $"users/{Uri.EscapeDataString(userId)}", "alterar o usuário", JsonContent.Create(new ChangeUserNameDTO { UserName = newUserName }));
+
+        public Task<Result> BanUserAsync(string userId) =>
+            SendAsync(HttpMethod.Put, $"users/{Uri.EscapeDataString(userId)}/ban", "banir o usuário");
+
+        public Task<Result> UnbanUserAsync(string userId) =>
+            SendAsync(HttpMethod.Delete, $"users/{Uri.EscapeDataString(userId)}/ban", "remover o banimento");
+
+        public Task<Result> DeleteUserAsync(string userId) =>
+            SendAsync(HttpMethod.Delete, $"users/{Uri.EscapeDataString(userId)}", "excluir o usuário");
+
+        /// <summary>Envia a requisição e converte a resposta em Result, repassando os motivos de recusa (400) devolvidos pela API.</summary>
+        private async Task<Result> SendAsync(HttpMethod method, string uri, string action, HttpContent? content = null)
+        {
+            try
+            {
+                using var request = await CreateRequest(method, uri);
+                if (request == null)
+                    return Result.Fail("Usuário não autenticado.");
+
+                request.Content = content;
+                var response = await _httpClient.SendAsync(request);
+
+                if (response.StatusCode == HttpStatusCode.Forbidden)
+                    return Result.Fail("Somente administradores podem gerenciar usuários.");
+                if (response.StatusCode == HttpStatusCode.BadRequest)
+                {
+                    var body = await response.Content.ReadFromJsonAsync<APIResponse<List<string>>>();
+                    return Result.Fail(body?.Data is { Count: > 0 } errors ? errors : [$"Não foi possível {action}."]);
+                }
+                if (!response.IsSuccessStatusCode)
+                    return Result.Fail($"Não foi possível {action}.");
+
+                return Result.Ok();
+            }
+            catch (Exception ex)
+            {
+                return Result.Fail(ex.Message);
+            }
+        }
+
         private async Task<HttpRequestMessage?> CreateRequest(HttpMethod method, string uri)
         {
             string? token = await _tokenProvider.GetTokenAsync();

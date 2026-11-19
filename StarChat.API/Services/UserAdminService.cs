@@ -13,11 +13,20 @@ namespace StarChat.API.Services
         private readonly UserManager<ApplicationUser> _userManager;
         private readonly RoleManager<IdentityRole> _roleManager;
 
-        public UserAdminService(UserManager<ApplicationUser> userManager, RoleManager<IdentityRole> roleManager)
+        private readonly IChatService _chatService;
+
+        /// <summary>Data de fim do bloqueio usada para banir (na prática, para sempre); o bloqueio temporário por senha errada dura minutos.</summary>
+        public static readonly DateTimeOffset BanEnd = new(9000, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+        public UserAdminService(UserManager<ApplicationUser> userManager, RoleManager<IdentityRole> roleManager, IChatService chatService)
         {
             _userManager = userManager;
             _roleManager = roleManager;
+            _chatService = chatService;
         }
+
+        /// <summary>Indica se o bloqueio da conta é um banimento (e não o bloqueio temporário por tentativas de login).</summary>
+        public static bool IsBanned(ApplicationUser user) => user.LockoutEnd is { } end && end >= BanEnd.AddYears(-100);
 
         public async Task<IReadOnlyList<UserSummaryDTO>> ListUsers(CancellationToken cancellationToken = default)
         {
@@ -26,7 +35,7 @@ namespace StarChat.API.Services
 
             List<ApplicationUser> users = await _userManager.Users.OrderBy(u => u.UserName).ToListAsync(cancellationToken);
 
-            return [.. users.Select(u => new UserSummaryDTO { Id = u.Id, UserName = u.UserName ?? string.Empty, IsAdmin = adminIds.Contains(u.Id), IsMaster = masterIds.Contains(u.Id) })];
+            return [.. users.Select(u => new UserSummaryDTO { Id = u.Id, UserName = u.UserName ?? string.Empty, IsAdmin = adminIds.Contains(u.Id), IsMaster = masterIds.Contains(u.Id), IsBanned = IsBanned(u) })];
         }
 
         public async Task<Result> PromoteToAdmin(string userId)
@@ -63,6 +72,95 @@ namespace StarChat.API.Services
 
             IdentityResult result = await _userManager.RemoveFromRoleAsync(user, AppRoles.Admin);
             return result.Succeeded ? Result.Ok() : Result.Fail(result.Errors.Select(e => e.Description));
+        }
+
+        public async Task<Result> RenameUser(string actorId, string userId, string newUserName)
+        {
+            string userName = UserNameRules.Normalize(newUserName);
+            if (userName.Length == 0)
+                return Result.Fail("O nome de usuário é obrigatório");
+            if (userName.Length > UserNameRules.MaxLength)
+                return Result.Fail(UserNameRules.MaxLengthError);
+
+            (ApplicationUser? user, Result? denied) = await FindTarget(actorId, userId, allowSelf: true);
+            if (denied != null)
+                return denied;
+
+            if (user!.UserName == userName)
+                return Result.Ok();
+
+            IdentityResult result = await _userManager.SetUserNameAsync(user, userName);
+            return result.Succeeded ? Result.Ok() : Result.Fail(result.Errors.Select(e => e.Description));
+        }
+
+        public async Task<Result> BanUser(string actorId, string userId)
+        {
+            (ApplicationUser? user, Result? denied) = await FindTarget(actorId, userId, allowSelf: false);
+            if (denied != null)
+                return denied;
+
+            IdentityResult enabled = await _userManager.SetLockoutEnabledAsync(user!, true);
+            if (!enabled.Succeeded)
+                return Result.Fail(enabled.Errors.Select(e => e.Description));
+
+            IdentityResult result = await _userManager.SetLockoutEndDateAsync(user!, BanEnd);
+            return result.Succeeded ? Result.Ok() : Result.Fail(result.Errors.Select(e => e.Description));
+        }
+
+        public async Task<Result> UnbanUser(string actorId, string userId)
+        {
+            (ApplicationUser? user, Result? denied) = await FindTarget(actorId, userId, allowSelf: false);
+            if (denied != null)
+                return denied;
+
+            IdentityResult result = await _userManager.SetLockoutEndDateAsync(user!, null);
+            if (result.Succeeded)
+                await _userManager.ResetAccessFailedCountAsync(user!);
+
+            return result.Succeeded ? Result.Ok() : Result.Fail(result.Errors.Select(e => e.Description));
+        }
+
+        public async Task<Result> DeleteUser(string actorId, string userId, CancellationToken cancellationToken = default)
+        {
+            (ApplicationUser? user, Result? denied) = await FindTarget(actorId, userId, allowSelf: false);
+            if (denied != null)
+                return denied;
+
+            // As mensagens têm FK restritiva para o usuário: saem primeiro (junto com os anexos no storage).
+            await _chatService.DeleteMessagesByUser(user!.Id, cancellationToken);
+
+            IdentityResult result = await _userManager.DeleteAsync(user);
+            return result.Succeeded ? Result.Ok() : Result.Fail(result.Errors.Select(e => e.Description));
+        }
+
+        /// <summary>
+        /// Localiza o usuário alvo e aplica as regras de hierarquia: o principal só é alterado por ele mesmo (e nunca banido/excluído),
+        /// outros administradores só pelo principal, e ninguém bane ou exclui a si mesmo.
+        /// </summary>
+        private async Task<(ApplicationUser? User, Result? Denied)> FindTarget(string actorId, string userId, bool allowSelf)
+        {
+            ApplicationUser? user = await _userManager.FindByIdAsync(userId);
+            if (user == null)
+                return (null, Result.Fail("Usuário não encontrado."));
+
+            bool self = user.Id == actorId;
+            if (self && !allowSelf)
+                return (null, Result.Fail("Você não pode fazer isso com a sua própria conta."));
+
+            if (self)
+                return (user, null);
+
+            if (await _userManager.IsInRoleAsync(user, AppRoles.MasterAdmin))
+                return (null, Result.Fail("O administrador principal não pode ser alterado."));
+
+            if (await _userManager.IsInRoleAsync(user, AppRoles.Admin))
+            {
+                ApplicationUser? actor = await _userManager.FindByIdAsync(actorId);
+                if (actor == null || !await _userManager.IsInRoleAsync(actor, AppRoles.MasterAdmin))
+                    return (null, Result.Fail("Somente o administrador principal pode alterar outro administrador."));
+            }
+
+            return (user, null);
         }
     }
 }

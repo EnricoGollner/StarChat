@@ -43,7 +43,7 @@ namespace StarChat.API.Extensions
                         var authentication = context.HttpContext.RequestServices.GetRequiredService<IAuthenticateService>();
 
                         if (!await SyncRolesAsync(context.Principal, authentication.GetRoles))
-                            context.Fail("Usuário não existe mais.");
+                            context.Fail("Usuário não existe mais ou foi banido.");
                     }
                 };
             });
@@ -52,7 +52,7 @@ namespace StarChat.API.Extensions
         }
 
         /// <summary>
-        /// Troca os papéis do token pelos papéis atuais do banco. Retorna false quando o usuário não existe mais.
+        /// Troca os papéis do token pelos papéis atuais do banco. Retorna false quando o usuário não existe mais ou foi banido.
         /// </summary>
         public static async Task<bool> SyncRolesAsync(ClaimsPrincipal? principal, Func<string, Task<IList<string>?>> getRoles)
         {

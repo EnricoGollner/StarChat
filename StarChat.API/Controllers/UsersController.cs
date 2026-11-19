@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using System.Security.Claims;
 using StarChat.API.Services.Interfaces;
 using StarChat.Core;
 using StarChat.Core.Data.DTOs;
@@ -41,5 +42,37 @@ namespace StarChat.API.Controllers
 
             return Ok(new APIResponse<object> { Message = "Perfil de administrador removido" });
         }
+
+        /// <summary>Troca o nome de um usuário.</summary>
+        [HttpPut("{id}")]
+        public async Task<IActionResult> Rename(string id, [FromBody] ChangeUserNameDTO dto)
+        {
+            if (!ModelState.IsValid)
+                return BadRequest(new APIResponse<List<string>> { Message = "Dados inválidos", Data = ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage).ToList() });
+
+            return ToResponse(await userAdmin.RenameUser(CurrentUserId, id, dto.UserName), "Erro ao alterar o usuário", "Usuário alterado");
+        }
+
+        /// <summary>Bane o usuário.</summary>
+        [HttpPut("{id}/ban")]
+        public async Task<IActionResult> Ban(string id) =>
+            ToResponse(await userAdmin.BanUser(CurrentUserId, id), "Erro ao banir usuário", "Usuário banido");
+
+        /// <summary>Remove o banimento do usuário.</summary>
+        [HttpDelete("{id}/ban")]
+        public async Task<IActionResult> Unban(string id) =>
+            ToResponse(await userAdmin.UnbanUser(CurrentUserId, id), "Erro ao remover o banimento", "Banimento removido");
+
+        /// <summary>Exclui o usuário e as mensagens dele.</summary>
+        [HttpDelete("{id}")]
+        public async Task<IActionResult> Delete(string id, CancellationToken cancellationToken) =>
+            ToResponse(await userAdmin.DeleteUser(CurrentUserId, id, cancellationToken), "Erro ao excluir usuário", "Usuário excluído");
+
+        private string CurrentUserId => User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
+
+        private IActionResult ToResponse(Result result, string errorMessage, string okMessage) =>
+            result.Success
+                ? Ok(new APIResponse<object> { Message = okMessage })
+                : BadRequest(new APIResponse<List<string>> { Message = errorMessage, Data = result.Errors.ToList() });
     }
 }

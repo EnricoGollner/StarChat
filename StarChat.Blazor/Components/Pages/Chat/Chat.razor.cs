@@ -71,6 +71,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
             ChatService.OnChatCleared += OnChatCleared;
             ChatService.OnRolesChanged += OnRolesChanged;
             ChatService.OnUserRenamed += OnUserRenamed;
+            ChatService.OnAccountRemoved += OnAccountRemoved;
 
             authState = await AuthStateProvider.GetAuthenticationStateAsync();
             _isAdmin = authState.User.IsInRole(StarChat.Core.AppRoles.Admin);
@@ -80,6 +81,9 @@ namespace StarChat.Blazor.Components.Pages.Chat
                 Id = authState.User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? string.Empty,
                 UserName = authState.User.Identity?.Name ?? "Não identificado"
             };
+
+            // O nome no token fica desatualizado se um administrador renomeou o usuário.
+            currentUser.UserName = await ChatService.GetCurrentUserNameAsync() ?? currentUser.UserName;
 
             string? token = await TokenProvider.GetTokenAsync();
             var result = await ChatService.GetMessages(token);
@@ -186,6 +190,14 @@ namespace StarChat.Blazor.Components.Pages.Chat
             InvokeAsync(StateHasChanged);
         }
 
+        /// <summary>Conta excluída ou banida por um administrador: encerra a sessão e volta para o login.</summary>
+        private void OnAccountRemoved(string reason) => InvokeAsync(async () =>
+        {
+            Snackbar.Add(reason, Severity.Error);
+            await AuthService.LogoutAsync();
+            Navigation.NavigateTo("/");
+        });
+
         private async Task ShowChangeUserNameDialog()
         {
             var dialog = await DialogService.ShowAsync<ChangeUserNameDialog>(
@@ -222,11 +234,11 @@ namespace StarChat.Blazor.Components.Pages.Chat
             return initials.ToString().ToUpper();
         }
 
-        private async Task ShowManageAdminsDialog()
+        private async Task ShowManageUsersDialog()
         {
-            await DialogService.ShowAsync<ManageAdminsDialog>(
-                "Administradores",
-                new DialogOptions { CloseOnEscapeKey = true, CloseButton = true, MaxWidth = MaxWidth.Small, FullWidth = true });
+            await DialogService.ShowAsync<ManageUsersDialog>(
+                "Usuários",
+                new DialogOptions { CloseOnEscapeKey = true, CloseButton = true, MaxWidth = MaxWidth.Medium, FullWidth = true });
         }
 
         private async Task LoadOlderMessages()
@@ -505,6 +517,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
             ChatService.OnChatCleared -= OnChatCleared;
             ChatService.OnRolesChanged -= OnRolesChanged;
             ChatService.OnUserRenamed -= OnUserRenamed;
+            ChatService.OnAccountRemoved -= OnAccountRemoved;
 
             await ChatService.DisposeAsync();
         }

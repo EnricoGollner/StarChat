@@ -29,6 +29,8 @@ namespace StarChat.Blazor.Services
         public event Action? OnRolesChanged;
         /// <summary>Usuário trocou de nome: id, nome antigo e nome novo.</summary>
         public event Action<string, string, string>? OnUserRenamed;
+        /// <summary>A conta do usuário atual foi excluída ou banida por um administrador (recebe o motivo).</summary>
+        public event Action<string>? OnAccountRemoved;
 
         public ICollection<UserDTO> ConnectedUsers => MyHubUsers.GetAllUsers();
 
@@ -79,6 +81,10 @@ namespace StarChat.Blazor.Services
             {
                 OnRolesChanged?.Invoke();
             });
+
+            _hubConnection.On<string>("AccountRemoved", reason => OnAccountRemoved?.Invoke(reason));
+
+            _hubConnection.On("AdminsChanged", () => OnStateChanged?.Invoke());
 
             _hubConnection.On<string, string, string>("UserRenamed", (userId, oldName, newName) =>
             {
@@ -271,6 +277,38 @@ namespace StarChat.Blazor.Services
         {
             if (_hubConnection?.State == HubConnectionState.Connected)
                 await _hubConnection.InvokeAsync("UserRenamed");
+        }
+
+        /// <summary>Nome atual do usuário na API (o token pode estar desatualizado após uma troca feita por um administrador).</summary>
+        public async Task<string?> GetCurrentUserNameAsync()
+        {
+            try
+            {
+                string? token = await GetValidTokenAsync();
+                if (token == null)
+                    return null;
+
+                using var request = new HttpRequestMessage(HttpMethod.Get, "auth/me");
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+                var response = await _httpClient.SendAsync(request);
+                if (!response.IsSuccessStatusCode)
+                    return null;
+
+                var body = await response.Content.ReadFromJsonAsync<APIResponse<UserDTO>>();
+                return body?.Data?.UserName;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        /// <summary>Avisa o hub de que um administrador alterou o usuário (renomeou, baniu ou excluiu), para refletir ao vivo.</summary>
+        public async Task NotifyUserChangedAsync(string userId)
+        {
+            if (_hubConnection?.State == HubConnectionState.Connected)
+                await _hubConnection.InvokeAsync("NotifyUserChanged", userId);
         }
 
         public async Task NotifyRolesChangedAsync(string userId)

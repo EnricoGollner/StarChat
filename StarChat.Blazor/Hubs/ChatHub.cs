@@ -66,6 +66,123 @@ namespace StarChat.Blazor.Hubs
         public async Task NotifyRolesChanged(string userId)
         {
             await Clients.User(userId).SendAsync("RolesChanged");
+
+            // Confirma na API (com o token do administrador que chamou) o perfil atual e atualiza a estrela para todos.
+            bool? isAdmin = await FetchIsAdminAsync(userId);
+            if (isAdmin.HasValue)
+            {
+                MyHubUsers.SetAdmin(userId, isAdmin.Value);
+                await Clients.All.SendAsync("AdminsChanged");
+            }
+        }
+
+        /// <summary>
+        /// Aplica ao vivo uma alteração feita por um administrador em outro usuário: se ele foi banido ou excluído, é desconectado
+        /// (e avisado); se foi renomeado, todos veem o nome novo. O estado real é lido da API, nunca do cliente.
+        /// </summary>
+        [Authorize(Roles = StarChat.Core.AppRoles.Admin, AuthenticationSchemes = JwtBearerDefaults.AuthenticationScheme)]
+        public async Task NotifyUserChanged(string userId)
+        {
+            HttpClient client = httpClientFactory.CreateClient("BaseClient");
+            client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", GetAccessToken());
+
+            var response = await client.GetAsync("users");
+            if (!response.IsSuccessStatusCode)
+                throw new HubException("Não foi possível confirmar a alteração do usuário.");
+
+            var body = await response.Content.ReadFromJsonAsync<StarChat.Core.Data.DTOs.APIResponse<List<UserSummaryDTO>>>();
+            UserSummaryDTO? target = body?.Data?.FirstOrDefault(u => u.Id == userId);
+            string? previousName = MyHubUsers.GetUserName(userId);
+
+            if (target == null || target.IsBanned)
+            {
+                await Clients.User(userId).SendAsync("AccountRemoved", target == null
+                    ? "Sua conta foi excluída pelo administrador."
+                    : "Sua conta foi banida pelo administrador.");
+
+                if (MyHubUsers.RemoveByUserId(userId) && previousName != null)
+                    await Clients.All.SendAsync("UserConnection", previousName, false);
+
+                return;
+            }
+
+            if (previousName != null && previousName != target.UserName)
+            {
+                MyHubUsers.Rename(userId, target.UserName);
+                await Clients.All.SendAsync("UserRenamed", userId, previousName, target.UserName);
+            }
+        }
+
+        /// <summary>Consulta na API se o usuário é administrador. Só funciona com o token de um administrador.</summary>
+        private async Task<bool?> FetchIsAdminAsync(string userId)
+        {
+            try
+            {
+                HttpClient client = httpClientFactory.CreateClient("BaseClient");
+                client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", GetAccessToken());
+
+                var response = await client.GetAsync("users");
+                if (!response.IsSuccessStatusCode)
+                    return null;
+
+                var body = await response.Content.ReadFromJsonAsync<StarChat.Core.Data.DTOs.APIResponse<List<UserSummaryDTO>>>();
+                return body?.Data?.FirstOrDefault(u => u.Id == userId)?.IsAdmin;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Nome atual do usuário conectado, lido da API (o token pode ter o nome antigo). Recusa a conexão quando a API
+        /// rejeita o token, o que acontece com conta excluída ou banida. Se a API estiver fora do ar, segue com o nome do token.
+        /// </summary>
+        private async Task<string?> FetchCurrentUserNameAsync()
+        {
+            HttpResponseMessage response;
+            try
+            {
+                HttpClient client = httpClientFactory.CreateClient("BaseClient");
+                client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", GetAccessToken());
+                response = await client.GetAsync("auth/me");
+            }
+            catch (HttpRequestException)
+            {
+                return null;
+            }
+
+            if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+                throw new HubException("Sua conta foi excluída ou banida.");
+
+            if (!response.IsSuccessStatusCode)
+                return null;
+
+            var body = await response.Content.ReadFromJsonAsync<StarChat.Core.Data.DTOs.APIResponse<UserDTO>>();
+            return body?.Data?.UserName;
+        }
+
+        /// <summary>Consulta na API o perfil do próprio usuário conectado (o token do hub pode estar desatualizado).</summary>
+        private async Task<bool> FetchOwnIsAdminAsync()
+        {
+            try
+            {
+                HttpClient client = httpClientFactory.CreateClient("BaseClient");
+                client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", GetAccessToken());
+
+                var response = await client.GetAsync("auth/roles");
+                if (response.IsSuccessStatusCode)
+                {
+                    var body = await response.Content.ReadFromJsonAsync<StarChat.Core.Data.DTOs.APIResponse<List<string>>>();
+                    return body?.Data?.Contains(StarChat.Core.AppRoles.Admin) == true;
+                }
+            }
+            catch
+            {
+                // Cai para o papel presente no token.
+            }
+
+            return Context.User?.IsInRole(StarChat.Core.AppRoles.Admin) == true;
         }
 
         /// <summary>
@@ -105,8 +222,10 @@ namespace StarChat.Blazor.Hubs
         public async Task JoinChat(UserDTO user)
         {
             UserDTO authenticated = GetAuthenticatedUser();
+            authenticated.UserName = await FetchCurrentUserNameAsync() ?? authenticated.UserName;
 
             bool alreadyOnline = MyHubUsers.IsOnline(authenticated.Id);
+            authenticated.IsAdmin = await FetchOwnIsAdminAsync();
             MyHubUsers.AddUser(Context.ConnectionId, authenticated);
 
             if (!alreadyOnline)

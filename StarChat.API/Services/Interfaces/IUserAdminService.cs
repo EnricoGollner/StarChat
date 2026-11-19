@@ -13,5 +13,20 @@ namespace StarChat.API.Services.Interfaces
 
         /// <summary>Remove o perfil de administrador. O administrador principal (papel MasterAdmin) nunca pode ser rebaixado.</summary>
         Task<Result> DemoteFromAdmin(string userId);
+
+        /// <summary>
+        /// Troca o nome de outro usuário. O administrador principal só pode ser renomeado por ele mesmo e
+        /// os demais administradores só pelo administrador principal.
+        /// </summary>
+        Task<Result> RenameUser(string actorId, string userId, string newUserName);
+
+        /// <summary>Bane o usuário: ele deixa de conseguir entrar e usar a API. Não vale para si mesmo nem para o principal.</summary>
+        Task<Result> BanUser(string actorId, string userId);
+
+        /// <summary>Remove o banimento do usuário.</summary>
+        Task<Result> UnbanUser(string actorId, string userId);
+
+        /// <summary>Exclui o usuário e todas as mensagens e anexos dele. Não vale para si mesmo nem para o principal.</summary>
+        Task<Result> DeleteUser(string actorId, string userId, CancellationToken cancellationToken = default);
     }
 }

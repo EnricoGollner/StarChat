@@ -14,8 +14,8 @@
         @if (IsAdmin)
         {
             <MudSpacer />
-            <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" StartIcon="@Icons.Material.Filled.AdminPanelSettings"
-                       OnClick="ShowManageAdminsDialog" Class="align-self-center mr-2">Administradores</MudButton>
+            <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" StartIcon="@Icons.Material.Filled.ManageAccounts"
+                       OnClick="ShowManageUsersDialog" Class="align-self-center mr-2">Usuários</MudButton>
             <MudButton Variant="Variant.Outlined" Color="Color.Error" Size="Size.Small" StartIcon="@Icons.Material.Filled.DeleteSweep"
                        OnClick="ClearChat" Class="align-self-center">Apagar chat</MudButton>
         }
@@ -242,6 +242,12 @@
                             <MudText Typo="Typo.body2" Class="@(GetUserChipClass(user.Id))">
                                 @user.UserName @(user.Id == currentUser!.Id ? "(Você)" : "")
                             </MudText>
+                            @if (user.IsAdmin)
+                            {
+                                <MudTooltip Text="Administrador">
+                                    <MudIcon Icon="@Icons.Material.Filled.Star" Color="Color.Warning" Size="Size.Small" Class="ms-1" />
+                                </MudTooltip>
+                            }
                         </div>
                     }
                 }
@@ -254,6 +260,12 @@
             <MudPaper Class="pa-3 mt-2 anim-fade-up anim-delay-2" Elevation="2">
                 <MudText Typo="Typo.body2" Class="text-muted">
                     Logado como: <strong class="user-name" @key="currentUser!.UserName">@currentUser!.UserName</strong>
+                    @if (IsAdmin)
+                    {
+                        <MudTooltip Text="Administrador">
+                            <MudIcon Icon="@Icons.Material.Filled.Star" Color="Color.Warning" Size="Size.Small" Class="ms-1" />
+                        </MudTooltip>
+                    }
                 </MudText>
                 <div class="d-flex flex-wrap gap-2 mt-2">
                     <MudButton Variant="Variant.Text"
