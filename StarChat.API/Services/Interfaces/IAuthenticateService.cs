@@ -15,6 +15,5 @@ namespace StarChat.API.Services.Interfaces
         Task<Result<ApplicationUser>> UpdateProfile(string userId, string newUserName, string newDisplayName);
         /// <summary>Usuário atual pelo id, ou null quando não existe mais.</summary>
         Task<ApplicationUser?> GetUser(string userId);
-        Task Logout();
     }
 }

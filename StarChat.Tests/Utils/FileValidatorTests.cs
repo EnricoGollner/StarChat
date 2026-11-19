@@ -24,6 +24,7 @@ namespace StarChat.Tests.Utils
         [Theory]
         [InlineData("a.jpg", "image/jpeg")]
         [InlineData("a.jpeg", "image/jpg")]
+        [InlineData("a.JFIF", "image/pjpeg")]
         public async Task Jpeg_valido_passa(string name, string mime) =>
             Assert.Null(await FileValidator.ValidateAsync(CreateFile(name, mime, JpgHeader), default));
 

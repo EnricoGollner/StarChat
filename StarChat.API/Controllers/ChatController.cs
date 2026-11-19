@@ -1,5 +1,4 @@
 ﻿using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.AspNetCore.Mvc;
 using StarChat.API.Data.Entities.Chat;
 using StarChat.API.Services;
@@ -7,7 +6,6 @@ using StarChat.API.Services.Interfaces;
 using StarChat.API.Utils;
 using StarChat.Core;
 using StarChat.Core.Data.DTOs;
-using StarChat.Core.Data.DTOs.Chat;
 using StarChat.Core.Entities;
 using System.Security.Claims;
 
@@ -29,12 +27,12 @@ namespace StarChat.API.Controllers
             if (string.IsNullOrWhiteSpace(textMessage) && files.Count == 0)
                 return BadRequest(APIResponse<object>.Fail("Mensagem vazia e sem anexos."));
 
-            if (files.Count > 10)
-                return BadRequest(APIResponse<object>.Fail("Máximo de 10 anexos por mensagem."));
+            if (files.Count > AttachmentRules.MaxFiles)
+                return BadRequest(APIResponse<object>.Fail($"Máximo de {AttachmentRules.MaxFiles} anexos por mensagem."));
 
-            if (files.Any(file => file.Length > 10_485_760))
+            if (files.Any(file => file.Length > AttachmentRules.MaxFileSizeBytes))
                 return BadRequest(APIResponse<object>.Fail(
-                    "Um ou mais anexos excedem o tamanho máximo permitido de 10 MB."
+                    $"Um ou mais anexos excedem o tamanho máximo permitido de {AttachmentRules.MaxFileSizeMb} MB."
                 ));
 
             foreach (IFormFile file in files)

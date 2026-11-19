@@ -2,6 +2,7 @@
 using Microsoft.AspNetCore.Components.Forms;
 using MudBlazor;
 using StarChat.Blazor.Data.Entity;
+using StarChat.Core;
 
 namespace StarChat.Blazor.Components.Pages.Chat.Dialogs
 {
@@ -14,11 +15,9 @@ namespace StarChat.Blazor.Components.Pages.Chat.Dialogs
         [Parameter]
         public IReadOnlyList<UploadAttachment> Initial { get; set; } = [];
 
-        public const int MaxFiles = 10;
-
         /// <summary>Descrições dos arquivos recusados na última seleção (texto puro, renderizado com encoding pelo Razor).</summary>
         private readonly List<string> _invalidFiles = [];
-        /// <summary>Indica se a última seleção ultrapassou o limite de <see cref="MaxFiles"/> arquivos.</summary>
+        /// <summary>Indica se a última seleção ultrapassou o limite de <see cref="AttachmentRules.MaxFiles"/> arquivos.</summary>
         private bool _limitReached;
         private bool HasError => _invalidFiles.Count != 0 || _limitReached;
         private const string DefaultDragClass = "relative rounded-lg border-2 border-dashed pa-4 mt-4 mud-width-full mud-height-full";
@@ -26,28 +25,10 @@ namespace StarChat.Blazor.Components.Pages.Chat.Dialogs
         private readonly List<UploadAttachment> _selectedAttachments = [];
         private MudFileUpload<IReadOnlyList<IBrowserFile>>? _attachmentUpload;
 
-        private const long MaxFileSize = 10_485_760; // 10 MB
-
         protected override void OnInitialized() => _selectedAttachments.AddRange(Initial);
 
         private Task OpenFilePickerAsync()
             => _attachmentUpload?.OpenFilePickerAsync() ?? Task.CompletedTask;
-
-        private static readonly HashSet<string> _allowedTypes = [
-            "image/png",
-            "image/jpeg",
-            "image/pjpeg",
-            "image/jfif",
-            "image/svg+xml",
-            "application/pdf",
-            "application/zip",
-            "application/vnd.rar",
-            "application/x-rar-compressed",
-            "application/octet-stream"
-        ];
-        private static readonly HashSet<string> _allowedExtensions = [
-            ".png", ".jpg", ".jpeg", ".jfif", ".svg", ".pdf", ".zip", ".rar"
-        ];
 
         private async Task OnFilesChanged(InputFileChangeEventArgs e)
         {
@@ -63,19 +44,20 @@ namespace StarChat.Blazor.Components.Pages.Chat.Dialogs
                 if (existingFileNames.Contains(file.Name))
                     continue;
 
-                if (_selectedAttachments.Count >= MaxFiles)
+                if (_selectedAttachments.Count >= AttachmentRules.MaxFiles)
                 {
                     _limitReached = true;
                     break;
                 }
 
-                if (!IsValidFile(file))
+                string? invalidReason = GetInvalidFileReason(file);
+                if (invalidReason != null)
                 {
-                    _invalidFiles.Add(GetInvalidFileReason(file));
+                    _invalidFiles.Add(invalidReason);
                     continue;
                 }
 
-                using var stream = file.OpenReadStream(10_485_760);
+                using var stream = file.OpenReadStream(AttachmentRules.MaxFileSizeBytes);
                 using var ms = new MemoryStream();
 
                 await stream.CopyToAsync(ms);
@@ -97,30 +79,22 @@ namespace StarChat.Blazor.Components.Pages.Chat.Dialogs
             _limitReached = false;
         }
 
-        private string GetInvalidFileReason(IBrowserFile file)
+        private static string? GetInvalidFileReason(IBrowserFile file)
         {
             var reasons = new List<string>();
 
-            if (file.Size > MaxFileSize)
-                reasons.Add("maior que 10 MB");
+            if (file.Size > AttachmentRules.MaxFileSizeBytes)
+                reasons.Add($"maior que {AttachmentRules.MaxFileSizeMb} MB");
 
-            var extension = Path.GetExtension(file.Name).ToLowerInvariant();
-            if (!_allowedExtensions.Contains(extension))
+            var extension = Path.GetExtension(file.Name);
+            if (!AttachmentRules.IsExtensionAllowed(extension))
                 reasons.Add("extensão não permitida");
-            else if (!_allowedTypes.Contains(file.ContentType))
+            else if (!AttachmentRules.IsContentTypeAllowed(extension, file.ContentType))
                 reasons.Add("tipo MIME não permitido");
 
-            return reasons.Any()
+            return reasons.Count > 0
                 ? $"{file.Name} ({string.Join(", ", reasons)})"
-                : file.Name;
-        }
-
-        bool IsValidFile(IBrowserFile file)
-        {
-            var extension = Path.GetExtension(file.Name).ToLowerInvariant();
-
-            return _allowedTypes.Contains(file.ContentType)
-                   && _allowedExtensions.Contains(extension) && file.Size <= MaxFileSize;
+                : null;
         }
 
         private void RemoveAttachment(UploadAttachment attachment)

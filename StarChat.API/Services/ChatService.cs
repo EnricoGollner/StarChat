@@ -1,7 +1,4 @@
-﻿using Microsoft.AspNetCore.Components.Forms;
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
+﻿using Microsoft.EntityFrameworkCore;
 using StarChat.API.Data;
 using StarChat.API.Data.Entities.Chat;
 using StarChat.API.Data.Entities.Chat.Enums;
@@ -9,10 +6,8 @@ using StarChat.API.Services.Interfaces;
 using StarChat.API.Utils;
 using StarChat.Core;
 using StarChat.Core.Data.DTOs;
-using StarChat.Core.Data.DTOs.Chat;
 using StarChat.Core.Entities;
 using System.Collections.Concurrent;
-using System.Net.Mime;
 
 namespace StarChat.API.Services
 {

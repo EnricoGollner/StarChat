@@ -1,3 +1,4 @@
+﻿using StarChat.Core;
 using System.Text;
 
 namespace StarChat.API.Utils
@@ -7,21 +8,6 @@ namespace StarChat.API.Utils
     /// </summary>
     public static class FileValidator
     {
-        private const string Zip = "application/zip";
-        private const string Octet = "application/octet-stream";
-
-        private static readonly Dictionary<string, string[]> AllowedMimeTypesByExtension = new(StringComparer.OrdinalIgnoreCase)
-        {
-            [".png"] = ["image/png"],
-            [".jpg"] = ["image/jpeg", "image/jpg"],
-            [".jpeg"] = ["image/jpeg", "image/jpg"],
-            [".jfif"] = ["image/jpeg", "image/jpg", "image/pjpeg", "image/jfif"],
-            [".svg"] = ["image/svg+xml"],
-            [".pdf"] = ["application/pdf"],
-            [".zip"] = [Zip, "application/x-zip-compressed", Octet],
-            [".rar"] = ["application/vnd.rar", "application/x-rar-compressed", "application/rar", Octet],
-        };
-
         private static readonly Dictionary<string, byte[][]> Signatures = new(StringComparer.OrdinalIgnoreCase)
         {
             [".png"] = [[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]],
@@ -40,17 +26,15 @@ namespace StarChat.API.Utils
             "<script", "javascript:", "<foreignObject", "<use", "<animate", "<set", "<iframe", "<embed", "<object", "&#", "<!ENTITY",
         ];
 
-        public static string AllowedExtensionsDescription => "PNG, JPG, JFIF, SVG, PDF, ZIP, RAR";
-
         /// <returns>Mensagem de erro, ou null quando o arquivo é válido.</returns>
         public static async Task<string?> ValidateAsync(IFormFile file, CancellationToken cancellationToken)
         {
             string extension = Path.GetExtension(file.FileName);
 
-            if (!AllowedMimeTypesByExtension.TryGetValue(extension, out string[]? mimeTypes))
-                return $"'{file.FileName}': tipo de arquivo não permitido (permitidos: {AllowedExtensionsDescription}).";
+            if (!AttachmentRules.IsExtensionAllowed(extension))
+                return $"'{file.FileName}': tipo de arquivo não permitido (permitidos: {AttachmentRules.AllowedExtensionsDescription}).";
 
-            if (!mimeTypes.Contains(file.ContentType, StringComparer.OrdinalIgnoreCase))
+            if (!AttachmentRules.IsContentTypeAllowed(extension, file.ContentType))
                 return $"'{file.FileName}': o tipo MIME '{file.ContentType}' não corresponde à extensão.";
 
             if (file.Length == 0)
