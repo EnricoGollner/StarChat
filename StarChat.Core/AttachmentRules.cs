@@ -15,6 +15,7 @@ namespace StarChat.Core
             [".jpg"] = ["image/jpeg", "image/jpg"],
             [".jpeg"] = ["image/jpeg", "image/jpg"],
             [".jfif"] = ["image/jpeg", "image/jpg", "image/pjpeg", "image/jfif"],
+            [".gif"] = ["image/gif"],
             [".svg"] = ["image/svg+xml"],
             [".pdf"] = ["application/pdf"],
             [".zip"] = ["application/zip", "application/x-zip-compressed", "application/octet-stream"],

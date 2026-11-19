@@ -74,11 +74,12 @@ namespace StarChat.Blazor.Components.Pages.Chat
                         "image/jpeg" or "image/jpg" => ".jpg",
                         "image/jfif" or "image/pjpeg" => ".jfif",
                         "image/svg+xml" => ".svg",
+                        "image/gif" => ".gif",
                         _ => null
                     };
                     if (extension == null || !AttachmentRules.IsContentTypeAllowed(extension, image.ContentType))
                     {
-                        Snackbar.Add("Formato de imagem não aceito. Use PNG, JPEG, JFIF ou SVG.", Severity.Warning);
+                        Snackbar.Add("Formato de imagem não aceito. Use PNG, JPEG, JFIF, GIF ou SVG.", Severity.Warning);
                         continue;
                     }
 
