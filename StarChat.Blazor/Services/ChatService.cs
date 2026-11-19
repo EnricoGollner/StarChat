@@ -344,6 +344,7 @@ namespace StarChat.Blazor.Services
             DisplayName = message.DisplayName,
             Text = message.Text,
             IsSticker = message.IsSticker,
+            ReplyTo = message.ReplyTo,
             Attachments = message.Attachments.Select(a => new ChatMessageAttachment
             {
                 Id = a.Id,

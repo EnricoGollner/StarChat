@@ -22,7 +22,7 @@ namespace StarChat.API.Controllers
         [ProducesResponseType<APIResponse<object>>(StatusCodes.Status429TooManyRequests)]
         public async Task<ActionResult<APIResponse<object>>> SaveMessage(
             [FromForm] string? textMessage, [FromForm] List<IFormFile> files, CancellationToken cancellationToken,
-            [FromForm] bool isSticker = false)
+            [FromForm] bool isSticker = false, [FromForm] long? replyToMessageId = null)
         {
             var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
 
@@ -52,7 +52,8 @@ namespace StarChat.API.Controllers
                     return BadRequest(APIResponse<object>.Fail(validationError));
             }
 
-            var result = await chatService.SaveMessage(userId, isSticker ? null : textMessage, files, cancellationToken, isSticker);
+            var result = await chatService.SaveMessage(
+                userId, isSticker ? null : textMessage, files, cancellationToken, isSticker, replyToMessageId);
 
             if (!result.Success)
                 return BadRequest(APIResponse<object>.Fail(result.Errors[0]));

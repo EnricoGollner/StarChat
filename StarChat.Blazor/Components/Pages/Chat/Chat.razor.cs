@@ -56,6 +56,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
         private const string MessageInputId = "chat-message-input";
         private const int MaxMessageLength = 1000;
         private string messageInput = string.Empty;
+        private ChatMessage? _replyTarget;
         private List<UploadAttachment> selectedFiles = [];
         private bool _recordingAudio;
 
@@ -238,6 +239,12 @@ namespace StarChat.Blazor.Components.Pages.Chat
         public void OnMessageDeleted(long messageId) => InvokeAsync(() =>
         {
             Messages.RemoveAll(m => m.Id == messageId);
+            foreach (ChatMessage message in Messages.Where(m => m.ReplyTo?.Id == messageId))
+                message.ReplyTo = null;
+
+            if (_replyTarget?.Id == messageId)
+                _replyTarget = null;
+
             BuildChatGroups();
             StateHasChanged();
         });
@@ -245,6 +252,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
         public void OnChatCleared() => InvokeAsync(() =>
         {
             Messages.Clear();
+            _replyTarget = null;
             hasMoreMessages = false;
             BuildChatGroups();
             StateHasChanged();
@@ -285,6 +293,12 @@ namespace StarChat.Blazor.Components.Pages.Chat
         {
             foreach (ChatMessage message in Messages.Where(m => m.UserId == userId))
                 message.DisplayName = newName;
+
+            foreach (ChatMessage message in Messages)
+            {
+                if (message.ReplyTo is { } reference && reference.UserId == userId)
+                    message.ReplyTo = reference with { DisplayName = newName };
+            }
 
             if (userId == currentUser?.Id)
                 currentUser.DisplayName = newName;
@@ -479,6 +493,34 @@ namespace StarChat.Blazor.Components.Pages.Chat
                 await SendMessage();
                 await SendMessageTextField.FocusAsync();
             }
+        }
+
+        private bool CanChangeReply => !_loading && !_recordingAudio && !_banned;
+
+        private async Task StartReplyAsync(ChatMessage message)
+        {
+            if (!CanChangeReply || !Messages.Contains(message)) return;
+
+            _replyTarget = message;
+            await SendMessageTextField.FocusAsync();
+        }
+
+        private async Task CancelReplyAsync()
+        {
+            if (!CanChangeReply) return;
+
+            _replyTarget = null;
+            await SendMessageTextField.FocusAsync();
+        }
+
+        private static string ReplyPreview(string? text, bool isSticker, int attachmentCount, string? contentType)
+        {
+            if (!string.IsNullOrWhiteSpace(text)) return text.Trim();
+            if (isSticker) return "Figurinha";
+            if (attachmentCount > 1) return $"{attachmentCount} anexos";
+            if (contentType?.StartsWith("image/", StringComparison.OrdinalIgnoreCase) == true) return "Imagem";
+            if (contentType?.StartsWith("audio/", StringComparison.OrdinalIgnoreCase) == true) return "Áudio";
+            return "Anexo";
         }
 
         private async Task SignOut()
@@ -702,6 +744,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
                 }
 
                 // Limpa o valor do componente (e não só o campo ligado): no Enter o MudTextField mantinha o texto antigo.
+                _replyTarget = null;
                 messageInput = string.Empty;
                 selectedFiles = [];
                 await SendMessageTextField.Clear();
@@ -734,10 +777,13 @@ namespace StarChat.Blazor.Components.Pages.Chat
                     { new StringContent("true"), "isSticker" }
                 };
                 AddAttachment(content, sticker);
+                AddReplyReference(content);
 
                 var result = await ChatService.SendMessage(content);
                 if (!result.Success)
                     Snackbar.Add(result.Errors[0], Severity.Error);
+                else
+                    _replyTarget = null;
             }
             catch (Exception)
             {
@@ -776,7 +822,14 @@ namespace StarChat.Blazor.Components.Pages.Chat
             foreach (var file in selectedFiles)
                 AddAttachment(content, file);
 
+            AddReplyReference(content);
             return content;
+        }
+
+        private void AddReplyReference(MultipartFormDataContent content)
+        {
+            if (_replyTarget is { } target)
+                content.Add(new StringContent(target.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)), "replyToMessageId");
         }
 
         private static void AddAttachment(MultipartFormDataContent content, UploadAttachment file)

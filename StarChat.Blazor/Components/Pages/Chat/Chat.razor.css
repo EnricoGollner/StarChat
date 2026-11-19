@@ -39,6 +39,35 @@
     object-fit: contain;
 }
 
+.chat-reply-quote {
+    min-width: 0;
+    max-width: min(20rem, 55vw);
+    padding: .375rem .625rem;
+    border-inline-start: 3px solid var(--mud-palette-primary);
+    border-radius: var(--mud-default-borderradius);
+    background: var(--mud-palette-action-default-hover);
+    font-size: .875rem;
+}
+
+.chat-reply-quote > * {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.chat-reply-draft {
+    display: flex;
+    align-items: center;
+    gap: .375rem;
+    margin: .25rem .5rem .125rem;
+}
+
+.chat-reply-draft .chat-reply-quote {
+    flex: 1;
+    max-width: none;
+}
+
 ::deep .chat-sticker-bubble .mud-chat-bubble,
 ::deep .chat-sticker-bubble.mud-chat-bubble {
     background: transparent;

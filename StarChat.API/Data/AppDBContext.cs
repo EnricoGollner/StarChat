@@ -72,6 +72,11 @@ namespace StarChat.API.Data
                   .HasForeignKey(e => e.UserId)
                   .OnDelete(DeleteBehavior.Restrict);
 
+            entity.HasOne(e => e.ReplyToMessage)
+                  .WithMany()
+                  .HasForeignKey(e => e.ReplyToMessageId)
+                  .OnDelete(DeleteBehavior.SetNull);
+
             entity.HasMany(e => e.Attachments)
                   .WithOne(a => a.ChatMessage)
                   .HasForeignKey(a => a.ChatMessageId)

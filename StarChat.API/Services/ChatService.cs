@@ -5,6 +5,7 @@ using StarChat.API.Services.Interfaces;
 using StarChat.API.Utils;
 using StarChat.Core;
 using StarChat.Core.Data.DTOs;
+using StarChat.Core.Data.DTOs.Chat;
 using StarChat.Core.Entities;
 using System.Collections.Concurrent;
 
@@ -19,7 +20,8 @@ namespace StarChat.API.Services
             string? textMessage,
             List<IFormFile> files,
             CancellationToken cancellationToken,
-            bool isSticker = false)
+            bool isSticker = false,
+            long? replyToMessageId = null)
         {
             // Chaves que chegaram ao storage; preenchida pelos uploads em paralelo.
             var uploadedS3Keys = new ConcurrentQueue<string>();
@@ -27,6 +29,20 @@ namespace StarChat.API.Services
 
             try
             {
+                ChatMessageReferenceDTO? replyTo = null;
+                if (replyToMessageId.HasValue)
+                {
+                    replyTo = await context.ChatMessages.AsNoTracking()
+                        .Where(m => m.Id == replyToMessageId)
+                        .Select(m => new ChatMessageReferenceDTO(m.Id, m.UserId, m.User!.DisplayName,
+                            m.Content, m.IsSticker, m.Attachments.Count,
+                            m.Attachments.OrderBy(a => a.Id).Select(a => a.ContentType).FirstOrDefault()))
+                        .SingleOrDefaultAsync(cancellationToken);
+
+                    if (replyTo == null)
+                        return Result<ChatMessageResponseDTO>.Fail("A mensagem original não está mais disponível.");
+                }
+
                 // Lido antes de qualquer efeito colateral, para não haver consulta ao banco depois da gravação.
                 var userName = await context.Users
                     .AsNoTracking()
@@ -48,6 +64,7 @@ namespace StarChat.API.Services
                     UserId = userId,
                     Content = textMessage,
                     IsSticker = isSticker,
+                    ReplyToMessageId = replyToMessageId,
                     SentAt = DateTime.UtcNow,
                     Attachments = attachments.ToList(),
                 };
@@ -61,6 +78,7 @@ namespace StarChat.API.Services
                     Id = message.Id,
                     Text = message.Content,
                     IsSticker = message.IsSticker,
+                    ReplyTo = replyTo,
                     SentAt = message.SentAt,
                     UserId = message.UserId,
                     DisplayName = userName!,
@@ -225,6 +243,10 @@ namespace StarChat.API.Services
                     Id = m.Id,
                     Text = m.Content,
                     IsSticker = m.IsSticker,
+                    ReplyTo = m.ReplyToMessage == null ? null : new ChatMessageReferenceDTO(
+                        m.ReplyToMessage.Id, m.ReplyToMessage.UserId, m.ReplyToMessage.User!.DisplayName,
+                        m.ReplyToMessage.Content, m.ReplyToMessage.IsSticker, m.ReplyToMessage.Attachments.Count,
+                        m.ReplyToMessage.Attachments.OrderBy(a => a.Id).Select(a => a.ContentType).FirstOrDefault()),
                     SentAt = m.SentAt,
                     UserId = m.UserId,
                     DisplayName = m.User!.DisplayName,

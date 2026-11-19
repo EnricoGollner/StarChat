@@ -67,6 +67,14 @@
                             {
                                 <MudChatBubble @key="message.Id" Class="@($"{(message.IsSticker ? "chat-sticker-bubble" : "chat-bubble")} {(isMine ? "anim-msg-mine" : "anim-msg-theirs")}")">
                                     <div class="chat-content">
+                                        @if (message.ReplyTo is { } reference)
+                                        {
+                                            <div class="chat-reply-quote" aria-label="Mensagem citada">
+                                                <strong>@reference.DisplayName</strong>
+                                                <span>@ReplyPreview(reference.Text, reference.IsSticker, reference.AttachmentCount, reference.FirstAttachmentContentType)</span>
+                                            </div>
+                                        }
+
                                         <!-- Imagens -->
                                         @{
                                             List<ChatMessageAttachment> messageImages = message.Attachments.Where(IsImage).ToList();
@@ -213,6 +221,12 @@
 
                                         <div class="chat-time">
                                             @FormatTime(message.SentAt)
+                                            <MudIconButton Icon="@Icons.Material.Filled.Reply"
+                                                           Size="Size.Small"
+                                                           aria-label="Responder a esta mensagem"
+                                                           title="Responder"
+                                                           Disabled="@(!CanChangeReply)"
+                                                           OnClick="() => StartReplyAsync(message)" />
                                             @if (isMine || IsAdmin)
                                             {
                                                 <MudIconButton Icon="@Icons.Material.Filled.DeleteOutline"
@@ -236,6 +250,20 @@
             }
 
             <div class="chat-composer-shell mt-2">
+                @if (_replyTarget is { } target)
+                {
+                    <div class="chat-reply-draft">
+                        <div class="chat-reply-quote" role="status">
+                            <strong>Respondendo a @target.DisplayName</strong>
+                            <span>@ReplyPreview(target.Text, target.IsSticker, target.Attachments.Count, target.Attachments.FirstOrDefault()?.ContentType)</span>
+                        </div>
+                        <MudIconButton Icon="@Icons.Material.Filled.Close"
+                                       Size="Size.Small"
+                                       aria-label="Cancelar resposta"
+                                       Disabled="@(!CanChangeReply)"
+                                       OnClick="CancelReplyAsync" />
+                    </div>
+                }
                 <div class="chat-composer">
                     <ChatMediaPicker Owner="@currentUser.Id" ComposerId="@MessageInputId" MaxMessageLength="@MaxMessageLength"
                                      Disabled="@(_recordingAudio || _loading || string.IsNullOrEmpty(currentUser.Id))"

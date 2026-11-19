@@ -10,6 +10,7 @@ using StarChat.API.Data.Entities.Chat;
 using StarChat.API.Services;
 using StarChat.API.Services.Interfaces;
 using StarChat.API.Utils;
+using StarChat.Core.Data.DTOs.Chat;
 using StarChat.Core.Entities;
 using StarChat.Data;
 using StarChat.Tests.Utils;
@@ -151,6 +152,46 @@ namespace StarChat.Tests.Services
             Assert.Equal(text, result.Data!.Text);
             Assert.Equal("ana", result.Data.DisplayName);
             Assert.Equal(1, await _context.ChatMessages.CountAsync());
+        }
+
+        [Fact]
+        public async Task SaveMessage_persiste_resposta_e_retorna_citacao_fora_da_pagina_do_original()
+        {
+            var original = await _service.SaveMessage("u1", null,
+                [File("a.pdf", "application/pdf", [1])], default);
+            long originalId = original.Data!.Id;
+            var saved = await _service.SaveMessage("u1", "Recebi!", [], default, replyToMessageId: originalId);
+
+            Assert.True(saved.Success);
+            var reference = Assert.IsType<ChatMessageReferenceDTO>(saved.Data!.ReplyTo);
+            Assert.Equal(originalId, reference.Id);
+            Assert.Equal("ana", reference.DisplayName);
+            Assert.Equal(1, reference.AttachmentCount);
+            Assert.Equal("application/pdf", reference.FirstAttachmentContentType);
+
+            _context.ChangeTracker.Clear();
+            var newest = Assert.Single(await _service.GetMessages(null, 1, default));
+            var afterOriginal = Assert.Single(await _service.GetMessagesAfter(originalId, 1, default));
+            Assert.Equal(reference, newest.ReplyTo);
+            Assert.Equal(reference, afterOriginal.ReplyTo);
+
+            var message = await _service.GetMessageById(originalId, default);
+            await _service.DeleteMessage(message!, default);
+            var remaining = Assert.Single(await _service.GetMessages(null, 10, default));
+            Assert.Equal("Recebi!", remaining.Text);
+            Assert.Null(remaining.ReplyTo);
+        }
+
+        [Fact]
+        public async Task SaveMessage_com_original_inexistente_falha_antes_do_upload()
+        {
+            var result = await _service.SaveMessage("u1", null,
+                [File("a.pdf", "application/pdf", [1])], default, replyToMessageId: 999);
+
+            Assert.False(result.Success);
+            await _storage.DidNotReceive().UploadFileAsync(
+                Arg.Any<Stream>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+            Assert.Empty(await _context.ChatMessages.ToListAsync());
         }
 
         [Fact]

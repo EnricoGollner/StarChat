@@ -12,6 +12,8 @@ namespace StarChat.Blazor.Data.Entity
 
         public bool IsSticker { get; set; }
 
+        public ChatMessageReferenceDTO? ReplyTo { get; set; }
+
         public List<ChatMessageAttachment> Attachments { get; set; } = [];
 
         [Required]

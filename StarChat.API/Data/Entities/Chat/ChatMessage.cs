@@ -16,6 +16,11 @@ namespace StarChat.API.Data.Entities.Chat
 
         public bool IsSticker { get; set; }
 
+        public long? ReplyToMessageId { get; set; }
+
+        [JsonIgnore]
+        public ChatMessage? ReplyToMessage { get; set; }
+
         public ICollection<ChatMessageAttachment> Attachments { get; set; } = [];
 
         public DateTime SentAt { get; set; } = DateTime.UtcNow;

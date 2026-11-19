@@ -169,6 +169,9 @@ namespace StarChat.API.Migrations
                     b.Property<bool>("IsSticker")
                         .HasColumnType("boolean");
 
+                    b.Property<long?>("ReplyToMessageId")
+                        .HasColumnType("bigint");
+
                     b.Property<DateTime>("SentAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -177,6 +180,8 @@ namespace StarChat.API.Migrations
                         .HasColumnType("text");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ReplyToMessageId");
 
                     b.HasIndex("SentAt");
 
@@ -401,11 +406,18 @@ namespace StarChat.API.Migrations
 
             modelBuilder.Entity("StarChat.API.Data.Entities.Chat.ChatMessage", b =>
                 {
+                    b.HasOne("StarChat.API.Data.Entities.Chat.ChatMessage", "ReplyToMessage")
+                        .WithMany()
+                        .HasForeignKey("ReplyToMessageId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("StarChat.Data.ApplicationUser", "User")
                         .WithMany("Messages")
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("ReplyToMessage");
 
                     b.Navigation("User");
                 });
