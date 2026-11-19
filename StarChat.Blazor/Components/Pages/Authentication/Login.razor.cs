@@ -43,6 +43,13 @@ namespace StarChat.Blazor.Components.Pages.Authentication
             if (!firstRender)
                 return;
 
+            // Sessão guardada no navegador (refresh token ainda válido): entra direto, sem pedir a senha.
+            if (await AuthService.TryRestoreSessionAsync())
+            {
+                Navigation.NavigateTo("/chat");
+                return;
+            }
+
             await LoadRememberedCredentialsAsync();
             await userNameTextField.FocusAsync();
         }

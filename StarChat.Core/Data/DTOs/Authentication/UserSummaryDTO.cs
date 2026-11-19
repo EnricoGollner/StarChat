@@ -4,7 +4,10 @@ namespace StarChat.Core.Data.DTOs.Authentication
     public class UserSummaryDTO
     {
         public string Id { get; set; } = null!;
+        /// <summary>Nome de login.</summary>
         public string UserName { get; set; } = null!;
+        /// <summary>Nome mostrado no chat.</summary>
+        public string DisplayName { get; set; } = null!;
         public bool IsAdmin { get; set; }
         /// <summary>Administrador principal (papel MasterAdmin): não pode ser rebaixado.</summary>
         public bool IsMaster { get; set; }

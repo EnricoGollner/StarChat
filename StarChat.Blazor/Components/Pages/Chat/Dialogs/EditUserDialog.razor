@@ -4,9 +4,19 @@
     <DialogContent>
         <MudTextField @ref="_field"
                       T="string"
-                      @bind-Value="_userName"
-                      Label="Nome de usuário"
+                      @bind-Value="_displayName"
+                      Label="Nome de exibição"
                       Variant="Variant.Outlined"
+                      Immediate="true"
+                      Counter="UserNameRules.MaxLength"
+                      MaxLength="UserNameRules.MaxLength"
+                      OnKeyDown="HandleKeyDown"
+                      Disabled="_saving" />
+        <MudTextField T="string"
+                      @bind-Value="_userName"
+                      Label="Nome de usuário (login)"
+                      Variant="Variant.Outlined"
+                      Class="mt-3"
                       Immediate="true"
                       Counter="UserNameRules.MaxLength"
                       MaxLength="UserNameRules.MaxLength"
@@ -25,7 +35,7 @@
     </DialogContent>
     <DialogActions>
         <MudButton OnClick="Cancel" Disabled="_saving">Cancelar</MudButton>
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Save" Disabled="@(_saving || string.IsNullOrWhiteSpace(_userName))">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Save" Disabled="@(_saving || string.IsNullOrWhiteSpace(_userName) || string.IsNullOrWhiteSpace(_displayName))">
             @if (_saving)
             {
                 <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />

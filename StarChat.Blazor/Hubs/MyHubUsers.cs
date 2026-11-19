@@ -29,13 +29,13 @@ namespace StarChat.Blazor.Hubs
             return _hubUsers.TryRemove(connectionId, out _);
         }
 
-        /// <summary>Atualiza o nome em todas as conexões do usuário (todas as abas).</summary>
-        public static void Rename(string userId, string newUserName)
+        /// <summary>Atualiza o nome de exibição em todas as conexões do usuário (todas as abas).</summary>
+        public static void Rename(string userId, string newDisplayName)
         {
             foreach (var (connectionId, user) in _hubUsers)
             {
                 if (user.Id == userId)
-                    _hubUsers[connectionId] = new UserDTO { Id = user.Id, UserName = newUserName, IsAdmin = user.IsAdmin };
+                    _hubUsers[connectionId] = new UserDTO { Id = user.Id, UserName = user.UserName, DisplayName = newDisplayName, IsAdmin = user.IsAdmin };
             }
         }
 
@@ -45,12 +45,12 @@ namespace StarChat.Blazor.Hubs
             foreach (var (connectionId, user) in _hubUsers)
             {
                 if (user.Id == userId)
-                    _hubUsers[connectionId] = new UserDTO { Id = user.Id, UserName = user.UserName, IsAdmin = isAdmin };
+                    _hubUsers[connectionId] = new UserDTO { Id = user.Id, UserName = user.UserName, DisplayName = user.DisplayName, IsAdmin = isAdmin };
             }
         }
 
-        /// <summary>Nome atual do usuário nas conexões ativas, ou null se ele não estiver online.</summary>
-        public static string? GetUserName(string userId) => _hubUsers.Values.FirstOrDefault(u => u.Id == userId)?.UserName;
+        /// <summary>Nome de exibição atual do usuário nas conexões ativas, ou null se ele não estiver online.</summary>
+        public static string? GetDisplayName(string userId) => _hubUsers.Values.FirstOrDefault(u => u.Id == userId)?.DisplayName;
 
         /// <summary>Remove todas as conexões do usuário (todas as abas). Devolve false se ele não estava online.</summary>
         public static bool RemoveByUserId(string userId)

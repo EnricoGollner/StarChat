@@ -1,0 +1,48 @@
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using StarChat.Core;
+using StarChat.Core.Data.DTOs.Authentication;
+using StarChat.Data;
+
+namespace StarChat.API.Utils
+{
+    /// <summary>Regras comuns de nome de login e nome de exibição, usadas no cadastro, na edição do perfil e na edição pelo administrador.</summary>
+    public static class UserProfileUpdater
+    {
+        public const string DisplayNameTakenError = "Já existe um usuário com esse nome de exibição.";
+
+        /// <summary>Indica se algum outro usuário já usa o nome de exibição (sem diferenciar maiúsculas).</summary>
+        public static Task<bool> IsDisplayNameTaken(UserManager<ApplicationUser> userManager, string displayName, string? exceptUserId)
+        {
+            string upper = displayName.ToUpper();
+            return userManager.Users.AnyAsync(u => u.Id != exceptUserId && u.DisplayName.ToUpper() == upper);
+        }
+
+        /// <summary>Valida e aplica o novo login e o novo nome de exibição ao usuário. Não altera nada se algo for inválido.</summary>
+        public static async Task<Result> Apply(UserManager<ApplicationUser> userManager, ApplicationUser user, string newUserName, string newDisplayName)
+        {
+            string userName = UserNameRules.Normalize(newUserName);
+            string displayName = UserNameRules.Normalize(newDisplayName);
+
+            if (userName.Length == 0)
+                return Result.Fail("O nome de usuário é obrigatório");
+            if (userName.Length > UserNameRules.MaxLength)
+                return Result.Fail(UserNameRules.MaxLengthError);
+            if (displayName.Length == 0)
+                return Result.Fail("O nome de exibição é obrigatório");
+            if (displayName.Length > UserNameRules.MaxLength)
+                return Result.Fail(UserNameRules.DisplayNameMaxLengthError);
+
+            if (displayName != user.DisplayName && await IsDisplayNameTaken(userManager, displayName, user.Id))
+                return Result.Fail(DisplayNameTakenError);
+
+            user.DisplayName = displayName;
+
+            IdentityResult result = user.UserName == userName
+                ? await userManager.UpdateAsync(user)
+                : await userManager.SetUserNameAsync(user, userName);
+
+            return result.Succeeded ? Result.Ok() : Result.Fail(result.Errors.Select(e => e.Description));
+        }
+    }
+}

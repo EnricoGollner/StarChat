@@ -46,7 +46,7 @@ namespace StarChat.Tests.Services
         {
             using var scope = _provider.CreateScope();
             var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
-            var user = new ApplicationUser { UserName = name };
+            var user = new ApplicationUser { UserName = name, DisplayName = name };
             await users.CreateAsync(user, "senha1234");
             return user.Id;
         }
@@ -177,7 +177,7 @@ namespace StarChat.Tests.Services
         }
 
         [Fact]
-        public async Task Renomear_troca_o_nome_e_recusa_nome_repetido()
+        public async Task Editar_troca_login_e_nome_de_exibicao_e_recusa_repetidos()
         {
             string admin = await CreateUser("admin");
             string ana = await CreateUser("ana");
@@ -185,10 +185,13 @@ namespace StarChat.Tests.Services
             using var scope = _provider.CreateScope();
             var service = CreateService(scope);
 
-            Assert.True((await service.RenameUser(admin, ana, "  AnaMaria ")).Success);
-            Assert.Contains(await service.ListUsers(), u => u.UserName == "AnaMaria");
-            Assert.False((await service.RenameUser(admin, ana, "bia")).Success);
-            Assert.False((await service.RenameUser(admin, ana, "   ")).Success);
+            Assert.True((await service.UpdateUser(admin, ana, "  AnaMaria ", " Ana M ")).Success);
+            var edited = (await service.ListUsers()).Single(u => u.UserName == "AnaMaria");
+            Assert.Equal("Ana M", edited.DisplayName);
+            Assert.False((await service.UpdateUser(admin, ana, "bia", "Ana M")).Success);
+            Assert.False((await service.UpdateUser(admin, ana, "AnaMaria", "BIA")).Success);
+            Assert.False((await service.UpdateUser(admin, ana, "AnaMaria", "   ")).Success);
+            Assert.False((await service.UpdateUser(admin, ana, "   ", "Ana M")).Success);
         }
 
         [Fact]
@@ -238,7 +241,7 @@ namespace StarChat.Tests.Services
             Assert.False((await service.DeleteUser(ana, ana)).Success);
             Assert.False((await service.BanUser(ana, master)).Success);
             Assert.False((await service.DeleteUser(ana, master)).Success);
-            Assert.False((await service.RenameUser(ana, master, "outro")).Success);
+            Assert.False((await service.UpdateUser(ana, master, "outro", "Outro")).Success);
         }
 
         [Fact]
@@ -288,7 +291,7 @@ namespace StarChat.Tests.Services
 
             Assert.False((await service.BanUser(admin, "nao-existe")).Success);
             Assert.False((await service.DeleteUser(admin, "nao-existe")).Success);
-            Assert.False((await service.RenameUser(admin, "nao-existe", "x")).Success);
+            Assert.False((await service.UpdateUser(admin, "nao-existe", "x", "x")).Success);
         }
     }
 }

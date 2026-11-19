@@ -2,6 +2,7 @@
 using StarChat.API.Services.Interfaces;
 using StarChat.API.Utils;
 using StarChat.Core;
+using StarChat.Core.Data.DTOs.Authentication;
 using StarChat.Data;
 
 namespace StarChat.API.Services
@@ -46,11 +47,22 @@ namespace StarChat.API.Services
                 return Result<ApplicationUser>.Fail("Ocorreu um erro na conexão com o servidor");
             }
         }
-        public async Task<Result> RegisterUser(string userName, string password)
+        public async Task<Result> RegisterUser(string userName, string password, string? displayName = null)
         {
+            string shownName = UserNameRules.Normalize(displayName);
+            if (shownName.Length == 0)
+                shownName = userName;
+
+            if (shownName.Length > UserNameRules.MaxLength)
+                return Result.Fail(UserNameRules.DisplayNameMaxLengthError);
+
+            if (await UserProfileUpdater.IsDisplayNameTaken(_userManager, shownName, null))
+                return Result.Fail(UserProfileUpdater.DisplayNameTakenError);
+
             var applicationUser = new ApplicationUser
             {
                 UserName = userName,
+                DisplayName = shownName,
             };
 
             var result = await _userManager.CreateAsync(applicationUser, password);
@@ -64,20 +76,14 @@ namespace StarChat.API.Services
             return Result.Fail(errors);
         }
 
-        public async Task<Result<ApplicationUser>> ChangeUserName(string userId, string newUserName)
+        public async Task<Result<ApplicationUser>> UpdateProfile(string userId, string newUserName, string newDisplayName)
         {
             ApplicationUser? user = await _userManager.FindByIdAsync(userId);
             if (user == null)
                 return Result<ApplicationUser>.Fail("Usuário não encontrado");
 
-            if (user.UserName == newUserName)
-                return Result<ApplicationUser>.Ok(user);
-
-            IdentityResult result = await _userManager.SetUserNameAsync(user, newUserName);
-            if (!result.Succeeded)
-                return Result<ApplicationUser>.Fail(result.Errors.Select(e => e.Description));
-
-            return Result<ApplicationUser>.Ok(user);
+            Result result = await UserProfileUpdater.Apply(_userManager, user, newUserName, newDisplayName);
+            return result.Success ? Result<ApplicationUser>.Ok(user) : Result<ApplicationUser>.Fail(result.Errors);
         }
 
         public Task<ApplicationUser?> GetUser(string userId) => _userManager.FindByIdAsync(userId);

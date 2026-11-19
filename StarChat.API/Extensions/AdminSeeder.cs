@@ -42,7 +42,7 @@ namespace StarChat.API.Extensions
                     return;
                 }
 
-                user = new ApplicationUser { UserName = userName };
+                user = new ApplicationUser { UserName = userName, DisplayName = userName };
                 IdentityResult created = await userManager.CreateAsync(user, password);
 
                 if (!created.Succeeded)

@@ -26,6 +26,12 @@ namespace StarChat.Blazor.Services
 
         private readonly ITokenProvider _tokenProvider;
 
+        /// <summary>Folga antes do vencimento em que o token de acesso já é renovado (evita enviar um token que vence no meio da requisição).</summary>
+        private static readonly TimeSpan RefreshMargin = TimeSpan.FromSeconds(60);
+
+        /// <summary>Serializa as renovações: o refresh token é de uso único, então duas renovações simultâneas se invalidariam.</summary>
+        private readonly SemaphoreSlim _refreshLock = new(1, 1);
+
 
 
         public AuthService(IHttpClientFactory httpClientFactory, AuthenticationStateProvider authenticationStateProvider, ITokenProvider tokenProvider)
@@ -76,13 +82,7 @@ namespace StarChat.Blazor.Services
 
 
 
-                await _tokenProvider.SetTokenAsync(result?.Data?.Token ?? "");
-
-
-
-                await ((APIAuthenticationStateProvider)_authenticationStateProvider)
-
-                    .MarkUserAsAuthenticated(result!.Data!.Token);
+                await StoreSessionAsync(result.Data);
 
 
 
@@ -156,18 +156,18 @@ namespace StarChat.Blazor.Services
 
 
 
-        /// <summary>Troca o nome do usuário logado e guarda o token novo, que já traz o nome atualizado.</summary>
-        public async Task<Result<string>> ChangeUserNameAsync(string newUserName)
+        /// <summary>Troca o nome de usuário (login) e o nome de exibição do usuário logado e guarda o token novo, que já traz os nomes atualizados.</summary>
+        public async Task<Result<UpdateUserDTO>> UpdateProfileAsync(string newUserName, string newDisplayName)
         {
             try
             {
-                string? token = await _tokenProvider.GetTokenAsync();
+                string? token = await GetValidTokenAsync();
                 if (string.IsNullOrEmpty(token))
-                    return Result<string>.Fail("Usuário não autenticado.");
+                    return Result<UpdateUserDTO>.Fail("Usuário não autenticado.");
 
-                using var request = new HttpRequestMessage(HttpMethod.Put, "auth/username")
+                using var request = new HttpRequestMessage(HttpMethod.Put, "auth/profile")
                 {
-                    Content = JsonContent.Create(new ChangeUserNameDTO { UserName = newUserName })
+                    Content = JsonContent.Create(new UpdateUserDTO { UserName = newUserName, DisplayName = newDisplayName })
                 };
                 request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
 
@@ -176,35 +176,141 @@ namespace StarChat.Blazor.Services
                 if (!response.IsSuccessStatusCode)
                 {
                     var error = await response.Content.ReadFromJsonAsync<APIResponse<List<string>>>();
-                    return Result<string>.Fail(error?.Data is { Count: > 0 } errors ? errors : ["Não foi possível alterar o nome."]);
+                    return Result<UpdateUserDTO>.Fail(error?.Data is { Count: > 0 } errors ? errors : ["Não foi possível alterar o perfil."]);
                 }
 
                 var result = await response.Content.ReadFromJsonAsync<APIResponse<UserToken>>();
                 string? newToken = result?.Data?.Token;
                 if (string.IsNullOrEmpty(newToken))
-                    return Result<string>.Fail("Token inválido.");
+                    return Result<UpdateUserDTO>.Fail("Token inválido.");
 
                 await _tokenProvider.SetTokenAsync(newToken);
                 await ((APIAuthenticationStateProvider)_authenticationStateProvider).MarkUserAsAuthenticated(newToken);
 
-                return Result<string>.Ok(UserNameRules.Normalize(newUserName));
+                return Result<UpdateUserDTO>.Ok(new UpdateUserDTO { UserName = UserNameRules.Normalize(newUserName), DisplayName = UserNameRules.Normalize(newDisplayName) });
             }
             catch (Exception ex)
             {
-                return Result<string>.Fail(ex.Message);
+                return Result<UpdateUserDTO>.Fail(ex.Message);
             }
         }
 
+        /// <summary>Encerra a sessão: revoga o refresh token na API (melhor esforço) e apaga os tokens locais.</summary>
         public async Task LogoutAsync()
-
         {
+            try
+            {
+                string? refreshToken = await _tokenProvider.GetRefreshTokenAsync();
+                if (!string.IsNullOrEmpty(refreshToken))
+                    await _httpClient.PostAsJsonAsync("auth/logout", new RefreshTokenDTO { RefreshToken = refreshToken });
+            }
+            catch
+            {
+                // Sem conexão com a API: a sessão local é encerrada mesmo assim e o token expira sozinho.
+            }
 
             await _tokenProvider.RemoveTokenAsync();
+            await ((APIAuthenticationStateProvider)_authenticationStateProvider).MarkUserAsLoggedOut();
+        }
 
-            await ((APIAuthenticationStateProvider)_authenticationStateProvider)
+        /// <summary>
+        /// Devolve um token de acesso válido para chamar a API, renovando-o pelo refresh token quando já venceu ou está para vencer.
+        /// Retorna null quando não há sessão (ou ela expirou).
+        /// </summary>
+        public async Task<string?> GetValidTokenAsync()
+        {
+            string? token = await _tokenProvider.GetTokenAsync();
+            if (token != null && !IsExpiringSoon(token))
+                return token;
 
-                .MarkUserAsLoggedOut();
+            await _refreshLock.WaitAsync();
+            try
+            {
+                // Outra chamada pode ter renovado enquanto esta esperava a vez.
+                token = await _tokenProvider.GetTokenAsync();
+                if (token != null && !IsExpiringSoon(token))
+                    return token;
 
+                string? renewed = await RefreshAsync();
+                if (renewed != null)
+                    return renewed;
+
+                // Falha passageira (API fora do ar): o token atual ainda serve se não venceu de fato.
+                return token != null && !IsExpired(token) ? token : null;
+            }
+            finally
+            {
+                _refreshLock.Release();
+            }
+        }
+
+        /// <summary>Retoma a sessão guardada no navegador (ex.: depois de recarregar a página). Retorna true se há sessão válida.</summary>
+        public async Task<bool> TryRestoreSessionAsync()
+        {
+            string? token = await GetValidTokenAsync();
+            if (token == null)
+                return false;
+
+            await ((APIAuthenticationStateProvider)_authenticationStateProvider).MarkUserAsAuthenticated(token);
+            return true;
+        }
+
+        /// <summary>
+        /// Troca o refresh token guardado por um par novo. Retorna o novo token de acesso, ou null se não foi possível.
+        /// Só encerra a sessão quando a API recusa o refresh token (expirado, revogado, conta banida ou excluída).
+        /// </summary>
+        private async Task<string?> RefreshAsync()
+        {
+            string? refreshToken = await _tokenProvider.GetRefreshTokenAsync();
+            if (string.IsNullOrEmpty(refreshToken))
+                return null;
+
+            try
+            {
+                var response = await _httpClient.PostAsJsonAsync("auth/refresh", new RefreshTokenDTO { RefreshToken = refreshToken });
+
+                if (response.StatusCode == HttpStatusCode.Unauthorized)
+                {
+                    await _tokenProvider.RemoveTokenAsync();
+                    await ((APIAuthenticationStateProvider)_authenticationStateProvider).MarkUserAsLoggedOut();
+                    return null;
+                }
+
+                if (!response.IsSuccessStatusCode)
+                    return null;
+
+                var body = await response.Content.ReadFromJsonAsync<APIResponse<UserToken>>();
+                if (string.IsNullOrEmpty(body?.Data?.Token))
+                    return null;
+
+                await StoreSessionAsync(body.Data);
+                return body.Data.Token;
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
+        private async Task StoreSessionAsync(UserToken session)
+        {
+            await _tokenProvider.SetTokenAsync(session.Token);
+            if (!string.IsNullOrEmpty(session.RefreshToken))
+                await _tokenProvider.SetRefreshTokenAsync(session.RefreshToken);
+
+            await ((APIAuthenticationStateProvider)_authenticationStateProvider).MarkUserAsAuthenticated(session.Token);
+        }
+
+        private static bool IsExpiringSoon(string token) => ExpiresIn(token) < RefreshMargin;
+
+        private static bool IsExpired(string token) => ExpiresIn(token) <= TimeSpan.Zero;
+
+        private static TimeSpan ExpiresIn(string token)
+        {
+            string? exp = JWTParser.ParseClaimsFromJwt(token).FirstOrDefault(c => c.Type == "exp")?.Value;
+            return long.TryParse(exp, out long seconds)
+                ? DateTimeOffset.FromUnixTimeSeconds(seconds) - DateTimeOffset.UtcNow
+                : TimeSpan.Zero;
         }
 
     }

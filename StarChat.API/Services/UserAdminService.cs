@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using StarChat.API.Services.Interfaces;
+using StarChat.API.Utils;
 using StarChat.Core;
 using StarChat.Core.Data.DTOs.Authentication;
 using StarChat.Data;
@@ -35,7 +36,7 @@ namespace StarChat.API.Services
 
             List<ApplicationUser> users = await _userManager.Users.OrderBy(u => u.UserName).ToListAsync(cancellationToken);
 
-            return [.. users.Select(u => new UserSummaryDTO { Id = u.Id, UserName = u.UserName ?? string.Empty, IsAdmin = adminIds.Contains(u.Id), IsMaster = masterIds.Contains(u.Id), IsBanned = IsBanned(u) })];
+            return [.. users.Select(u => new UserSummaryDTO { Id = u.Id, UserName = u.UserName ?? string.Empty, DisplayName = u.DisplayName, IsAdmin = adminIds.Contains(u.Id), IsMaster = masterIds.Contains(u.Id), IsBanned = IsBanned(u) })];
         }
 
         public async Task<Result> PromoteToAdmin(string userId)
@@ -74,23 +75,13 @@ namespace StarChat.API.Services
             return result.Succeeded ? Result.Ok() : Result.Fail(result.Errors.Select(e => e.Description));
         }
 
-        public async Task<Result> RenameUser(string actorId, string userId, string newUserName)
+        public async Task<Result> UpdateUser(string actorId, string userId, string newUserName, string newDisplayName)
         {
-            string userName = UserNameRules.Normalize(newUserName);
-            if (userName.Length == 0)
-                return Result.Fail("O nome de usuário é obrigatório");
-            if (userName.Length > UserNameRules.MaxLength)
-                return Result.Fail(UserNameRules.MaxLengthError);
-
             (ApplicationUser? user, Result? denied) = await FindTarget(actorId, userId, allowSelf: true);
             if (denied != null)
                 return denied;
 
-            if (user!.UserName == userName)
-                return Result.Ok();
-
-            IdentityResult result = await _userManager.SetUserNameAsync(user, userName);
-            return result.Succeeded ? Result.Ok() : Result.Fail(result.Errors.Select(e => e.Description));
+            return await UserProfileUpdater.Apply(_userManager, user!, newUserName, newDisplayName);
         }
 
         public async Task<Result> BanUser(string actorId, string userId)

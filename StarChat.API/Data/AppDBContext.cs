@@ -1,5 +1,6 @@
 ﻿using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using StarChat.API.Data.Entities;
 using StarChat.API.Data.Entities.Chat;
 using StarChat.Data;
 
@@ -9,13 +10,42 @@ namespace StarChat.API.Data
     {
         public DbSet<ChatMessage> ChatMessages { get; set; }
         public DbSet<ChatMessageAttachment> ChatAttachments { get; set; }
+        public DbSet<RefreshToken> RefreshTokens { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
 
+            modelBuilder.Entity<ApplicationUser>(user =>
+            {
+                user.Property(u => u.DisplayName).IsRequired().HasMaxLength(50);
+                user.HasIndex(u => u.DisplayName).IsUnique();
+            });
+
             ConfigureChatMessage(modelBuilder);
             ConfigureChatAttachment(modelBuilder);
+            ConfigureRefreshToken(modelBuilder);
+        }
+
+        private static void ConfigureRefreshToken(ModelBuilder modelBuilder)
+        {
+            var entity = modelBuilder.Entity<RefreshToken>();
+
+            entity.ToTable("RefreshTokens");
+
+            entity.HasKey(e => e.Id);
+
+            entity.Property(e => e.TokenHash).IsRequired().HasMaxLength(64);
+            entity.Property(e => e.ReplacedByHash).HasMaxLength(64);
+
+            entity.HasIndex(e => e.TokenHash).IsUnique();
+            entity.HasIndex(e => e.UserId);
+
+            // Excluir o usuário leva junto os refresh tokens dele.
+            entity.HasOne(e => e.User)
+                  .WithMany()
+                  .HasForeignKey(e => e.UserId)
+                  .OnDelete(DeleteBehavior.Cascade);
         }
 
         private static void ConfigureChatMessage(ModelBuilder modelBuilder)

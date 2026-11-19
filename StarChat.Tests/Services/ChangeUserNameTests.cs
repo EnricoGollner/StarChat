@@ -49,7 +49,7 @@ namespace StarChat.Tests.Services
         {
             using var scope = _provider.CreateScope();
             var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
-            var user = new ApplicationUser { UserName = name };
+            var user = new ApplicationUser { UserName = name, DisplayName = name };
             Assert.True((await users.CreateAsync(user, "senha1234")).Succeeded);
             return user.Id;
         }
@@ -60,7 +60,7 @@ namespace StarChat.Tests.Services
             string id = await CreateUser("ana");
             using var scope = _provider.CreateScope();
 
-            var result = await CreateService(scope).ChangeUserName(id, "Ana Lúcia ⭐ #1");
+            var result = await CreateService(scope).UpdateProfile(id, "Ana Lúcia ⭐ #1", "ana");
 
             Assert.True(result.Success);
             Assert.Equal("Ana Lúcia ⭐ #1", result.Data!.UserName);
@@ -73,7 +73,7 @@ namespace StarChat.Tests.Services
             string id = await CreateUser("ana");
             using var scope = _provider.CreateScope();
 
-            var result = await CreateService(scope).ChangeUserName(id, "bruno");
+            var result = await CreateService(scope).UpdateProfile(id, "bruno", "ana");
 
             Assert.False(result.Success);
         }
@@ -90,7 +90,7 @@ namespace StarChat.Tests.Services
             }
 
             using var check = _provider.CreateScope();
-            var result = await CreateService(check).ChangeUserName(id, "chefe");
+            var result = await CreateService(check).UpdateProfile(id, "chefe", "admin");
 
             Assert.True(result.Success);
             Assert.Equal("chefe", result.Data!.UserName);
@@ -101,12 +101,51 @@ namespace StarChat.Tests.Services
         {
             string id = await CreateUser("ana");
             using (var scope = _provider.CreateScope())
-                await CreateService(scope).ChangeUserName(id, "Ana Nova");
+                await CreateService(scope).UpdateProfile(id, "Ana Nova", "ana");
 
             using var check = _provider.CreateScope();
             var users = check.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
             Assert.Equal(id, (await users.FindByNameAsync("ana nova"))?.Id);
             Assert.Null(await users.FindByNameAsync("ana"));
+        }
+
+        [Fact]
+        public async Task Nome_de_exibicao_vale_no_chat_sem_mudar_o_login()
+        {
+            string id = await CreateUser("ana");
+            using (var scope = _provider.CreateScope())
+                Assert.True((await CreateService(scope).UpdateProfile(id, "ana", "Aninha ⭐")).Success);
+
+            using var check = _provider.CreateScope();
+            var users = check.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+            var user = (await users.FindByNameAsync("ana"))!;
+            Assert.Equal("Aninha ⭐", user.DisplayName);
+        }
+
+        [Fact]
+        public async Task Nome_de_exibicao_ja_usado_e_recusado_sem_diferenciar_maiusculas()
+        {
+            await CreateUser("Bruno");
+            string id = await CreateUser("ana");
+            using var scope = _provider.CreateScope();
+
+            var result = await CreateService(scope).UpdateProfile(id, "ana", "BRUNO");
+
+            Assert.False(result.Success);
+        }
+
+        [Fact]
+        public async Task Cadastro_sem_nome_de_exibicao_usa_o_login_e_recusa_nome_repetido()
+        {
+            using var scope = _provider.CreateScope();
+            var service = CreateService(scope);
+
+            Assert.True((await service.RegisterUser("carla", "senha1234")).Success);
+            Assert.True((await service.RegisterUser("outra", "senha1234", "Carla 2")).Success);
+            Assert.False((await service.RegisterUser("carla2", "senha1234", "CARLA")).Success);
+
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+            Assert.Equal("carla", (await users.FindByNameAsync("carla"))!.DisplayName);
         }
 
         [Theory]

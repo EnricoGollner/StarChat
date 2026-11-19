@@ -3,7 +3,10 @@
     public class UserDTO
     {
         public string Id { get; set; } = null!;
+        /// <summary>Nome de login.</summary>
         public string UserName { get; set; } = null!;
+        /// <summary>Nome mostrado no chat.</summary>
+        public string DisplayName { get; set; } = null!;
         public string Token { get; set; } = null!;
         public DateTime Expiration { get; set; }
         /// <summary>Indica se o usuário é administrador (usado para destacá-lo na lista de conectados).</summary>

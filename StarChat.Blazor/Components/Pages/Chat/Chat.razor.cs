@@ -21,8 +21,6 @@ namespace StarChat.Blazor.Components.Pages.Chat
         #region Injections
 
         [Inject]
-        public ITokenProvider TokenProvider { get; set; } = null!;
-        [Inject]
         public AuthenticationStateProvider AuthStateProvider { get; set; } = null!;
         [Inject]
         public AuthService AuthService { get; set; } = null!;
@@ -43,7 +41,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
 
         private AuthenticationState? authState;
         // Valor inicial não nulo: o Blazor renderiza no primeiro await de OnInitializedAsync, antes de o usuário ser carregado.
-        private UserDTO currentUser = new() { Id = string.Empty, UserName = string.Empty };
+        private UserDTO currentUser = new() { Id = string.Empty, UserName = string.Empty, DisplayName = string.Empty };
 
         private List<ChatMessage> Messages = [];
         private List<List<ChatMessage>> ChatGroups = [];
@@ -79,13 +77,19 @@ namespace StarChat.Blazor.Components.Pages.Chat
             currentUser = new UserDTO
             {
                 Id = authState.User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? string.Empty,
-                UserName = authState.User.Identity?.Name ?? "Não identificado"
+                UserName = authState.User.Identity?.Name ?? "Não identificado",
+                DisplayName = authState.User.FindFirst(StarChat.Core.AppClaims.DisplayName)?.Value ?? authState.User.Identity?.Name ?? "Não identificado"
             };
 
-            // O nome no token fica desatualizado se um administrador renomeou o usuário.
-            currentUser.UserName = await ChatService.GetCurrentUserNameAsync() ?? currentUser.UserName;
+            // Os nomes no token ficam desatualizados se um administrador alterou o usuário.
+            UserDTO? me = await ChatService.GetCurrentUserAsync();
+            if (me != null)
+            {
+                currentUser.UserName = me.UserName;
+                currentUser.DisplayName = me.DisplayName;
+            }
 
-            string? token = await TokenProvider.GetTokenAsync();
+            string? token = await AuthService.GetValidTokenAsync();
             var result = await ChatService.GetMessages(token);
             if (result.Success)
             {
@@ -176,14 +180,14 @@ namespace StarChat.Blazor.Components.Pages.Chat
                 Snackbar.Add(result.Errors[0], Severity.Error);
         }
 
-        /// <summary>Atualiza o nome nas mensagens já exibidas (o histórico salvo já vem com o nome atual da API).</summary>
+        /// <summary>Atualiza o nome de exibição nas mensagens já exibidas (o histórico salvo já vem com o nome atual da API).</summary>
         private void OnUserRenamed(string userId, string oldName, string newName)
         {
             foreach (ChatMessage message in Messages.Where(m => m.UserId == userId))
-                message.UserName = newName;
+                message.DisplayName = newName;
 
             if (userId == currentUser?.Id)
-                currentUser.UserName = newName;
+                currentUser.DisplayName = newName;
             else
                 Snackbar.Add($"{oldName} agora se chama {newName}", Severity.Info);
 
@@ -191,24 +195,54 @@ namespace StarChat.Blazor.Components.Pages.Chat
         }
 
         /// <summary>Conta excluída ou banida por um administrador: encerra a sessão e volta para o login.</summary>
-        private void OnAccountRemoved(string reason) => InvokeAsync(async () =>
+        private void OnAccountRemoved(string reason, bool banned) => InvokeAsync(async () =>
         {
+            if (banned)
+            {
+                _banReason = reason;
+                _banned = true;
+                StateHasChanged();
+
+                // Deixa o banner na tela por alguns segundos e então volta para o login.
+                await Task.Delay(TimeSpan.FromSeconds(12));
+                await LeaveAfterBan();
+                return;
+            }
+
             Snackbar.Add(reason, Severity.Error);
             await AuthService.LogoutAsync();
             Navigation.NavigateTo("/");
         });
 
-        private async Task ShowChangeUserNameDialog()
+        private bool _banned;
+        private string _banReason = string.Empty;
+
+        /// <summary>Encerra a sessão do usuário banido e volta para o login.</summary>
+        private async Task LeaveAfterBan()
         {
-            var dialog = await DialogService.ShowAsync<ChangeUserNameDialog>(
-                "Alterar nome",
-                new DialogParameters { [nameof(ChangeUserNameDialog.CurrentUserName)] = currentUser.UserName },
+            if (!_banned) return;
+
+            _banned = false;
+            await AuthService.LogoutAsync();
+            Navigation.NavigateTo("/");
+        }
+
+        private async Task ShowEditProfileDialog()
+        {
+            var dialog = await DialogService.ShowAsync<EditProfileDialog>(
+                "Editar perfil",
+                new DialogParameters
+                {
+                    [nameof(EditProfileDialog.CurrentUserName)] = currentUser.UserName,
+                    [nameof(EditProfileDialog.CurrentDisplayName)] = currentUser.DisplayName
+                },
                 new DialogOptions { CloseOnEscapeKey = true, CloseButton = true, MaxWidth = MaxWidth.ExtraSmall, FullWidth = true });
 
             DialogResult? result = await dialog.Result;
-            if (result == null || result.Canceled || result.Data is not string newName) return;
+            if (result == null || result.Canceled || result.Data is not UpdateUserDTO profile) return;
 
-            Snackbar.Add("Nome alterado com sucesso.", Severity.Success);
+            currentUser.UserName = profile.UserName;
+            Snackbar.Add("Perfil alterado com sucesso.", Severity.Success);
 
             try
             {
@@ -220,7 +254,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
             }
 
             // Garante a tela local atualizada mesmo se o aviso pelo hub falhar.
-            OnUserRenamed(currentUser.Id, currentUser.UserName, newName);
+            OnUserRenamed(currentUser.Id, currentUser.DisplayName, profile.DisplayName);
         }
 
         /// <summary>Até duas "letras" do nome, contando emojis e acentos compostos como um caractere só.</summary>
@@ -250,7 +284,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
             double previousHeight = await JSRuntime.InvokeAsync<double>("eval",
                 "(function(){const el=document.querySelector('.chat-messages');return el?el.scrollHeight:0;})()");
 
-            string? token = await TokenProvider.GetTokenAsync();
+            string? token = await AuthService.GetValidTokenAsync();
             var result = await ChatService.GetMessages(token, before: Messages.Min(m => m.Id));
 
             if (result.Success)
@@ -395,7 +429,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
         {
             if (attachment.PresignedURL.ExpirationDate < DateTime.UtcNow)
             {
-                string? token = await TokenProvider.GetTokenAsync();
+                string? token = await AuthService.GetValidTokenAsync();
                 var result = await ChatService.GetAttachmentURL(attachment.StorageKey, token);
 
                 if (!result.Success)

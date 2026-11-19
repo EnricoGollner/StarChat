@@ -43,14 +43,14 @@ namespace StarChat.API.Controllers
             return Ok(new APIResponse<object> { Message = "Perfil de administrador removido" });
         }
 
-        /// <summary>Troca o nome de um usuário.</summary>
+        /// <summary>Troca o nome de usuário (login) e o nome de exibição de um usuário.</summary>
         [HttpPut("{id}")]
-        public async Task<IActionResult> Rename(string id, [FromBody] ChangeUserNameDTO dto)
+        public async Task<IActionResult> Update(string id, [FromBody] UpdateUserDTO dto)
         {
             if (!ModelState.IsValid)
                 return BadRequest(new APIResponse<List<string>> { Message = "Dados inválidos", Data = ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage).ToList() });
 
-            return ToResponse(await userAdmin.RenameUser(CurrentUserId, id, dto.UserName), "Erro ao alterar o usuário", "Usuário alterado");
+            return ToResponse(await userAdmin.UpdateUser(CurrentUserId, id, dto.UserName, dto.DisplayName), "Erro ao alterar o usuário", "Usuário alterado");
         }
 
         /// <summary>Bane o usuário.</summary>

@@ -5,8 +5,8 @@ using StarChat.Blazor.Services;
 
 namespace StarChat.Blazor.Components.Pages.Chat.Dialogs
 {
-    /// <summary>Troca o nome do usuário logado. Fecha devolvendo o novo nome quando a API aceita.</summary>
-    public partial class ChangeUserNameDialog
+    /// <summary>Edita o nome de usuário (login) e o nome de exibição do usuário logado. Fecha devolvendo os nomes novos quando a API aceita.</summary>
+    public partial class EditProfileDialog
     {
         [CascadingParameter]
         IMudDialogInstance MudDialog { get; set; } = null!;
@@ -17,12 +17,20 @@ namespace StarChat.Blazor.Components.Pages.Chat.Dialogs
         [Parameter]
         public string CurrentUserName { get; set; } = string.Empty;
 
+        [Parameter]
+        public string CurrentDisplayName { get; set; } = string.Empty;
+
         private MudTextField<string> _field = null!;
         private string _userName = string.Empty;
+        private string _displayName = string.Empty;
         private bool _saving;
         private List<string> _errors = [];
 
-        protected override void OnInitialized() => _userName = CurrentUserName;
+        protected override void OnInitialized()
+        {
+            _userName = CurrentUserName;
+            _displayName = CurrentDisplayName;
+        }
 
         protected override async Task OnAfterRenderAsync(bool firstRender)
         {
@@ -38,12 +46,12 @@ namespace StarChat.Blazor.Components.Pages.Chat.Dialogs
 
         private async Task Save()
         {
-            if (_saving || string.IsNullOrWhiteSpace(_userName)) return;
+            if (_saving || string.IsNullOrWhiteSpace(_userName) || string.IsNullOrWhiteSpace(_displayName)) return;
 
             _errors.Clear();
             _saving = true;
 
-            var result = await AuthService.ChangeUserNameAsync(_userName);
+            var result = await AuthService.UpdateProfileAsync(_userName, _displayName);
             _saving = false;
 
             if (!result.Success)

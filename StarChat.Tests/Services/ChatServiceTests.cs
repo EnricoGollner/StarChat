@@ -26,7 +26,7 @@ namespace StarChat.Tests.Services
             _context = new AppDBContext(options);
             _context.Database.EnsureCreated();
 
-            _context.Users.Add(new ApplicationUser { Id = "u1", UserName = "ana" });
+            _context.Users.Add(new ApplicationUser { Id = "u1", UserName = "ana", DisplayName = "ana" });
             _context.SaveChanges();
 
             _storage.GeneratePreSignedURL(Arg.Any<string>()).Returns(call => new PressignedURL { URL = "https://x/" + call.Arg<string>() });
@@ -61,7 +61,7 @@ namespace StarChat.Tests.Services
             var result = (await _service.GetMessages(null, 3, default)).ToList();
 
             Assert.Equal(["m8", "m9", "m10"], result.Select(m => m.Text));
-            Assert.All(result, m => Assert.Equal("ana", m.UserName));
+            Assert.All(result, m => Assert.Equal("ana", m.DisplayName));
         }
 
         [Fact]
@@ -101,7 +101,7 @@ namespace StarChat.Tests.Services
 
             Assert.True(result.Success);
             Assert.Equal("olá", result.Data!.Text);
-            Assert.Equal("ana", result.Data.UserName);
+            Assert.Equal("ana", result.Data.DisplayName);
             Assert.Equal(1, await _context.ChatMessages.CountAsync());
         }
 

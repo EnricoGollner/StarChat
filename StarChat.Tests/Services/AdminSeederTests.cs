@@ -104,7 +104,7 @@ namespace StarChat.Tests.Services
             using (var scope = _provider.CreateScope())
             {
                 var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
-                await users.CreateAsync(new ApplicationUser { UserName = "ana" }, "senhaOriginal1");
+                await users.CreateAsync(new ApplicationUser { UserName = "ana", DisplayName = "ana" }, "senhaOriginal1");
             }
 
             await Seed("ana", "outraSenha99");

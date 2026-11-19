@@ -55,7 +55,9 @@ namespace StarChat.API.Extensions
 
             services.AddScoped<IFileStorageService, S3FileStorageService>();
 
+            services.AddSingleton(TimeProvider.System);
             services.AddScoped<IAuthenticateService, AuthenticateService>();
+            services.AddScoped<IRefreshTokenService, RefreshTokenService>();
             services.AddScoped<IChatService, ChatService>();
             services.AddScoped<IUserAdminService, UserAdminService>();
 

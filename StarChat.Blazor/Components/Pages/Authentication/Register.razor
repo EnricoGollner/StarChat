@@ -1,5 +1,6 @@
 ﻿@page "/cadastro"
 @using MudBlazor
+@using StarChat.Core.Data.DTOs.Authentication
 
 <MudContainer MaxWidth="MaxWidth.Small"
               Class="d-flex align-center justify-center"
@@ -20,6 +21,13 @@
                           Variant="Variant.Outlined"
                           Required="true"
                           RequiredError="O nome de usuário é obrigatório" />
+
+            <MudTextField @bind-Value="model.DisplayName"
+                          For="() => model.DisplayName"
+                          Label="Nome de exibição (opcional)"
+                          HelperText="Como você aparece no chat. Se ficar vazio, usa o nome de usuário."
+                          Variant="Variant.Outlined"
+                          MaxLength="UserNameRules.MaxLength" />
 
             <MudTextField @bind-Value="model.Password"
                           For="() => model.Password"

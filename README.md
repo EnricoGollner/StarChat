@@ -135,11 +135,13 @@ O administrador pode **apagar todo o chat** (mensagens e anexos) pelo botão "Ap
 - O **administrador principal** é definido no `.env` por `ADMIN_USERNAME` e `ADMIN_PASSWORD`; o usuário é criado quando a API sobe.
 - Essas duas variáveis **só valem no primeiro boot**, enquanto ainda não existe administrador principal. Depois disso ele é
   identificado pelo papel `MasterAdmin` (e não pelo nome): alterar `ADMIN_USERNAME` ou `ADMIN_PASSWORD` no `.env` não tem mais efeito.
-- O administrador principal **pode trocar o próprio nome** pela interface, como qualquer usuário, e não pode ser rebaixado.
+- O administrador principal **pode trocar o próprio nome de usuário e o de exibição** pela interface, como qualquer usuário, e não pode ser rebaixado.
 - Para **promover um usuário que já existe** a administrador principal na primeira subida, coloque o nome dele em `ADMIN_USERNAME`
   e reinicie a API (`docker compose restart starchat.api`). A senha dele não é alterada.
 - Quem se cadastra pela tela nunca vira administrador. O principal pode promover e rebaixar outros administradores pela interface.
-- Pelo botão **Usuários** o administrador vê a lista (com busca) e pode **editar o nome**, **banir/desbanir** e **excluir** usuários.
+- Pelo botão **Usuários** o administrador vê a lista (com busca) e pode **editar o nome de usuário e o de exibição**, **banir/desbanir** e **excluir** usuários.
+  O **nome de usuário** é o login; o **nome de exibição** é o que aparece no chat (opcional no cadastro, e sem ele vale o login). O de exibição é único, sem diferenciar maiúsculas.
+  Quem é banido vê um banner "WASTED / Você foi banido" na hora e depois volta para o login.
   Banido é desconectado na hora e não consegue mais entrar; excluir remove também as mensagens e anexos da pessoa (não tem volta).
   Ninguém bane ou exclui a própria conta, o administrador principal não pode ser alterado por outros, e os demais administradores
   só são alterados pelo principal.
@@ -157,7 +159,8 @@ O modelo está em `.env.example`. O `new-env.ps1` preenche tudo com segredos ale
 | `ConnectionString_Database` | String de conexão usada pela API (o host é `starchat.db`) |
 | `JWT_SECRET_KEY` | Segredo de assinatura dos tokens, 32+ caracteres aleatórios. Compartilhado entre API e Blazor |
 | `JWT_ISSUER`, `JWT_AUDIENCE` | Identificação do token |
-| `JWT_EXPIRATION_MINUTES` | Validade do login (opcional, padrão 480) |
+| `JWT_EXPIRATION_MINUTES` | Validade do token de acesso, em minutos (opcional, padrão 15) |
+| `JWT_REFRESH_TOKEN_DAYS` | Validade do refresh token, em dias (opcional, padrão 30). Enquanto ele valer, a sessão é renovada sem pedir a senha |
 | `ADMIN_USERNAME`, `ADMIN_PASSWORD` | Administrador principal (opcional). Só valem no primeiro boot |
 | `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_BUCKET_NAME` | Credenciais e bucket do storage de anexos |
 

@@ -15,10 +15,10 @@ namespace StarChat.API.Services.Interfaces
         Task<Result> DemoteFromAdmin(string userId);
 
         /// <summary>
-        /// Troca o nome de outro usuário. O administrador principal só pode ser renomeado por ele mesmo e
-        /// os demais administradores só pelo administrador principal.
+        /// Troca o nome de usuário (login) e o nome de exibição de outro usuário. O administrador principal só pode ser alterado por ele mesmo
+        /// e os demais administradores só pelo administrador principal.
         /// </summary>
-        Task<Result> RenameUser(string actorId, string userId, string newUserName);
+        Task<Result> UpdateUser(string actorId, string userId, string newUserName, string newDisplayName);
 
         /// <summary>Bane o usuário: ele deixa de conseguir entrar e usar a API. Não vale para si mesmo nem para o principal.</summary>
         Task<Result> BanUser(string actorId, string userId);

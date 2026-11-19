@@ -81,7 +81,7 @@ namespace StarChat.API.Services
                 var userName = await context.Users
                     .AsNoTracking()
                     .Where(u => u.Id == userId)
-                    .Select(u => u.UserName)
+                    .Select(u => u.DisplayName)
                     .SingleAsync(cancellationToken);
 
                 await context.Entry(message)
@@ -94,7 +94,7 @@ namespace StarChat.API.Services
                     Text = message.Content,
                     SentAt = message.SentAt,
                     UserId = message.UserId,
-                    UserName = userName!,
+                    DisplayName = userName!,
                     Attachments = message.Attachments.Select(a => new ChatMessageAttachmentResponseDTO
                     {
                         Id = a.Id,
@@ -144,7 +144,7 @@ namespace StarChat.API.Services
                     Text = m.Content,
                     SentAt = m.SentAt,
                     UserId = m.UserId,
-                    UserName = m.User!.UserName!,
+                    DisplayName = m.User!.DisplayName,
                     Attachments = m.Attachments.Select(a => new ChatMessageAttachmentResponseDTO
                     {
                         Id = a.Id,

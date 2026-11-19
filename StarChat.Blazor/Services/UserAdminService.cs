@@ -11,12 +11,12 @@ namespace StarChat.Blazor.Services
     public class UserAdminService
     {
         private readonly HttpClient _httpClient;
-        private readonly ITokenProvider _tokenProvider;
+        private readonly AuthService _authService;
 
-        public UserAdminService(IHttpClientFactory httpClientFactory, ITokenProvider tokenProvider)
+        public UserAdminService(IHttpClientFactory httpClientFactory, AuthService authService)
         {
             _httpClient = httpClientFactory.CreateClient("BaseClient");
-            _tokenProvider = tokenProvider;
+            _authService = authService;
         }
 
         public async Task<Result<IReadOnlyList<UserSummaryDTO>>> ListUsersAsync()
@@ -91,8 +91,8 @@ namespace StarChat.Blazor.Services
             }
         }
 
-        public Task<Result> RenameUserAsync(string userId, string newUserName) =>
-            SendAsync(HttpMethod.Put, $"users/{Uri.EscapeDataString(userId)}", "alterar o usuário", JsonContent.Create(new ChangeUserNameDTO { UserName = newUserName }));
+        public Task<Result> UpdateUserAsync(string userId, string newUserName, string newDisplayName) =>
+            SendAsync(HttpMethod.Put, $"users/{Uri.EscapeDataString(userId)}", "alterar o usuário", JsonContent.Create(new UpdateUserDTO { UserName = newUserName, DisplayName = newDisplayName }));
 
         public Task<Result> BanUserAsync(string userId) =>
             SendAsync(HttpMethod.Put, $"users/{Uri.EscapeDataString(userId)}/ban", "banir o usuário");
@@ -135,7 +135,7 @@ namespace StarChat.Blazor.Services
 
         private async Task<HttpRequestMessage?> CreateRequest(HttpMethod method, string uri)
         {
-            string? token = await _tokenProvider.GetTokenAsync();
+            string? token = await _authService.GetValidTokenAsync();
             if (string.IsNullOrEmpty(token))
                 return null;
 

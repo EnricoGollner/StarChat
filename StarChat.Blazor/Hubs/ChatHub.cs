@@ -18,7 +18,7 @@ namespace StarChat.Blazor.Hubs
             if (message.UserId != sender.Id)
                 throw new HubException("Não é permitido enviar mensagens em nome de outro usuário.");
 
-            message.UserName = sender.UserName;
+            message.DisplayName = sender.DisplayName;
 
             await Clients.All.SendAsync("ReceiveMessage", sender, message);
         }
@@ -27,12 +27,12 @@ namespace StarChat.Blazor.Hubs
         /// Avisa os demais clientes que uma mensagem foi excluída. Antes de propagar, confirma na API que ela
         /// realmente não existe mais, para que um cliente não consiga esconder mensagens alheias.
         /// </summary>
-        public async Task DeleteMessage(long messageId)
+        public async Task DeleteMessage(long messageId, string accessToken)
         {
             GetAuthenticatedUser();
 
             HttpClient client = httpClientFactory.CreateClient("BaseClient");
-            client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", GetAccessToken());
+            client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", RequireToken(accessToken));
 
             var response = await client.GetAsync($"chat/{messageId}");
             if (response.StatusCode != System.Net.HttpStatusCode.NotFound)
@@ -46,10 +46,10 @@ namespace StarChat.Blazor.Hubs
         /// confirmar que não restou nenhuma mensagem.
         /// </summary>
         [Authorize(Roles = StarChat.Core.AppRoles.Admin, AuthenticationSchemes = JwtBearerDefaults.AuthenticationScheme)]
-        public async Task ClearChat()
+        public async Task ClearChat(string accessToken)
         {
             HttpClient client = httpClientFactory.CreateClient("BaseClient");
-            client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", GetAccessToken());
+            client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", RequireToken(accessToken));
 
             var response = await client.GetAsync("chat?limit=1");
             if (!response.IsSuccessStatusCode || (await response.Content.ReadAsStringAsync()).Trim() != "[]")
@@ -63,12 +63,12 @@ namespace StarChat.Blazor.Hubs
         /// não carrega dado nenhum: o cliente confirma os papéis na API, então não dá para forçar permissões por aqui.
         /// </summary>
         [Authorize(Roles = StarChat.Core.AppRoles.Admin, AuthenticationSchemes = JwtBearerDefaults.AuthenticationScheme)]
-        public async Task NotifyRolesChanged(string userId)
+        public async Task NotifyRolesChanged(string userId, string accessToken)
         {
             await Clients.User(userId).SendAsync("RolesChanged");
 
             // Confirma na API (com o token do administrador que chamou) o perfil atual e atualiza a estrela para todos.
-            bool? isAdmin = await FetchIsAdminAsync(userId);
+            bool? isAdmin = await FetchIsAdminAsync(userId, accessToken);
             if (isAdmin.HasValue)
             {
                 MyHubUsers.SetAdmin(userId, isAdmin.Value);
@@ -81,10 +81,10 @@ namespace StarChat.Blazor.Hubs
         /// (e avisado); se foi renomeado, todos veem o nome novo. O estado real é lido da API, nunca do cliente.
         /// </summary>
         [Authorize(Roles = StarChat.Core.AppRoles.Admin, AuthenticationSchemes = JwtBearerDefaults.AuthenticationScheme)]
-        public async Task NotifyUserChanged(string userId)
+        public async Task NotifyUserChanged(string userId, string accessToken)
         {
             HttpClient client = httpClientFactory.CreateClient("BaseClient");
-            client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", GetAccessToken());
+            client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", RequireToken(accessToken));
 
             var response = await client.GetAsync("users");
             if (!response.IsSuccessStatusCode)
@@ -92,13 +92,13 @@ namespace StarChat.Blazor.Hubs
 
             var body = await response.Content.ReadFromJsonAsync<StarChat.Core.Data.DTOs.APIResponse<List<UserSummaryDTO>>>();
             UserSummaryDTO? target = body?.Data?.FirstOrDefault(u => u.Id == userId);
-            string? previousName = MyHubUsers.GetUserName(userId);
+            string? previousName = MyHubUsers.GetDisplayName(userId);
 
             if (target == null || target.IsBanned)
             {
                 await Clients.User(userId).SendAsync("AccountRemoved", target == null
                     ? "Sua conta foi excluída pelo administrador."
-                    : "Sua conta foi banida pelo administrador.");
+                    : "Sua conta foi banida pelo administrador.", target != null);
 
                 if (MyHubUsers.RemoveByUserId(userId) && previousName != null)
                     await Clients.All.SendAsync("UserConnection", previousName, false);
@@ -106,20 +106,20 @@ namespace StarChat.Blazor.Hubs
                 return;
             }
 
-            if (previousName != null && previousName != target.UserName)
+            if (previousName != null && previousName != target.DisplayName)
             {
-                MyHubUsers.Rename(userId, target.UserName);
-                await Clients.All.SendAsync("UserRenamed", userId, previousName, target.UserName);
+                MyHubUsers.Rename(userId, target.DisplayName);
+                await Clients.All.SendAsync("UserRenamed", userId, previousName, target.DisplayName);
             }
         }
 
         /// <summary>Consulta na API se o usuário é administrador. Só funciona com o token de um administrador.</summary>
-        private async Task<bool?> FetchIsAdminAsync(string userId)
+        private async Task<bool?> FetchIsAdminAsync(string userId, string accessToken)
         {
             try
             {
                 HttpClient client = httpClientFactory.CreateClient("BaseClient");
-                client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", GetAccessToken());
+                client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", RequireToken(accessToken));
 
                 var response = await client.GetAsync("users");
                 if (!response.IsSuccessStatusCode)
@@ -138,7 +138,7 @@ namespace StarChat.Blazor.Hubs
         /// Nome atual do usuário conectado, lido da API (o token pode ter o nome antigo). Recusa a conexão quando a API
         /// rejeita o token, o que acontece com conta excluída ou banida. Se a API estiver fora do ar, segue com o nome do token.
         /// </summary>
-        private async Task<string?> FetchCurrentUserNameAsync()
+        private async Task<string?> FetchCurrentDisplayNameAsync()
         {
             HttpResponseMessage response;
             try
@@ -159,7 +159,7 @@ namespace StarChat.Blazor.Hubs
                 return null;
 
             var body = await response.Content.ReadFromJsonAsync<StarChat.Core.Data.DTOs.APIResponse<UserDTO>>();
-            return body?.Data?.UserName;
+            return body?.Data?.DisplayName;
         }
 
         /// <summary>Consulta na API o perfil do próprio usuário conectado (o token do hub pode estar desatualizado).</summary>
@@ -189,12 +189,12 @@ namespace StarChat.Blazor.Hubs
         /// Avisa todos que o usuário trocou de nome. O novo nome é lido da API (nunca do cliente), e passa a valer
         /// nesta conexão mesmo que o token usado para conectar ainda tenha o nome antigo.
         /// </summary>
-        public async Task UserRenamed()
+        public async Task UserRenamed(string accessToken)
         {
             UserDTO authenticated = GetAuthenticatedUser();
 
             HttpClient client = httpClientFactory.CreateClient("BaseClient");
-            client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", GetAccessToken());
+            client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", RequireToken(accessToken));
 
             var response = await client.GetAsync("auth/me");
             if (!response.IsSuccessStatusCode)
@@ -204,9 +204,19 @@ namespace StarChat.Blazor.Hubs
             if (body?.Data == null || body.Data.Id != authenticated.Id)
                 throw new HubException("Não foi possível confirmar o novo nome.");
 
-            MyHubUsers.Rename(authenticated.Id, body.Data.UserName);
-            await Clients.All.SendAsync("UserRenamed", authenticated.Id, authenticated.UserName, body.Data.UserName);
+            if (body.Data.DisplayName == authenticated.DisplayName)
+                return;
+
+            MyHubUsers.Rename(authenticated.Id, body.Data.DisplayName);
+            await Clients.All.SendAsync("UserRenamed", authenticated.Id, authenticated.DisplayName, body.Data.DisplayName);
         }
+
+        /// <summary>
+        /// Token de acesso enviado pelo cliente a cada chamada que precisa da API. O token usado para conectar vale poucos minutos e a conexão
+        /// dura horas, então ele não serve para chamadas posteriores. A API valida o token; aqui só se garante que veio um.
+        /// </summary>
+        private static string RequireToken(string accessToken)
+            => string.IsNullOrWhiteSpace(accessToken) ? throw new HubException("Usuário não autenticado.") : accessToken;
 
         private string GetAccessToken()
         {
@@ -222,14 +232,14 @@ namespace StarChat.Blazor.Hubs
         public async Task JoinChat(UserDTO user)
         {
             UserDTO authenticated = GetAuthenticatedUser();
-            authenticated.UserName = await FetchCurrentUserNameAsync() ?? authenticated.UserName;
+            authenticated.DisplayName = await FetchCurrentDisplayNameAsync() ?? authenticated.DisplayName;
 
             bool alreadyOnline = MyHubUsers.IsOnline(authenticated.Id);
             authenticated.IsAdmin = await FetchOwnIsAdminAsync();
             MyHubUsers.AddUser(Context.ConnectionId, authenticated);
 
             if (!alreadyOnline)
-                await Clients.All.SendAsync("UserConnection", authenticated.UserName, true);
+                await Clients.All.SendAsync("UserConnection", authenticated.DisplayName, true);
         }
 
         public override async Task OnDisconnectedAsync(Exception? exception)
@@ -238,7 +248,7 @@ namespace StarChat.Blazor.Hubs
             MyHubUsers.RemoveUser(Context.ConnectionId);
 
             if (user != null && !MyHubUsers.IsOnline(user.Id))
-                await Clients.All.SendAsync("UserConnection", user.UserName, false);
+                await Clients.All.SendAsync("UserConnection", user.DisplayName, false);
 
             await base.OnDisconnectedAsync(exception);
         }
@@ -247,16 +257,17 @@ namespace StarChat.Blazor.Hubs
         {
             string? id = Context.User?.FindFirstValue(ClaimTypes.NameIdentifier);
             string? userName = Context.User?.FindFirstValue(ClaimTypes.Name);
+            string? displayName = Context.User?.FindFirstValue(StarChat.Core.AppClaims.DisplayName) ?? userName;
 
-            if (string.IsNullOrEmpty(id) || string.IsNullOrEmpty(userName))
+            if (string.IsNullOrEmpty(id) || string.IsNullOrEmpty(userName) || string.IsNullOrEmpty(displayName))
                 throw new HubException("Usuário não autenticado.");
 
             // Depois de uma troca de nome a conexão continua com o token antigo; o nome confirmado fica em MyHubUsers.
             UserDTO? connected = MyHubUsers.GetUser(Context.ConnectionId);
             if (connected != null && connected.Id == id)
-                userName = connected.UserName;
+                displayName = connected.DisplayName;
 
-            return new UserDTO { Id = id, UserName = userName };
+            return new UserDTO { Id = id, UserName = userName, DisplayName = displayName };
         }
     }
 }

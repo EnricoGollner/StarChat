@@ -7,5 +7,8 @@ namespace StarChat.Data
     {
         public ICollection<ChatMessage> Messages { get; set; } = [];
         public bool IsActive { get; set; }
+
+        /// <summary>Nome mostrado no chat. Único (sem diferenciar maiúsculas); o login é o <see cref="IdentityUser.UserName"/>.</summary>
+        public string DisplayName { get; set; } = string.Empty;
     }
 }

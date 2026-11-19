@@ -8,6 +8,16 @@
 
 <PageTitle>StarChat</PageTitle>
 
+@if (_banned)
+{
+    <div class="ban-overlay" role="alert">
+        <div class="ban-title">WASTED</div>
+        <div class="ban-subtitle">Você foi banido</div>
+        <div class="ban-reason">@_banReason</div>
+        <MudButton Variant="Variant.Outlined" Color="Color.Default" Class="ban-button" OnClick="LeaveAfterBan">Voltar ao login</MudButton>
+    </div>
+}
+
 <MudContainer Class="d-flex flex-column justify-center" Style="height: 100vh">
     <MudContainer Class="d-flex mb-4 anim-fade-down">
         <MudImage Src="images/star_chat_icon.png" Height="50" Alt="Logo" Class="anim-float" />
@@ -41,9 +51,9 @@
                         }
 
                         <MudChat ChatPosition="@(isMine? ChatBubblePosition.End: ChatBubblePosition.Start)">
-                            <MudAvatar Variant="Variant.Filled" Color="Color.Primary">@GetInitials(firstGroup.UserName)</MudAvatar>
+                            <MudAvatar Variant="Variant.Filled" Color="Color.Primary">@GetInitials(firstGroup.DisplayName)</MudAvatar>
 
-                            <MudChatHeader Name="@firstGroup.UserName" />
+                            <MudChatHeader Name="@firstGroup.DisplayName" />
 
                             @foreach (ChatMessage message in group)
                             {
@@ -241,7 +251,7 @@
                         <div class="d-flex align-center mb-2 online-user" @key="user.Id">
                             <span class="online-dot"></span>
                             <MudText Typo="Typo.body2" Class="@(GetUserChipClass(user.Id))">
-                                @user.UserName @(user.Id == currentUser!.Id ? "(Você)" : "")
+                                @user.DisplayName @(user.Id == currentUser!.Id ? "(Você)" : "")
                             </MudText>
                             @if (user.IsAdmin)
                             {
@@ -260,7 +270,7 @@
 
             <MudPaper Class="pa-3 mt-2 anim-fade-up anim-delay-2" Elevation="2">
                 <MudText Typo="Typo.body2" Class="text-muted">
-                    Logado como: <strong class="user-name" @key="currentUser!.UserName">@currentUser!.UserName</strong>
+                    Logado como: <strong class="user-name" @key="currentUser!.DisplayName">@currentUser!.DisplayName</strong> <span>(login: @currentUser!.UserName)</span>
                     @if (IsAdmin)
                     {
                         <MudTooltip Text="Administrador">
@@ -272,8 +282,8 @@
                     <MudButton Variant="Variant.Text"
                                Color="Color.Primary"
                                StartIcon="@Icons.Material.Filled.Edit"
-                               OnClick="ShowChangeUserNameDialog">
-                        Alterar nome
+                               OnClick="ShowEditProfileDialog">
+                        Editar perfil
                     </MudButton>
                     <MudButton Variant="Variant.Text"
                                Color="Color.Secondary"

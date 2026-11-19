@@ -17,6 +17,6 @@ namespace StarChat.Blazor.Data.Entity
 
         public string UserId { get; set; } = null!;
 
-        public string UserName { get; set; } = null!;
+        public string DisplayName { get; set; } = null!;
     }
 }

@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.IdentityModel.Tokens;
 using StarChat.API.Services.Interfaces;
+using StarChat.Core;
 using StarChat.Core.Data.DTOs;
 using StarChat.Core.Data.DTOs.Authentication;
 using StarChat.Data;
@@ -17,11 +18,13 @@ namespace StarChat.API.Controllers
     public class AuthenticationController : ControllerBase
     {
         private readonly IAuthenticateService _authentication;
+        private readonly IRefreshTokenService _refreshTokens;
         private readonly IConfiguration _configuration;
 
-        public AuthenticationController(IAuthenticateService authentication, IConfiguration configuration)
+        public AuthenticationController(IAuthenticateService authentication, IRefreshTokenService refreshTokens, IConfiguration configuration)
         {
             _authentication = authentication ?? throw new ArgumentNullException(nameof(authentication));
+            _refreshTokens = refreshTokens;
             _configuration = configuration;
         }
         [HttpPost]
@@ -53,7 +56,10 @@ namespace StarChat.API.Controllers
             }
 
             var user = result.Data!;
-            var token = GenerateToken(user.Id, user.UserName!, await _authentication.GetRoles(user));
+            var token = GenerateToken(user, await _authentication.GetRoles(user));
+            IssuedRefreshToken refresh = await _refreshTokens.Issue(user.Id);
+            token.RefreshToken = refresh.Token;
+            token.RefreshTokenExpiration = refresh.ExpiresAt;
 
             return Ok(new APIResponse<UserToken> {
                 Message = "Login realizado com sucesso",
@@ -91,7 +97,7 @@ namespace StarChat.API.Controllers
             if (userName.Length == 0)
                 return BadRequest(new APIResponse<List<string>> { Message = "Erro de validação", Data = ["O nome de usuário é obrigatório"] });
 
-            var result = await _authentication.RegisterUser(userName, dto.Password);
+            var result = await _authentication.RegisterUser(userName, dto.Password, dto.DisplayName);
 
             if (result.Success)
             {
@@ -110,24 +116,50 @@ namespace StarChat.API.Controllers
             });
         }
 
-        /// <summary>Renova o token enquanto o atual ainda e valido (sessao deslizante).</summary>
+        /// <summary>
+        /// Troca um refresh token por um JWT novo e um refresh token sucessor (rotação). Não exige JWT válido: é justamente
+        /// o caminho para quem está com o JWT expirado.
+        /// </summary>
         [HttpPost("refresh")]
-        [Authorize]
+        [AllowAnonymous]
         [EnableRateLimiting("auth")]
-        public async Task<IActionResult> Refresh()
+        public async Task<IActionResult> Refresh([FromBody] RefreshTokenDTO dto)
         {
-            string? id = User.FindFirstValue(ClaimTypes.NameIdentifier);
-
-            if (string.IsNullOrEmpty(id))
+            if (!ModelState.IsValid)
                 return Unauthorized();
+
+            var rotated = await _refreshTokens.Rotate(dto.RefreshToken);
+            if (!rotated.Success)
+                return Unauthorized(new APIResponse<List<string>> { Message = "Sessão expirada", Data = rotated.Errors.ToList() });
+
+            string id = rotated.Data!.UserId;
 
             // Papéis e nome são relidos do banco: uma mudança de perfil ou de nome vale na próxima renovação e usuário removido ou banido perde o acesso.
             IList<string>? roles = await _authentication.GetRoles(id);
             ApplicationUser? user = roles == null ? null : await _authentication.GetUser(id);
             if (roles == null || user == null)
+            {
+                await _refreshTokens.RevokeAll(id);
                 return Unauthorized();
+            }
 
-            return Ok(new APIResponse<UserToken> { Message = "Token renovado", Data = GenerateToken(id, user.UserName!, roles) });
+            UserToken token = GenerateToken(user, roles);
+            token.RefreshToken = rotated.Data.Token;
+            token.RefreshTokenExpiration = rotated.Data.ExpiresAt;
+
+            return Ok(new APIResponse<UserToken> { Message = "Token renovado", Data = token });
+        }
+
+        /// <summary>Encerra a sessão revogando o refresh token. Sempre responde 204, mesmo para token desconhecido.</summary>
+        [HttpPost("logout")]
+        [AllowAnonymous]
+        [EnableRateLimiting("auth")]
+        public async Task<IActionResult> Logout([FromBody] RefreshTokenDTO dto)
+        {
+            if (ModelState.IsValid)
+                await _refreshTokens.Revoke(dto.RefreshToken);
+
+            return NoContent();
         }
 
         /// <summary>Dados atuais do usuário autenticado, lidos do banco (o nome no token pode estar desatualizado).</summary>
@@ -140,32 +172,31 @@ namespace StarChat.API.Controllers
             if (user == null)
                 return Unauthorized();
 
-            return Ok(new APIResponse<UserDTO> { Message = "Sucesso", Data = new UserDTO { Id = user.Id, UserName = user.UserName! } });
+            return Ok(new APIResponse<UserDTO> { Message = "Sucesso", Data = new UserDTO { Id = user.Id, UserName = user.UserName!, DisplayName = user.DisplayName } });
         }
 
-        /// <summary>Troca o nome do usuário autenticado e devolve um token novo já com o nome atualizado.</summary>
-        [HttpPut("username")]
+        /// <summary>Troca o nome de usuário (login) e o nome de exibição do usuário autenticado e devolve um token novo já com os nomes atualizados.</summary>
+        [HttpPut("profile")]
         [Authorize]
         [EnableRateLimiting("auth")]
-        public async Task<IActionResult> ChangeUserName([FromBody] ChangeUserNameDTO dto)
+        public async Task<IActionResult> UpdateProfile([FromBody] UpdateUserDTO dto)
         {
             string? id = User.FindFirstValue(ClaimTypes.NameIdentifier);
             if (string.IsNullOrEmpty(id))
                 return Unauthorized();
 
-            string userName = UserNameRules.Normalize(dto.UserName);
-            if (!ModelState.IsValid || userName.Length == 0)
+            if (!ModelState.IsValid)
             {
                 List<string> errors = ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage).ToList();
-                return BadRequest(new APIResponse<List<string>> { Message = "Dados inválidos", Data = errors.Count > 0 ? errors : ["O nome de usuário é obrigatório"] });
+                return BadRequest(new APIResponse<List<string>> { Message = "Dados inválidos", Data = errors });
             }
 
-            var result = await _authentication.ChangeUserName(id, userName);
+            var result = await _authentication.UpdateProfile(id, dto.UserName, dto.DisplayName);
             if (!result.Success)
-                return BadRequest(new APIResponse<List<string>> { Message = "Erro ao alterar o nome", Data = result.Errors.ToList() });
+                return BadRequest(new APIResponse<List<string>> { Message = "Erro ao alterar o perfil", Data = result.Errors.ToList() });
 
             ApplicationUser user = result.Data!;
-            return Ok(new APIResponse<UserToken> { Message = "Nome alterado com sucesso", Data = GenerateToken(user.Id, user.UserName!, await _authentication.GetRoles(user)) });
+            return Ok(new APIResponse<UserToken> { Message = "Perfil alterado com sucesso", Data = GenerateToken(user, await _authentication.GetRoles(user)) });
         }
 
         /// <summary>Papéis atuais do usuário autenticado (lidos do banco), para a interface refletir mudanças de perfil na hora.</summary>
@@ -177,12 +208,13 @@ namespace StarChat.API.Controllers
             return Ok(new APIResponse<List<string>> { Message = "Sucesso", Data = roles });
         }
 
-        private UserToken GenerateToken(string userId, string userName, IEnumerable<string> roles)
+        private UserToken GenerateToken(ApplicationUser user, IEnumerable<string> roles)
         {
             List<Claim> claims =
             [
-                new Claim(ClaimTypes.NameIdentifier, userId),
-                new Claim(ClaimTypes.Name, userName),
+                new Claim(ClaimTypes.NameIdentifier, user.Id),
+                new Claim(ClaimTypes.Name, user.UserName!),
+                new Claim(AppClaims.DisplayName, user.DisplayName),
                 .. roles.Select(role => new Claim(ClaimTypes.Role, role)),
             ];
 
@@ -192,7 +224,7 @@ namespace StarChat.API.Controllers
 
             SymmetricSecurityKey privateKey = new(Encoding.UTF8.GetBytes(jwtSecretKey));
             SigningCredentials credentials = new(privateKey, SecurityAlgorithms.HmacSha256);
-            int expirationMinutes = _configuration.GetValue("Jwt:ExpirationMinutes", 480);
+            int expirationMinutes = _configuration.GetValue("Jwt:ExpirationMinutes", 15);
             var expiration = DateTime.UtcNow.AddMinutes(expirationMinutes);
 
             JwtSecurityToken token = new(

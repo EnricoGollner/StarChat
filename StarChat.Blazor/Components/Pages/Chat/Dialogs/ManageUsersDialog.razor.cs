@@ -38,7 +38,8 @@ namespace StarChat.Blazor.Components.Pages.Chat.Dialogs
         private IEnumerable<UserSummaryDTO> Filtered =>
             string.IsNullOrWhiteSpace(_search)
                 ? _users
-                : _users.Where(u => u.UserName.Contains(_search.Trim(), StringComparison.CurrentCultureIgnoreCase));
+                : _users.Where(u => u.DisplayName.Contains(_search.Trim(), StringComparison.CurrentCultureIgnoreCase)
+                                   || u.UserName.Contains(_search.Trim(), StringComparison.CurrentCultureIgnoreCase));
 
         /// <summary>Só o administrador principal altera outros administradores; o principal e a própria conta ficam de fora.</summary>
         private bool CanManage(UserSummaryDTO user) =>
@@ -62,14 +63,14 @@ namespace StarChat.Blazor.Components.Pages.Chat.Dialogs
             Run(user, () => UserAdminService.PromoteToAdminAsync(user.Id), () =>
             {
                 user.IsAdmin = true;
-                return $"{user.UserName} agora é administrador.";
+                return $"{user.DisplayName} agora é administrador.";
             }, NotifyRolesChanged);
 
         private Task Demote(UserSummaryDTO user) =>
             Run(user, () => UserAdminService.DemoteFromAdminAsync(user.Id), () =>
             {
                 user.IsAdmin = false;
-                return $"{user.UserName} não é mais administrador.";
+                return $"{user.DisplayName} não é mais administrador.";
             }, NotifyRolesChanged);
 
         private async Task Edit(UserSummaryDTO user)
@@ -80,9 +81,10 @@ namespace StarChat.Blazor.Components.Pages.Chat.Dialogs
                 new DialogOptions { CloseOnEscapeKey = true, CloseButton = true, MaxWidth = MaxWidth.ExtraSmall, FullWidth = true });
 
             DialogResult? result = await dialog.Result;
-            if (result == null || result.Canceled || result.Data is not string newName) return;
+            if (result == null || result.Canceled || result.Data is not UpdateUserDTO updated) return;
 
-            user.UserName = newName;
+            user.UserName = updated.UserName;
+            user.DisplayName = updated.DisplayName;
             _users = [.. _users.OrderBy(u => u.UserName)];
             await NotifyUserChanged(user.Id);
             Snackbar.Add("Usuário alterado.", Severity.Success);
@@ -90,13 +92,13 @@ namespace StarChat.Blazor.Components.Pages.Chat.Dialogs
 
         private async Task Ban(UserSummaryDTO user)
         {
-            if (!await Confirm("Banir usuário", $"{user.UserName} será desconectado e não poderá mais entrar no chat. Você pode remover o banimento depois.", "Banir"))
+            if (!await Confirm("Banir usuário", $"{user.DisplayName} será desconectado e não poderá mais entrar no chat. Você pode remover o banimento depois.", "Banir"))
                 return;
 
             await Run(user, () => UserAdminService.BanUserAsync(user.Id), () =>
             {
                 user.IsBanned = true;
-                return $"{user.UserName} foi banido.";
+                return $"{user.DisplayName} foi banido.";
             }, NotifyUserChanged);
         }
 
@@ -104,18 +106,18 @@ namespace StarChat.Blazor.Components.Pages.Chat.Dialogs
             Run(user, () => UserAdminService.UnbanUserAsync(user.Id), () =>
             {
                 user.IsBanned = false;
-                return $"O banimento de {user.UserName} foi removido.";
+                return $"O banimento de {user.DisplayName} foi removido.";
             });
 
         private async Task Delete(UserSummaryDTO user)
         {
-            if (!await Confirm("Excluir usuário", $"{user.UserName} e todas as mensagens e anexos dele serão removidos e não poderão ser recuperados. Deseja continuar?", "Excluir"))
+            if (!await Confirm("Excluir usuário", $"{user.DisplayName} e todas as mensagens e anexos dele serão removidos e não poderão ser recuperados. Deseja continuar?", "Excluir"))
                 return;
 
             await Run(user, () => UserAdminService.DeleteUserAsync(user.Id), () =>
             {
                 _users.Remove(user);
-                return $"{user.UserName} foi excluído.";
+                return $"{user.DisplayName} foi excluído.";
             }, NotifyUserChanged);
         }
 
@@ -155,7 +157,7 @@ namespace StarChat.Blazor.Components.Pages.Chat.Dialogs
             }
         }
 
-        /// <summary>Desconecta (banido/excluído) ou atualiza o nome (editado) do usuário para todos. Se falhar, a mudança já valeu na API.</summary>
+        /// <summary>Desconecta (banido/excluído) ou atualiza o nome de exibição (editado) do usuário para todos. Se falhar, a mudança já valeu na API.</summary>
         private async Task NotifyUserChanged(string userId)
         {
             try
