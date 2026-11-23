@@ -196,13 +196,14 @@ Observações:
   e podem ser definidos como `Giphy__Rating` e `Giphy__Language` no ambiente da API.
 - `new-env.ps1 -Force` gera um `.env` novo e não preserva `GIPHY_API_KEY`: recoloque a chave depois.
 
-Se o IP da máquina mudar, atualize `STARCHAT_HOST` e rode `docker compose up -d`: o Caddy emite o certificado para o
+Se o IP da máquina mudar, suba com `./scripts/up.ps1` (Windows/PowerShell) ou `./scripts/up.sh` (Linux/macOS, opções `-H`, `-i` e `-p` equivalentes): ele detecta o IP da LAN, define `STARCHAT_HOST` só para essa execução (sobrepõe o do `.env`) e roda `docker compose up -d` (argumentos extras vão adiante, ex.: `--build`). Use `-HostName <ip-ou-nome>` para forçar um valor ou `-Interface <nome>` se houver mais de uma rede ativa. Sem o script, atualize `STARCHAT_HOST` e rode `docker compose up -d` (não precisa rebuildar): o Caddy emite o certificado para o
 novo endereço e os links de anexos passam a usá-lo. A CA continua a mesma, então os dispositivos não precisam reinstalá-la.
 
 ## Dia a dia
 
 ```bash
-docker compose up -d                       # iniciar
+docker compose up -d                       # iniciar (usa o STARCHAT_HOST do .env)
+./scripts/up.sh                             # iniciar detectando o IP da máquina (Windows: ./scripts/up.ps1)
 docker compose down                        # parar (os dados continuam nos volumes)
 docker compose logs -f starchat.api        # ver logs (troque pelo serviço desejado)
 docker compose ps                          # estado dos serviços
