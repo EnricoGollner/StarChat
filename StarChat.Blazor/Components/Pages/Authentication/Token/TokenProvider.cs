@@ -1,4 +1,7 @@
-﻿using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage;
+using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage;
+using Microsoft.JSInterop;
+using System.Security.Cryptography;
+using System.Text.Json;
 
 namespace StarChat.Blazor.Components.Pages.Authentication.Token
 {
@@ -15,22 +18,16 @@ namespace StarChat.Blazor.Components.Pages.Authentication.Token
 
         public Task<string?> GetTokenAsync() => ReadAsync(TokenKey);
 
-        public async Task SetTokenAsync(string token)
-        {
-            await _storage.SetAsync(TokenKey, token);
-        }
+        public Task SetTokenAsync(string token) => WriteAsync(TokenKey, token);
 
         public Task<string?> GetRefreshTokenAsync() => ReadAsync(RefreshTokenKey);
 
-        public async Task SetRefreshTokenAsync(string refreshToken)
-        {
-            await _storage.SetAsync(RefreshTokenKey, refreshToken);
-        }
+        public Task SetRefreshTokenAsync(string refreshToken) => WriteAsync(RefreshTokenKey, refreshToken);
 
         public async Task RemoveTokenAsync()
         {
-            await _storage.DeleteAsync(TokenKey);
-            await _storage.DeleteAsync(RefreshTokenKey);
+            await TryDeleteAsync(TokenKey);
+            await TryDeleteAsync(RefreshTokenKey);
         }
 
         private async Task<string?> ReadAsync(string key)
@@ -39,14 +36,44 @@ namespace StarChat.Blazor.Components.Pages.Authentication.Token
             {
                 var result = await _storage.GetAsync<string>(key);
 
-                return result.Success
+                return result.Success && !string.IsNullOrWhiteSpace(result.Value)
                         ? result.Value
                         : null;
             }
-            catch (InvalidOperationException)
+            catch (Exception ex) when (ex is CryptographicException or JsonException)
             {
-                // Estamos em prerender; não há JS disponível — não enviar token
+                // Chave do Data Protection rotacionada/recriada ou valor corrompido: apaga o item ilegível para não falhar nos próximos acessos.
+                await TryDeleteAsync(key);
                 return null;
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or JSDisconnectedException or JSException or TaskCanceledException)
+            {
+                // Prerender ou circuito desconectado; não há JS disponível — não enviar token.
+                return null;
+            }
+        }
+
+        private async Task WriteAsync(string key, string value)
+        {
+            try
+            {
+                await _storage.SetAsync(key, value);
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or JSDisconnectedException or JSException or TaskCanceledException)
+            {
+                // Sem JS disponível (prerender ou aba encerrada).
+            }
+        }
+
+        private async Task TryDeleteAsync(string key)
+        {
+            try
+            {
+                await _storage.DeleteAsync(key);
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or JSDisconnectedException or JSException or TaskCanceledException)
+            {
+                // Sem JS disponível (prerender ou aba encerrada).
             }
         }
     }

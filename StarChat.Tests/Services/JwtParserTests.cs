@@ -33,5 +33,23 @@ namespace StarChat.Tests.Services
             Assert.Equal(displayName, identity.FindFirst(AppClaims.DisplayName)?.Value);
             Assert.True(new ClaimsPrincipal(identity).IsInRole(AppRoles.Admin));
         }
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData("")]
+        [InlineData("   ")]
+        [InlineData("sem-pontos")]
+        [InlineData("a.!!!base64invalido!!!.c")]
+        [InlineData("a.bmFvLWUtanNvbg.c")]
+        public async Task ParseClaimsFromJwt_e_AuthStateProvider_ignoram_tokens_malformados_sem_lancar_excecao(string? malformed)
+        {
+            Assert.Empty(JWTParser.ParseClaimsFromJwt(malformed));
+
+            var provider = new APIAuthenticationStateProvider();
+            await provider.MarkUserAsAuthenticated(malformed ?? string.Empty);
+            var state = await provider.GetAuthenticationStateAsync();
+
+            Assert.False(state.User.Identity?.IsAuthenticated ?? false);
+        }
     }
 }

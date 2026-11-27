@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.AspNetCore.WebUtilities;
 using System.Security.Claims;
 using System.Text.Json;
 
@@ -6,16 +6,36 @@ namespace StarChat.Blazor.Components.Pages.Authentication.Token
 {
     public static class JWTParser
     {
-        public static IEnumerable<Claim> ParseClaimsFromJwt(string jwt)
+        public static IEnumerable<Claim> ParseClaimsFromJwt(string? jwt)
         {
-            var payload = jwt.Split('.')[1];
-            var jsonBytes = WebEncoders.Base64UrlDecode(payload);
+            if (string.IsNullOrWhiteSpace(jwt))
+                return [];
 
-            var keyValuePairs = JsonSerializer
-                .Deserialize<Dictionary<string, object>>(jsonBytes)!;
+            string[] parts = jwt.Split('.');
+            if (parts.Length < 2)
+                return [];
 
+            Dictionary<string, object>? keyValuePairs;
+            try
+            {
+                byte[] jsonBytes = WebEncoders.Base64UrlDecode(parts[1]);
+                keyValuePairs = JsonSerializer.Deserialize<Dictionary<string, object>>(jsonBytes);
+            }
+            catch (Exception ex) when (ex is FormatException or JsonException or ArgumentException)
+            {
+                return [];
+            }
+
+            return keyValuePairs == null ? [] : ExtractClaims(keyValuePairs);
+        }
+
+        private static IEnumerable<Claim> ExtractClaims(Dictionary<string, object> keyValuePairs)
+        {
             foreach (var kvp in keyValuePairs)
             {
+                if (kvp.Value == null)
+                    continue;
+
                 if (kvp.Key == ClaimTypes.NameIdentifier)
                     yield return new Claim(ClaimTypes.NameIdentifier, kvp.Value.ToString()!);
                 else if (kvp.Key == ClaimTypes.Name)

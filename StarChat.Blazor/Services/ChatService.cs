@@ -7,6 +7,7 @@ using StarChat.Core.Data.DTOs;
 using StarChat.Core.Data.DTOs.Authentication;
 using StarChat.Core.Data.DTOs.Chat;
 using StarChat.Core.Entities;
+using System.Net;
 
 namespace StarChat.Blazor.Services
 {
@@ -204,17 +205,24 @@ namespace StarChat.Blazor.Services
             if (token == null)
                 return Result<List<ChatMessage>>.Fail("Usuário não autenticado.");
 
-            var url = before != null ? $"chat?before={before}&limit={limit}" : $"chat?limit={limit}";
-            var result = await _httpClient.SendAuthorizedAsync(HttpMethod.Get, url, token);
+            try
+            {
+                var url = before != null ? $"chat?before={before}&limit={limit}" : $"chat?limit={limit}";
+                using var result = await _httpClient.SendAuthorizedAsync(HttpMethod.Get, url, token);
 
-            if (!result.IsSuccessStatusCode)
+                if (!result.IsSuccessStatusCode)
+                    return Result<List<ChatMessage>>.Fail([await ReadErrorOrDefaultAsync(result, "Não foi possível obter as mensagens salvas.")]);
+
+                var response = await result.Content.ReadFromJsonAsync<APIResponse<List<ChatMessageResponseDTO>>>();
+                if (response?.Data == null)
+                    return Result<List<ChatMessage>>.Fail("Resposta inválida vinda do servidor.");
+
+                return Result<List<ChatMessage>>.Ok(response.Data.Select(ToChatMessage).ToList());
+            }
+            catch (Exception)
+            {
                 return Result<List<ChatMessage>>.Fail(["Não foi possível obter as mensagens salvas."]);
-
-            var response = await result.Content.ReadFromJsonAsync<APIResponse<List<ChatMessageResponseDTO>>>();
-            if (response?.Data == null)
-                return Result<List<ChatMessage>>.Fail("Resposta inválida vinda do servidor.");
-
-            return Result<List<ChatMessage>>.Ok(response.Data.Select(ToChatMessage).ToList());
+            }
         }
 
         public const int PageSize = 50;
@@ -222,35 +230,49 @@ namespace StarChat.Blazor.Services
         /// <summary>Exclui a mensagem na API e, depois da confirmação, avisa todos os circuitos.</summary>
         public async Task<Result> DeleteMessage(long messageId)
         {
-            string? token = await GetValidTokenAsync();
-            if (token == null)
-                return Result.Fail("Usuário não autenticado.");
+            try
+            {
+                string? token = await GetValidTokenAsync();
+                if (token == null)
+                    return Result.Fail("Usuário não autenticado.");
 
-            var response = await _httpClient.SendAuthorizedAsync(HttpMethod.Delete, $"chat/{messageId}", token);
-            if (response.StatusCode == System.Net.HttpStatusCode.Forbidden)
-                return Result.Fail("Você só pode excluir suas próprias mensagens.");
-            if (!response.IsSuccessStatusCode)
+                using var response = await _httpClient.SendAuthorizedAsync(HttpMethod.Delete, $"chat/{messageId}", token);
+                if (response.StatusCode == HttpStatusCode.Forbidden)
+                    return Result.Fail("Você só pode excluir suas próprias mensagens.");
+                if (!response.IsSuccessStatusCode)
+                    return Result.Fail(await ReadErrorOrDefaultAsync(response, "Não foi possível excluir a mensagem."));
+
+                _eventBus.PublishMessageDeleted(messageId);
+                return Result.Ok();
+            }
+            catch (Exception)
+            {
                 return Result.Fail("Não foi possível excluir a mensagem.");
-
-            _eventBus.PublishMessageDeleted(messageId);
-            return Result.Ok();
+            }
         }
 
         /// <summary>Apaga todo o histórico (somente administradores) e, depois da confirmação da API, avisa todos os circuitos.</summary>
         public async Task<Result> ClearChat()
         {
-            string? token = await GetValidTokenAsync();
-            if (token == null)
-                return Result.Fail("Usuário não autenticado.");
+            try
+            {
+                string? token = await GetValidTokenAsync();
+                if (token == null)
+                    return Result.Fail("Usuário não autenticado.");
 
-            var response = await _httpClient.SendAuthorizedAsync(HttpMethod.Delete, "chat", token);
-            if (response.StatusCode == System.Net.HttpStatusCode.Forbidden)
-                return Result.Fail("Somente administradores podem apagar o chat.");
-            if (!response.IsSuccessStatusCode)
+                using var response = await _httpClient.SendAuthorizedAsync(HttpMethod.Delete, "chat", token);
+                if (response.StatusCode == HttpStatusCode.Forbidden)
+                    return Result.Fail("Somente administradores podem apagar o chat.");
+                if (!response.IsSuccessStatusCode)
+                    return Result.Fail(await ReadErrorOrDefaultAsync(response, "Não foi possível apagar o chat."));
+
+                _eventBus.PublishChatCleared();
+                return Result.Ok();
+            }
+            catch (Exception)
+            {
                 return Result.Fail("Não foi possível apagar o chat.");
-
-            _eventBus.PublishChatCleared();
-            return Result.Ok();
+            }
         }
 
         /// <summary>Papéis atuais do usuário, consultados na API (o token pode estar desatualizado).</summary>
@@ -409,30 +431,31 @@ namespace StarChat.Blazor.Services
         /// <summary>Gera um endereço assinado novo para o anexo. Em erro, usa a mensagem devolvida pela API quando houver (ex.: anexo não encontrado).</summary>
         public async Task<Result<PressignedURL>> GetAttachmentURL(string attachmentKey, string? token)
         {
-            var result = await _httpClient.SendAuthorizedAsync(HttpMethod.Get, $"chat/attachment/{attachmentKey}", token);
+            if (string.IsNullOrEmpty(token))
+                return Result<PressignedURL>.Fail("Usuário não autenticado.");
 
-            if (!result.IsSuccessStatusCode)
+            try
             {
-                string? message = null;
-                try
+                using var result = await _httpClient.SendAuthorizedAsync(HttpMethod.Get, $"chat/attachment/{attachmentKey}", token);
+
+                if (!result.IsSuccessStatusCode)
                 {
-                    message = (await result.Content.ReadFromJsonAsync<APIResponse<object>>())?.Message;
-                }
-                catch (Exception)
-                {
-                    // Corpo ausente ou fora do formato da API (ex.: 401 do middleware): cai na mensagem genérica.
+                    string? message = await ReadErrorMessageAsync(result);
+                    return Result<PressignedURL>.Fail(string.IsNullOrWhiteSpace(message)
+                        ? $"Não foi possível gerar uma URL para o arquivo: {result.ReasonPhrase}"
+                        : message);
                 }
 
-                return Result<PressignedURL>.Fail(string.IsNullOrWhiteSpace(message)
-                    ? $"Não foi possível gerar uma URL para o arquivo: {result.ReasonPhrase}"
-                    : message);
+                var response = await result.Content.ReadFromJsonAsync<APIResponse<PressignedURL>>();
+                if (response?.Data == null)
+                    return Result<PressignedURL>.Fail("Resposta inválida vinda do servidor.");
+
+                return Result<PressignedURL>.Ok(AdaptUrlToPageScheme(response.Data));
             }
-
-            var response = await result.Content.ReadFromJsonAsync<APIResponse<PressignedURL>>();
-            if (response?.Data == null)
-                return Result<PressignedURL>.Fail("Resposta inválida vinda do servidor.");
-
-            return Result<PressignedURL>.Ok(AdaptUrlToPageScheme(response.Data));
+            catch (Exception)
+            {
+                return Result<PressignedURL>.Fail("Não foi possível gerar uma URL para o arquivo.");
+            }
         }
 
         /// <summary>Salva a mensagem na API e publica para todos os circuitos a mensagem devolvida por ela (identidade e nome definidos pela API).</summary>
@@ -449,22 +472,26 @@ namespace StarChat.Blazor.Services
         /// <summary>GIFs em alta (<paramref name="query"/> vazio) ou resultado da busca no catálogo da API.</summary>
         public async Task<Result<GifPageDTO>> SearchGifsAsync(string? query, int offset = 0)
         {
-            string? token = await GetValidTokenAsync();
-            if (token == null)
-                return Result<GifPageDTO>.Fail("Usuário não autenticado.");
-
-            var url = $"gifs?offset={offset}&q={Uri.EscapeDataString(query?.Trim() ?? string.Empty)}";
-            var result = await _httpClient.SendAuthorizedAsync(HttpMethod.Get, url, token);
-            if (!result.IsSuccessStatusCode)
+            try
             {
-                var error = await result.Content.ReadFromJsonAsync<APIResponse<object>>();
-                return Result<GifPageDTO>.Fail(error?.Message ?? "Não foi possível carregar os GIFs.");
-            }
+                string? token = await GetValidTokenAsync();
+                if (token == null)
+                    return Result<GifPageDTO>.Fail("Usuário não autenticado.");
 
-            var response = await result.Content.ReadFromJsonAsync<APIResponse<GifPageDTO>>();
-            return response?.Data == null
-                ? Result<GifPageDTO>.Fail("Resposta inválida vinda do servidor.")
-                : Result<GifPageDTO>.Ok(response.Data);
+                var url = $"gifs?offset={offset}&q={Uri.EscapeDataString(query?.Trim() ?? string.Empty)}";
+                using var result = await _httpClient.SendAuthorizedAsync(HttpMethod.Get, url, token);
+                if (!result.IsSuccessStatusCode)
+                    return Result<GifPageDTO>.Fail(await ReadErrorOrDefaultAsync(result, "Não foi possível carregar os GIFs."));
+
+                var response = await result.Content.ReadFromJsonAsync<APIResponse<GifPageDTO>>();
+                return response?.Data == null
+                    ? Result<GifPageDTO>.Fail("Resposta inválida vinda do servidor.")
+                    : Result<GifPageDTO>.Ok(response.Data);
+            }
+            catch (Exception)
+            {
+                return Result<GifPageDTO>.Fail("Não foi possível carregar os GIFs.");
+            }
         }
 
         /// <summary>Pede à API que envie o GIF do catálogo e publica a mensagem devolvida para todos os circuitos.</summary>
@@ -481,98 +508,114 @@ namespace StarChat.Blazor.Services
         /// <summary>Lista as figurinhas salvas na coleção do usuário.</summary>
         public async Task<Result<List<UserStickerDTO>>> GetStickersAsync()
         {
-            string? token = await GetValidTokenAsync();
-            if (token == null)
-                return Result<List<UserStickerDTO>>.Fail("Usuário não autenticado.");
-
-            var result = await _httpClient.SendAuthorizedAsync(HttpMethod.Get, "stickers", token);
-            if (!result.IsSuccessStatusCode)
+            try
             {
-                string? message = await ReadErrorMessageAsync(result);
-                return Result<List<UserStickerDTO>>.Fail(message ?? "Não foi possível carregar as figurinhas.");
+                string? token = await GetValidTokenAsync();
+                if (token == null)
+                    return Result<List<UserStickerDTO>>.Fail("Usuário não autenticado.");
+
+                using var result = await _httpClient.SendAuthorizedAsync(HttpMethod.Get, "stickers", token);
+                if (!result.IsSuccessStatusCode)
+                    return Result<List<UserStickerDTO>>.Fail(await ReadErrorOrDefaultAsync(result, "Não foi possível carregar as figurinhas."));
+
+                var response = await result.Content.ReadFromJsonAsync<APIResponse<List<UserStickerDTO>>>();
+                if (response?.Data == null)
+                    return Result<List<UserStickerDTO>>.Fail("Resposta inválida vinda do servidor.");
+
+                foreach (UserStickerDTO sticker in response.Data)
+                    sticker.PresignedURL = AdaptUrlToPageScheme(sticker.PresignedURL);
+
+                return Result<List<UserStickerDTO>>.Ok(response.Data);
             }
-
-            var response = await result.Content.ReadFromJsonAsync<APIResponse<List<UserStickerDTO>>>();
-            if (response?.Data == null)
-                return Result<List<UserStickerDTO>>.Fail("Resposta inválida vinda do servidor.");
-
-            foreach (UserStickerDTO sticker in response.Data)
-                sticker.PresignedURL = AdaptUrlToPageScheme(sticker.PresignedURL);
-
-            return Result<List<UserStickerDTO>>.Ok(response.Data);
+            catch (Exception)
+            {
+                return Result<List<UserStickerDTO>>.Fail("Não foi possível carregar as figurinhas.");
+            }
         }
 
         /// <summary>Importa uma figurinha já preparada para a coleção persistida do usuário.</summary>
         public async Task<Result<UserStickerDTO>> ImportStickerAsync(string name, string contentType, byte[] bytes)
         {
-            string? token = await GetValidTokenAsync();
-            if (token == null)
-                return Result<UserStickerDTO>.Fail("Usuário não autenticado.");
-
-            string extension = contentType == "image/webp" ? ".webp" : ".png";
-            using var content = new MultipartFormDataContent();
-            var fileContent = new ByteArrayContent(bytes);
-            fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(contentType);
-            content.Add(fileContent, "file", name + extension);
-            content.Add(new StringContent(name), "name");
-
-            var result = await _httpClient.SendAuthorizedAsync(HttpMethod.Post, "stickers", token, content);
-            if (!result.IsSuccessStatusCode)
+            try
             {
-                string? message = await ReadErrorMessageAsync(result);
-                return Result<UserStickerDTO>.Fail(message ?? "Não foi possível importar a figurinha.");
+                string? token = await GetValidTokenAsync();
+                if (token == null)
+                    return Result<UserStickerDTO>.Fail("Usuário não autenticado.");
+
+                string extension = contentType == "image/webp" ? ".webp" : ".png";
+                using var content = new MultipartFormDataContent();
+                var fileContent = new ByteArrayContent(bytes);
+                fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(contentType);
+                content.Add(fileContent, "file", name + extension);
+                content.Add(new StringContent(name), "name");
+
+                using var result = await _httpClient.SendAuthorizedAsync(HttpMethod.Post, "stickers", token, content);
+                if (!result.IsSuccessStatusCode)
+                    return Result<UserStickerDTO>.Fail(await ReadErrorOrDefaultAsync(result, "Não foi possível importar a figurinha."));
+
+                var response = await result.Content.ReadFromJsonAsync<APIResponse<UserStickerDTO>>();
+                if (response?.Data == null)
+                    return Result<UserStickerDTO>.Fail("Resposta inválida vinda do servidor.");
+
+                response.Data.PresignedURL = AdaptUrlToPageScheme(response.Data.PresignedURL);
+                return Result<UserStickerDTO>.Ok(response.Data);
             }
-
-            var response = await result.Content.ReadFromJsonAsync<APIResponse<UserStickerDTO>>();
-            if (response?.Data == null)
-                return Result<UserStickerDTO>.Fail("Resposta inválida vinda do servidor.");
-
-            response.Data.PresignedURL = AdaptUrlToPageScheme(response.Data.PresignedURL);
-            return Result<UserStickerDTO>.Ok(response.Data);
+            catch (Exception)
+            {
+                return Result<UserStickerDTO>.Fail("Não foi possível importar a figurinha.");
+            }
         }
 
         /// <summary>Marca ou desmarca uma figurinha da coleção do usuário como favorita.</summary>
         public async Task<Result<UserStickerDTO>> SetStickerFavoriteAsync(long stickerId, bool favorite)
         {
-            string? token = await GetValidTokenAsync();
-            if (token == null)
-                return Result<UserStickerDTO>.Fail("Usuário não autenticado.");
-
-            var result = await _httpClient.SendAuthorizedAsync(
-                HttpMethod.Patch,
-                $"stickers/{stickerId}/favorite",
-                token,
-                JsonContent.Create(new UpdateStickerFavoriteDTO { Favorite = favorite }));
-
-            if (!result.IsSuccessStatusCode)
+            try
             {
-                string? message = await ReadErrorMessageAsync(result);
-                return Result<UserStickerDTO>.Fail(message ?? "Não foi possível atualizar a coleção.");
+                string? token = await GetValidTokenAsync();
+                if (token == null)
+                    return Result<UserStickerDTO>.Fail("Usuário não autenticado.");
+
+                using var result = await _httpClient.SendAuthorizedAsync(
+                    HttpMethod.Patch,
+                    $"stickers/{stickerId}/favorite",
+                    token,
+                    JsonContent.Create(new UpdateStickerFavoriteDTO { Favorite = favorite }));
+
+                if (!result.IsSuccessStatusCode)
+                    return Result<UserStickerDTO>.Fail(await ReadErrorOrDefaultAsync(result, "Não foi possível atualizar a coleção."));
+
+                var response = await result.Content.ReadFromJsonAsync<APIResponse<UserStickerDTO>>();
+                if (response?.Data == null)
+                    return Result<UserStickerDTO>.Fail("Resposta inválida vinda do servidor.");
+
+                response.Data.PresignedURL = AdaptUrlToPageScheme(response.Data.PresignedURL);
+                return Result<UserStickerDTO>.Ok(response.Data);
             }
-
-            var response = await result.Content.ReadFromJsonAsync<APIResponse<UserStickerDTO>>();
-            if (response?.Data == null)
-                return Result<UserStickerDTO>.Fail("Resposta inválida vinda do servidor.");
-
-            response.Data.PresignedURL = AdaptUrlToPageScheme(response.Data.PresignedURL);
-            return Result<UserStickerDTO>.Ok(response.Data);
+            catch (Exception)
+            {
+                return Result<UserStickerDTO>.Fail("Não foi possível atualizar a coleção.");
+            }
         }
 
         /// <summary>Remove uma figurinha da coleção do usuário.</summary>
         public async Task<Result> DeleteStickerAsync(long stickerId)
         {
-            string? token = await GetValidTokenAsync();
-            if (token == null)
-                return Result.Fail("Usuário não autenticado.");
-
-            var result = await _httpClient.SendAuthorizedAsync(HttpMethod.Delete, $"stickers/{stickerId}", token);
-            if (!result.IsSuccessStatusCode)
+            try
             {
-                string? message = await ReadErrorMessageAsync(result);
-                return Result.Fail(message ?? "Não foi possível remover a figurinha.");
-            }
+                string? token = await GetValidTokenAsync();
+                if (token == null)
+                    return Result.Fail("Usuário não autenticado.");
 
-            return Result.Ok();
+                using var result = await _httpClient.SendAuthorizedAsync(HttpMethod.Delete, $"stickers/{stickerId}", token);
+                if (!result.IsSuccessStatusCode)
+                    return Result.Fail(await ReadErrorOrDefaultAsync(result, "Não foi possível remover a figurinha."));
+
+                return Result.Ok();
+            }
+            catch (Exception)
+            {
+                return Result.Fail("Não foi possível remover a figurinha.");
+            }
         }
 
         /// <summary>Pede à API que envie uma figurinha da coleção do usuário e publica a mensagem devolvida para todos os circuitos.</summary>
@@ -601,25 +644,43 @@ namespace StarChat.Blazor.Services
             }
         }
 
+        private static async Task<string> ReadErrorOrDefaultAsync(HttpResponseMessage response, string fallback)
+        {
+            string? message = await ReadErrorMessageAsync(response);
+            if (!string.IsNullOrWhiteSpace(message))
+                return message;
+
+            return response.StatusCode switch
+            {
+                HttpStatusCode.Unauthorized => "Sessão expirada. Entre novamente.",
+                HttpStatusCode.TooManyRequests => "Muitas tentativas em sequência. Aguarde um instante.",
+                _ => fallback,
+            };
+        }
+
         private async Task<Result<ChatMessageResponseDTO>> PersistMessage(HttpContent multipartMessage, string path = "chat")
         {
-            string? token = await GetValidTokenAsync();
-            if (token == null)
-                return Result<ChatMessageResponseDTO>.Fail("Usuário não autenticado.");
-
-            var result = await _httpClient.SendAuthorizedAsync(HttpMethod.Post, path, token, multipartMessage);
-
-            if (!result.IsSuccessStatusCode)
+            try
             {
-                var errorResponse = await result.Content.ReadFromJsonAsync<APIResponse<object>>();
-                return Result<ChatMessageResponseDTO>.Fail(errorResponse?.Message ?? "Não foi possível salvar a mensagem.");
+                string? token = await GetValidTokenAsync();
+                if (token == null)
+                    return Result<ChatMessageResponseDTO>.Fail("Usuário não autenticado.");
+
+                using var result = await _httpClient.SendAuthorizedAsync(HttpMethod.Post, path, token, multipartMessage);
+
+                if (!result.IsSuccessStatusCode)
+                    return Result<ChatMessageResponseDTO>.Fail(await ReadErrorOrDefaultAsync(result, "Não foi possível salvar a mensagem."));
+
+                var response = await result.Content.ReadFromJsonAsync<APIResponse<ChatMessageResponseDTO>>();
+                if (response?.Data == null)
+                    return Result<ChatMessageResponseDTO>.Fail("Resposta inválida vinda do servidor.");
+
+                return Result<ChatMessageResponseDTO>.Ok(response.Data);
             }
-
-            var response = await result.Content.ReadFromJsonAsync<APIResponse<ChatMessageResponseDTO>>();
-            if (response?.Data == null)
-                return Result<ChatMessageResponseDTO>.Fail("Resposta inválida vinda do servidor.");
-
-            return Result<ChatMessageResponseDTO>.Ok(response.Data);
+            catch (Exception)
+            {
+                return Result<ChatMessageResponseDTO>.Fail("Não foi possível salvar a mensagem.");
+            }
         }
 
         /// <summary>Sai do chat (some da lista de conectados se era a última aba) e para de receber eventos. Pode ser chamado mais de uma vez.</summary>

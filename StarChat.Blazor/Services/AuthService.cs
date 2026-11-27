@@ -122,17 +122,23 @@ namespace StarChat.Blazor.Services
 
 
 
-                var result = await response.Content.ReadFromJsonAsync<APIResponse<IReadOnlyList<string>?>>();
-
-
-
                 if (!response.IsSuccessStatusCode)
 
-                    return Result<string?>.Fail(result!.Data!);
+                {
+
+                    var error = await ReadErrorsAsync(response);
+
+                    return Result<string?>.Fail(error ?? ["Não foi possível cadastrar o usuário."]);
+
+                }
 
 
 
-                return Result<string?>.Ok(result!.Message);
+                var result = await response.Content.ReadFromJsonAsync<APIResponse<object>>();
+
+
+
+                return Result<string?>.Ok(result?.Message);
 
             }
 
@@ -170,8 +176,8 @@ namespace StarChat.Blazor.Services
 
                 if (!response.IsSuccessStatusCode)
                 {
-                    var error = await response.Content.ReadFromJsonAsync<APIResponse<List<string>>>();
-                    return Result<UpdateUserDTO>.Fail(error?.Data is { Count: > 0 } errors ? errors : ["Não foi possível alterar o perfil."]);
+                    var errors = await ReadErrorsAsync(response);
+                    return Result<UpdateUserDTO>.Fail(errors ?? ["Não foi possível alterar o perfil."]);
                 }
 
                 var result = await response.Content.ReadFromJsonAsync<APIResponse<UserToken>>();
@@ -198,8 +204,8 @@ namespace StarChat.Blazor.Services
                 var response = await _httpClient.PostAsJsonAsync("auth/reset-password", dto);
                 if (!response.IsSuccessStatusCode)
                 {
-                    var body = await response.Content.ReadFromJsonAsync<APIResponse<List<string>>>();
-                    return Result.Fail(body?.Data is { Count: > 0 } errors ? errors : ["Não foi possível redefinir a senha."]);
+                    var errors = await ReadErrorsAsync(response);
+                    return Result.Fail(errors ?? ["Não foi possível redefinir a senha."]);
                 }
 
                 return Result.Ok();
@@ -228,6 +234,12 @@ namespace StarChat.Blazor.Services
                 // Sem conexão com a API: a sessão local é encerrada mesmo assim e o token expira sozinho.
             }
 
+            await ClearLocalSessionAsync();
+        }
+
+        /// <summary>Apaga os tokens guardados no navegador e marca o circuito como deslogado, sem chamar a API.</summary>
+        public async Task ClearLocalSessionAsync()
+        {
             await _tokenProvider.RemoveTokenAsync();
             await ((APIAuthenticationStateProvider)_authenticationStateProvider).MarkUserAsLoggedOut();
         }
@@ -239,15 +251,15 @@ namespace StarChat.Blazor.Services
         public async Task<string?> GetValidTokenAsync()
         {
             string? token = await _tokenProvider.GetTokenAsync();
-            if (token != null && !IsExpiringSoon(token))
+            if (!string.IsNullOrWhiteSpace(token) && !IsExpiringSoon(token))
                 return token;
 
             await _refreshLock.WaitAsync();
             try
             {
-                // Outra chamada pode ter renovado enquanto esta esperava a vez.
+                // Outra chamada (neste circuito ou em outra aba) pode ter renovado enquanto esta esperava a vez.
                 token = await _tokenProvider.GetTokenAsync();
-                if (token != null && !IsExpiringSoon(token))
+                if (!string.IsNullOrWhiteSpace(token) && !IsExpiringSoon(token))
                     return token;
 
                 string? renewed = await RefreshAsync();
@@ -255,7 +267,14 @@ namespace StarChat.Blazor.Services
                     return renewed;
 
                 // Falha passageira (API fora do ar): o token atual ainda serve se não venceu de fato.
-                return token != null && !IsExpired(token) ? token : null;
+                if (!string.IsNullOrWhiteSpace(token) && !IsExpired(token))
+                    return token;
+
+                // Token vencido (ou inválido) e sem refresh token para tentar depois: limpa o resíduo salvo localmente.
+                if (token != null && string.IsNullOrEmpty(await _tokenProvider.GetRefreshTokenAsync()))
+                    await ClearLocalSessionAsync();
+
+                return null;
             }
             finally
             {
@@ -275,14 +294,21 @@ namespace StarChat.Blazor.Services
                 using var response = await _httpClient.SendAuthorizedAsync(HttpMethod.Get, "auth/roles", token);
                 if (response.StatusCode == HttpStatusCode.Unauthorized)
                 {
-                    await _tokenProvider.RemoveTokenAsync();
+                    await ClearLocalSessionAsync();
+                    return false;
+                }
+
+                if (!response.IsSuccessStatusCode)
+                {
                     await ((APIAuthenticationStateProvider)_authenticationStateProvider).MarkUserAsLoggedOut();
                     return false;
                 }
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
             {
-                // Falha passageira: mantém a sessão guardada até a próxima consulta.
+                // Falha passageira: mantém os tokens guardados para a próxima consulta, mas não entra no chat sem confirmar na API.
+                await ((APIAuthenticationStateProvider)_authenticationStateProvider).MarkUserAsLoggedOut();
+                return false;
             }
 
             await ((APIAuthenticationStateProvider)_authenticationStateProvider).MarkUserAsAuthenticated(token);
@@ -295,18 +321,27 @@ namespace StarChat.Blazor.Services
         /// </summary>
         private async Task<string?> RefreshAsync()
         {
-            string? refreshToken = await _tokenProvider.GetRefreshTokenAsync();
-            if (string.IsNullOrEmpty(refreshToken))
-                return null;
-
             try
             {
-                var response = await _httpClient.PostAsJsonAsync("auth/refresh", new RefreshTokenDTO { RefreshToken = refreshToken });
+                string? refreshToken = await _tokenProvider.GetRefreshTokenAsync();
+                if (string.IsNullOrEmpty(refreshToken))
+                    return null;
+
+                using var response = await _httpClient.PostAsJsonAsync("auth/refresh", new RefreshTokenDTO { RefreshToken = refreshToken });
 
                 if (response.StatusCode == HttpStatusCode.Unauthorized)
                 {
-                    await _tokenProvider.RemoveTokenAsync();
-                    await ((APIAuthenticationStateProvider)_authenticationStateProvider).MarkUserAsLoggedOut();
+                    // Outra aba pode ter rotacionado o mesmo refresh token instantes antes e já salvo o par novo no navegador.
+                    string? currentRefresh = await _tokenProvider.GetRefreshTokenAsync();
+                    string? currentAccess = await _tokenProvider.GetTokenAsync();
+                    if (!string.IsNullOrWhiteSpace(currentAccess) && !IsExpired(currentAccess)
+                        && ((!string.IsNullOrEmpty(currentRefresh) && currentRefresh != refreshToken) || !IsExpiringSoon(currentAccess)))
+                    {
+                        await ((APIAuthenticationStateProvider)_authenticationStateProvider).MarkUserAsAuthenticated(currentAccess);
+                        return currentAccess;
+                    }
+
+                    await ClearLocalSessionAsync();
                     return null;
                 }
 
@@ -328,11 +363,24 @@ namespace StarChat.Blazor.Services
 
         private async Task StoreSessionAsync(UserToken session)
         {
-            await _tokenProvider.SetTokenAsync(session.Token);
             if (!string.IsNullOrEmpty(session.RefreshToken))
                 await _tokenProvider.SetRefreshTokenAsync(session.RefreshToken);
+            await _tokenProvider.SetTokenAsync(session.Token);
 
             await ((APIAuthenticationStateProvider)_authenticationStateProvider).MarkUserAsAuthenticated(session.Token);
+        }
+
+        private static async Task<List<string>?> ReadErrorsAsync(HttpResponseMessage response)
+        {
+            try
+            {
+                var body = await response.Content.ReadFromJsonAsync<APIResponse<List<string>>>();
+                return body?.Data is { Count: > 0 } errors ? errors : null;
+            }
+            catch (Exception)
+            {
+                return null;
+            }
         }
 
         private static bool IsExpiringSoon(string token) => ExpiresIn(token) < RefreshMargin;

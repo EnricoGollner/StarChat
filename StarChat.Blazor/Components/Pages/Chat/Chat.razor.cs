@@ -104,6 +104,13 @@ namespace StarChat.Blazor.Components.Pages.Chat
             }
 
             string? token = await AuthService.GetValidTokenAsync();
+            if (string.IsNullOrEmpty(token))
+            {
+                await AuthService.ClearLocalSessionAsync();
+                Navigation.NavigateTo("/");
+                return;
+            }
+
             var result = await ChatService.GetMessages(token);
             if (result.Success)
             {
@@ -119,9 +126,16 @@ namespace StarChat.Blazor.Components.Pages.Chat
 
             BuildChatGroups();
 
-            await BlockEnterNewLineAsync();
-            await SendMessageTextField.FocusAsync();
-            await ScrollToBottom();
+            try
+            {
+                await BlockEnterNewLineAsync();
+                await SendMessageTextField.FocusAsync();
+                await ScrollToBottom();
+            }
+            catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException)
+            {
+                // Circuito desconectado antes do término da inicialização.
+            }
         }
 
         protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -386,7 +400,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
 
             ChatService.LeaveChat();
             Snackbar.Add("Um administrador desconectou sua sessão. Entre novamente para voltar ao chat.", Severity.Info);
-            await ((APIAuthenticationStateProvider)AuthStateProvider).MarkUserAsLoggedOut();
+            await AuthService.ClearLocalSessionAsync();
             Navigation.NavigateTo("/");
         });
 

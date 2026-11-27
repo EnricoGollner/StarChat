@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage;
+using Microsoft.JSInterop;
 using MudBlazor;
 using StarChat.Blazor.Services;
 using StarChat.Core.Data.DTOs.Authentication;
@@ -51,7 +52,14 @@ namespace StarChat.Blazor.Components.Pages.Authentication
             }
 
             await LoadRememberedCredentialsAsync();
-            await userNameTextField.FocusAsync();
+            try
+            {
+                await userNameTextField.FocusAsync();
+            }
+            catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException)
+            {
+                // Circuito desconectado antes de aplicar o foco.
+            }
         }
 
         /// <summary>Preenche o formulário com as credenciais salvas no armazenamento protegido do navegador.</summary>
@@ -76,10 +84,17 @@ namespace StarChat.Blazor.Components.Pages.Authentication
 
         private async Task SaveOrClearRememberedCredentialsAsync()
         {
-            if (rememberMe)
-                await Storage.SetAsync(RememberKey, new RememberedCredentials(model.UserName, model.Password));
-            else
-                await Storage.DeleteAsync(RememberKey);
+            try
+            {
+                if (rememberMe)
+                    await Storage.SetAsync(RememberKey, new RememberedCredentials(model.UserName, model.Password));
+                else
+                    await Storage.DeleteAsync(RememberKey);
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or JSException or JSDisconnectedException or TaskCanceledException)
+            {
+                // Circuito desconectado durante o login.
+            }
         }
 
         private sealed record RememberedCredentials(string UserName, string Password);

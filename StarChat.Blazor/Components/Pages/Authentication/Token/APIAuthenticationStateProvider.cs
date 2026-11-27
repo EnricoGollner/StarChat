@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.AspNetCore.Components.Authorization;
 using System.Security.Claims;
 
 namespace StarChat.Blazor.Components.Pages.Authentication.Token
@@ -14,7 +14,11 @@ namespace StarChat.Blazor.Components.Pages.Authentication.Token
 
         public Task MarkUserAsAuthenticated(string token)
         {
-            var identity = new ClaimsIdentity(JWTParser.ParseClaimsFromJwt(token), "jwt");
+            List<Claim> claims = JWTParser.ParseClaimsFromJwt(token).ToList();
+            if (claims.Count == 0)
+                return MarkUserAsLoggedOut();
+
+            var identity = new ClaimsIdentity(claims, "jwt");
             _currentUser = new ClaimsPrincipal(identity);
 
             NotifyAuthenticationStateChanged(
