@@ -1,0 +1,1208 @@
+{
+  ".github/workflows/ci.yml": {
+    "mtime": 1795108339.0294328,
+    "seen": 1795809135.5812829,
+    "ast_hash": "bce2207c2644dfc6bc658442daf0cb51",
+    "semantic_hash": "bce2207c2644dfc6bc658442daf0cb51"
+  },
+  "StarChat.API/Controllers/AuthenticationController.cs": {
+    "mtime": 1795807261.139908,
+    "seen": 1795809135.58129,
+    "ast_hash": "82505ef9b22d1fa3fa198bc6964a41fb",
+    "semantic_hash": "82505ef9b22d1fa3fa198bc6964a41fb"
+  },
+  "StarChat.API/Controllers/ChatController.cs": {
+    "mtime": 1795807261.1413343,
+    "seen": 1795809135.5812933,
+    "ast_hash": "2b91dfa220075dc500f9d1c27e5dd156",
+    "semantic_hash": "2b91dfa220075dc500f9d1c27e5dd156"
+  },
+  "StarChat.API/Controllers/GifsController.cs": {
+    "mtime": 1795117189.6085134,
+    "seen": 1795809135.581295,
+    "ast_hash": "96a773e1ef2524c5f32d6131580fab44",
+    "semantic_hash": "96a773e1ef2524c5f32d6131580fab44"
+  },
+  "StarChat.API/Controllers/InvalidModelStateStatusAttribute.cs": {
+    "mtime": 1795105238.9900708,
+    "seen": 1795809135.581297,
+    "ast_hash": "0fc28223a4b4be53373bc6db096a4af1",
+    "semantic_hash": "0fc28223a4b4be53373bc6db096a4af1"
+  },
+  "StarChat.API/Controllers/StickersController.cs": {
+    "mtime": 1795807261.1413343,
+    "seen": 1795809135.5812986,
+    "ast_hash": "d1e662d6c514c2cef5e2966bcddc5685",
+    "semantic_hash": "d1e662d6c514c2cef5e2966bcddc5685"
+  },
+  "StarChat.API/Controllers/UsersController.cs": {
+    "mtime": 1795807261.1423962,
+    "seen": 1795809135.5813005,
+    "ast_hash": "d8fc3dd28b91e2d8d6ce1460bf40b21f",
+    "semantic_hash": "d8fc3dd28b91e2d8d6ce1460bf40b21f"
+  },
+  "StarChat.API/Data/AppDBContext.cs": {
+    "mtime": 1795807261.1438196,
+    "seen": 1795809135.5813017,
+    "ast_hash": "8a651ceaa75f10f08ef658a0cb3bfefa",
+    "semantic_hash": "8a651ceaa75f10f08ef658a0cb3bfefa"
+  },
+  "StarChat.API/Data/Entities/ApplicationUser.cs": {
+    "mtime": 1795116522.0700655,
+    "seen": 1795809135.5813034,
+    "ast_hash": "5c305e73d437f8b2db82b7ca166d8f28",
+    "semantic_hash": "5c305e73d437f8b2db82b7ca166d8f28"
+  },
+  "StarChat.API/Data/Entities/Chat/ChatMessage.cs": {
+    "mtime": 1795116508.4578314,
+    "seen": 1795809135.5813046,
+    "ast_hash": "016a044e6e6ca3f4caca9eb6b2bc2802",
+    "semantic_hash": "016a044e6e6ca3f4caca9eb6b2bc2802"
+  },
+  "StarChat.API/Data/Entities/Chat/ChatMessageAttachment.cs": {
+    "mtime": 1795106196.987803,
+    "seen": 1795809135.5813062,
+    "ast_hash": "e5239dc685ed3a75cd9ade4f0375b632",
+    "semantic_hash": "e5239dc685ed3a75cd9ade4f0375b632"
+  },
+  "StarChat.API/Data/Entities/Chat/UserSticker.cs": {
+    "mtime": 1795807261.1438196,
+    "seen": 1795809135.581308,
+    "ast_hash": "e53cde6d0b290922d5acde3d119c7a79",
+    "semantic_hash": "e53cde6d0b290922d5acde3d119c7a79"
+  },
+  "StarChat.API/Data/Entities/PasswordResetToken.cs": {
+    "mtime": 1795807261.1438196,
+    "seen": 1795809135.581309,
+    "ast_hash": "2303fec24afddd6efeeaf787eaaa5d8c",
+    "semantic_hash": "2303fec24afddd6efeeaf787eaaa5d8c"
+  },
+  "StarChat.API/Data/Entities/RefreshToken.cs": {
+    "mtime": 1795116522.207975,
+    "seen": 1795809135.5813105,
+    "ast_hash": "d7c898059e20505a5b16be57db12d70e",
+    "semantic_hash": "d7c898059e20505a5b16be57db12d70e"
+  },
+  "StarChat.API/Data/Migrations/20260202194747_InitialCreate.Designer.cs": {
+    "mtime": 1794857373.7847188,
+    "seen": 1795809135.5813117,
+    "ast_hash": "088a379a13ab7ebe709323d93876b8f4",
+    "semantic_hash": "088a379a13ab7ebe709323d93876b8f4"
+  },
+  "StarChat.API/Data/Migrations/20260202194747_InitialCreate.cs": {
+    "mtime": 1794857373.7857246,
+    "seen": 1795809135.5813134,
+    "ast_hash": "89b90e0671bf70cda0ded90eaf3ceace",
+    "semantic_hash": "89b90e0671bf70cda0ded90eaf3ceace"
+  },
+  "StarChat.API/Data/Migrations/20261119154423_AddRefreshTokens.Designer.cs": {
+    "mtime": 1795103063.2981682,
+    "seen": 1795809135.5813148,
+    "ast_hash": "cbe48621acee617bbb52c5338c44f7f2",
+    "semantic_hash": "cbe48621acee617bbb52c5338c44f7f2"
+  },
+  "StarChat.API/Data/Migrations/20261119154423_AddRefreshTokens.cs": {
+    "mtime": 1795103063.2966633,
+    "seen": 1795809135.581316,
+    "ast_hash": "d9b83e00a608f905efc4acc142907a86",
+    "semantic_hash": "d9b83e00a608f905efc4acc142907a86"
+  },
+  "StarChat.API/Data/Migrations/20261119154725_AddDisplayName.Designer.cs": {
+    "mtime": 1795103245.32644,
+    "seen": 1795809135.5813174,
+    "ast_hash": "3f101aa37d0768ecc80945b8fc0eee26",
+    "semantic_hash": "3f101aa37d0768ecc80945b8fc0eee26"
+  },
+  "StarChat.API/Data/Migrations/20261119154725_AddDisplayName.cs": {
+    "mtime": 1795103252.1351593,
+    "seen": 1795809135.5813189,
+    "ast_hash": "921eb206bd6030f195d21b90a6718542",
+    "semantic_hash": "921eb206bd6030f195d21b90a6718542"
+  },
+  "StarChat.API/Data/Migrations/20261119162320_NormalizedDisplayNameUniqueIndex.Designer.cs": {
+    "mtime": 1795105400.3017614,
+    "seen": 1795809135.5813203,
+    "ast_hash": "dc87cb85d67baa9e86320f7c7fa4bfc4",
+    "semantic_hash": "dc87cb85d67baa9e86320f7c7fa4bfc4"
+  },
+  "StarChat.API/Data/Migrations/20261119162320_NormalizedDisplayNameUniqueIndex.cs": {
+    "mtime": 1795105425.1559663,
+    "seen": 1795809135.5813217,
+    "ast_hash": "3c508f8f588dbc0d5f39eac7f31f2e1b",
+    "semantic_hash": "3c508f8f588dbc0d5f39eac7f31f2e1b"
+  },
+  "StarChat.API/Data/Migrations/20261119162749_AddAudioMetadata.Designer.cs": {
+    "mtime": 1795106197.1529043,
+    "seen": 1795809135.5813236,
+    "ast_hash": "5e6d2f5c970b9200b50134001294d1a2",
+    "semantic_hash": "5e6d2f5c970b9200b50134001294d1a2"
+  },
+  "StarChat.API/Data/Migrations/20261119162749_AddAudioMetadata.cs": {
+    "mtime": 1795106197.153904,
+    "seen": 1795809135.5813248,
+    "ast_hash": "041ca1079697a72f88bd111582bc11b5",
+    "semantic_hash": "041ca1079697a72f88bd111582bc11b5"
+  },
+  "StarChat.API/Data/Migrations/20261119171907_AddStickerMessages.Designer.cs": {
+    "mtime": 1795108747.8418188,
+    "seen": 1795809135.581326,
+    "ast_hash": "ae303eeab7aa69ffb63cbb68d2f62205",
+    "semantic_hash": "ae303eeab7aa69ffb63cbb68d2f62205"
+  },
+  "StarChat.API/Data/Migrations/20261119171907_AddStickerMessages.cs": {
+    "mtime": 1795108747.840812,
+    "seen": 1795809135.5813274,
+    "ast_hash": "784c013421c82e30d4d28e8dbdbb486e",
+    "semantic_hash": "784c013421c82e30d4d28e8dbdbb486e"
+  },
+  "StarChat.API/Data/Migrations/20261119184140_AddChatMessageReplies.Designer.cs": {
+    "mtime": 1795113700.2409954,
+    "seen": 1795809135.5813289,
+    "ast_hash": "8130db17c97f692f3395f8dd30ca0399",
+    "semantic_hash": "8130db17c97f692f3395f8dd30ca0399"
+  },
+  "StarChat.API/Data/Migrations/20261119184140_AddChatMessageReplies.cs": {
+    "mtime": 1795113700.238477,
+    "seen": 1795809135.58133,
+    "ast_hash": "5fd2546d1290215a4c3faeb2c055cacc",
+    "semantic_hash": "5fd2546d1290215a4c3faeb2c055cacc"
+  },
+  "StarChat.API/Data/Migrations/20261119192830_AddSessionVersion.Designer.cs": {
+    "mtime": 1795116510.8846872,
+    "seen": 1795809135.5813315,
+    "ast_hash": "59f1a35271d827f3df09151ee09a0705",
+    "semantic_hash": "59f1a35271d827f3df09151ee09a0705"
+  },
+  "StarChat.API/Data/Migrations/20261119192830_AddSessionVersion.cs": {
+    "mtime": 1795116510.8846872,
+    "seen": 1795809135.5813327,
+    "ast_hash": "56d56ee347ad709cf31fd7e1ef9f73d7",
+    "semantic_hash": "56d56ee347ad709cf31fd7e1ef9f73d7"
+  },
+  "StarChat.API/Data/Migrations/20261119192956_PreserveMessagesWhenUserDeleted.Designer.cs": {
+    "mtime": 1795116596.535993,
+    "seen": 1795809135.5813344,
+    "ast_hash": "322b8c07bb7757944ad360049584abb6",
+    "semantic_hash": "322b8c07bb7757944ad360049584abb6"
+  },
+  "StarChat.API/Data/Migrations/20261119192956_PreserveMessagesWhenUserDeleted.cs": {
+    "mtime": 1795116647.4213846,
+    "seen": 1795809135.5813355,
+    "ast_hash": "0d6a6de2fb59e2ee3342fbe4d25960eb",
+    "semantic_hash": "0d6a6de2fb59e2ee3342fbe4d25960eb"
+  },
+  "StarChat.API/Data/Migrations/20261127184023_AddUserStickers.Designer.cs": {
+    "mtime": 1795807261.1438196,
+    "seen": 1795809135.5813367,
+    "ast_hash": "469afa6b12e7e03ca2fa417970c8be75",
+    "semantic_hash": "469afa6b12e7e03ca2fa417970c8be75"
+  },
+  "StarChat.API/Data/Migrations/20261127184023_AddUserStickers.cs": {
+    "mtime": 1795807261.1438196,
+    "seen": 1795809135.5813382,
+    "ast_hash": "47eddb26d13759d42df831a72478e0cb",
+    "semantic_hash": "47eddb26d13759d42df831a72478e0cb"
+  },
+  "StarChat.API/Data/Migrations/20261127185137_AddPasswordResetTokens.Designer.cs": {
+    "mtime": 1795807261.1438196,
+    "seen": 1795809135.5813394,
+    "ast_hash": "b93495cb1be9c2859e2865166ab48045",
+    "semantic_hash": "b93495cb1be9c2859e2865166ab48045"
+  },
+  "StarChat.API/Data/Migrations/20261127185137_AddPasswordResetTokens.cs": {
+    "mtime": 1795807261.1438196,
+    "seen": 1795809135.5813408,
+    "ast_hash": "3434728d3bcbdcafbe5e2cf8cf21a7a6",
+    "semantic_hash": "3434728d3bcbdcafbe5e2cf8cf21a7a6"
+  },
+  "StarChat.API/Data/Migrations/AppDBContextModelSnapshot.cs": {
+    "mtime": 1795807261.1438196,
+    "seen": 1795809135.581342,
+    "ast_hash": "b85c227f595e0ff20ab41ef8688eb894",
+    "semantic_hash": "b85c227f595e0ff20ab41ef8688eb894"
+  },
+  "StarChat.API/Extensions/AdminSeeder.cs": {
+    "mtime": 1795105203.7308793,
+    "seen": 1795809135.5813434,
+    "ast_hash": "5d954e92ff93f2d3af1a54351310efa9",
+    "semantic_hash": "5d954e92ff93f2d3af1a54351310efa9"
+  },
+  "StarChat.API/Extensions/DependencyInjectionAPI.cs": {
+    "mtime": 1795807261.1500764,
+    "seen": 1795809135.5813448,
+    "ast_hash": "4d241db7e297a3e7210421494daeb4ca",
+    "semantic_hash": "4d241db7e297a3e7210421494daeb4ca"
+  },
+  "StarChat.API/Extensions/DependencyInjectionJWT.cs": {
+    "mtime": 1795116522.3496952,
+    "seen": 1795809135.581346,
+    "ast_hash": "fdea046f667cd8315dbe0490c528f437",
+    "semantic_hash": "fdea046f667cd8315dbe0490c528f437"
+  },
+  "StarChat.API/Extensions/DependencyInjectionSwagger.cs": {
+    "mtime": 1794857373.7882555,
+    "seen": 1795809135.5813472,
+    "ast_hash": "cd1a9bdd970499bc156c1ea80e17f543",
+    "semantic_hash": "cd1a9bdd970499bc156c1ea80e17f543"
+  },
+  "StarChat.API/Extensions/MasterAdminRecovery.cs": {
+    "mtime": 1795807261.1506622,
+    "seen": 1795809135.5813487,
+    "ast_hash": "4301a945b587f8cead3850593237a936",
+    "semantic_hash": "4301a945b587f8cead3850593237a936"
+  },
+  "StarChat.API/Program.cs": {
+    "mtime": 1795807261.1506622,
+    "seen": 1795809135.58135,
+    "ast_hash": "60fc75135ec44b2b7d74bbfad1bc6867",
+    "semantic_hash": "60fc75135ec44b2b7d74bbfad1bc6867"
+  },
+  "StarChat.API/Properties/launchSettings.json": {
+    "mtime": 1794857373.7892551,
+    "seen": 1795809135.5813522,
+    "ast_hash": "90901fed82b0fbca82a0f4f6e9445974",
+    "semantic_hash": "90901fed82b0fbca82a0f4f6e9445974"
+  },
+  "StarChat.API/Services/AuthenticateService.cs": {
+    "mtime": 1795116376.947323,
+    "seen": 1795809135.5813534,
+    "ast_hash": "5127b7d8956ae8ab9c0c20af31a1c80d",
+    "semantic_hash": "5127b7d8956ae8ab9c0c20af31a1c80d"
+  },
+  "StarChat.API/Services/ChatService.cs": {
+    "mtime": 1795807261.1506622,
+    "seen": 1795809135.581355,
+    "ast_hash": "4384bf192fff49217f90fc3e87fd41ec",
+    "semantic_hash": "4384bf192fff49217f90fc3e87fd41ec"
+  },
+  "StarChat.API/Services/Gifs/GiphyCatalogService.cs": {
+    "mtime": 1795117189.599746,
+    "seen": 1795809135.581356,
+    "ast_hash": "61f0c7f2d529df7c8e38fe58d14d9fc3",
+    "semantic_hash": "61f0c7f2d529df7c8e38fe58d14d9fc3"
+  },
+  "StarChat.API/Services/Gifs/GiphySettings.cs": {
+    "mtime": 1795117189.5885804,
+    "seen": 1795809135.5813572,
+    "ast_hash": "7a4c133a6c1e6b92b0d68235c3b948c2",
+    "semantic_hash": "7a4c133a6c1e6b92b0d68235c3b948c2"
+  },
+  "StarChat.API/Services/Gifs/IGifCatalogService.cs": {
+    "mtime": 1795117189.5799127,
+    "seen": 1795809135.581359,
+    "ast_hash": "ea5018bf655da807fcee8b2d25f3713f",
+    "semantic_hash": "ea5018bf655da807fcee8b2d25f3713f"
+  },
+  "StarChat.API/Services/Interfaces/IAuthenticateService.cs": {
+    "mtime": 1795116376.7914286,
+    "seen": 1795809135.58136,
+    "ast_hash": "0c7029091014dd3cbdb2b9f9ea935ffd",
+    "semantic_hash": "0c7029091014dd3cbdb2b9f9ea935ffd"
+  },
+  "StarChat.API/Services/Interfaces/IChatService.cs": {
+    "mtime": 1795807261.1506622,
+    "seen": 1795809135.5813618,
+    "ast_hash": "c67fee8be488a37a7cba66af8838e0a7",
+    "semantic_hash": "c67fee8be488a37a7cba66af8838e0a7"
+  },
+  "StarChat.API/Services/Interfaces/IFileStorageService.cs": {
+    "mtime": 1795807261.1506622,
+    "seen": 1795809135.581363,
+    "ast_hash": "fe1bf58367aad90b83661673b17b7f50",
+    "semantic_hash": "fe1bf58367aad90b83661673b17b7f50"
+  },
+  "StarChat.API/Services/Interfaces/IPasswordResetService.cs": {
+    "mtime": 1795807261.1506622,
+    "seen": 1795809135.5813642,
+    "ast_hash": "c6a9367588ee9670ddf5237f41975bca",
+    "semantic_hash": "c6a9367588ee9670ddf5237f41975bca"
+  },
+  "StarChat.API/Services/Interfaces/IRefreshTokenService.cs": {
+    "mtime": 1795116377.2727773,
+    "seen": 1795809135.5813656,
+    "ast_hash": "452b6c7b3ecb7f419f5398a7c3eef839",
+    "semantic_hash": "452b6c7b3ecb7f419f5398a7c3eef839"
+  },
+  "StarChat.API/Services/Interfaces/IStickerService.cs": {
+    "mtime": 1795807261.1506622,
+    "seen": 1795809135.581367,
+    "ast_hash": "bc04b946c3fb7b237f439821c236945c",
+    "semantic_hash": "bc04b946c3fb7b237f439821c236945c"
+  },
+  "StarChat.API/Services/Interfaces/IUserAdminService.cs": {
+    "mtime": 1795116376.3020744,
+    "seen": 1795809135.5813682,
+    "ast_hash": "742eb9458eccac2b2e12d9b89f4f1f98",
+    "semantic_hash": "742eb9458eccac2b2e12d9b89f4f1f98"
+  },
+  "StarChat.API/Services/MaintenanceService.cs": {
+    "mtime": 1795807261.1552794,
+    "seen": 1795809135.5813699,
+    "ast_hash": "effa32eae07e093cb5350d2c4daa60e5",
+    "semantic_hash": "effa32eae07e093cb5350d2c4daa60e5"
+  },
+  "StarChat.API/Services/PasswordResetService.cs": {
+    "mtime": 1795807261.1570222,
+    "seen": 1795809135.581371,
+    "ast_hash": "77a69b3cb34b03ed7bbeed786a975628",
+    "semantic_hash": "77a69b3cb34b03ed7bbeed786a975628"
+  },
+  "StarChat.API/Services/RefreshTokenService.cs": {
+    "mtime": 1795116377.4380019,
+    "seen": 1795809135.5813725,
+    "ast_hash": "e098186c425212103a8ad1df3f90424f",
+    "semantic_hash": "e098186c425212103a8ad1df3f90424f"
+  },
+  "StarChat.API/Services/S3/S3FileStorageService.cs": {
+    "mtime": 1795807261.1580677,
+    "seen": 1795809135.5813737,
+    "ast_hash": "22aa11bff2e557ed30051fd6848ed49b",
+    "semantic_hash": "22aa11bff2e557ed30051fd6848ed49b"
+  },
+  "StarChat.API/Services/S3/S3Settings.cs": {
+    "mtime": 1794858425.769121,
+    "seen": 1795809135.5813751,
+    "ast_hash": "040fcc51ebf99a9f88a1718f0d1c8a84",
+    "semantic_hash": "040fcc51ebf99a9f88a1718f0d1c8a84"
+  },
+  "StarChat.API/Services/StickerService.cs": {
+    "mtime": 1795807261.1590672,
+    "seen": 1795809135.5813766,
+    "ast_hash": "33beb6d1c527ea945314b48a6c564ca8",
+    "semantic_hash": "33beb6d1c527ea945314b48a6c564ca8"
+  },
+  "StarChat.API/Services/UserAdminService.cs": {
+    "mtime": 1795116509.1552186,
+    "seen": 1795809135.5813777,
+    "ast_hash": "b7a281bd4cf83e5d18f3fabfea99a9d4",
+    "semantic_hash": "b7a281bd4cf83e5d18f3fabfea99a9d4"
+  },
+  "StarChat.API/StarChat.API.csproj": {
+    "mtime": 1794914919.7424426,
+    "seen": 1795809135.5813792,
+    "ast_hash": "69a3d0a2ffb0ada0a371528948f0a8ed",
+    "semantic_hash": "69a3d0a2ffb0ada0a371528948f0a8ed"
+  },
+  "StarChat.API/Utils/AudioTranscoder.cs": {
+    "mtime": 1795108368.2993724,
+    "seen": 1795809135.5813806,
+    "ast_hash": "7b1d8457f72407728480cbc3c4286507",
+    "semantic_hash": "7b1d8457f72407728480cbc3c4286507"
+  },
+  "StarChat.API/Utils/ChatMessageRateLimitPolicy.cs": {
+    "mtime": 1795109076.8429928,
+    "seen": 1795809135.5813818,
+    "ast_hash": "995c6b84f432179431762591412abc92",
+    "semantic_hash": "995c6b84f432179431762591412abc92"
+  },
+  "StarChat.API/Utils/ClientIp.cs": {
+    "mtime": 1795104801.0529108,
+    "seen": 1795809135.5813835,
+    "ast_hash": "574ed332411ac40b8010fb0f8bc65215",
+    "semantic_hash": "574ed332411ac40b8010fb0f8bc65215"
+  },
+  "StarChat.API/Utils/FileValidator.cs": {
+    "mtime": 1795117715.1324596,
+    "seen": 1795809135.5813844,
+    "ast_hash": "0a6d04ff2655d00f539386edc88ea20c",
+    "semantic_hash": "0a6d04ff2655d00f539386edc88ea20c"
+  },
+  "StarChat.API/Utils/IdentityErrorDescribePtBr.cs": {
+    "mtime": 1794857373.792775,
+    "seen": 1795809135.581386,
+    "ast_hash": "cdbc8fe5712d0b57c5aa7d06ab602c7e",
+    "semantic_hash": "cdbc8fe5712d0b57c5aa7d06ab602c7e"
+  },
+  "StarChat.API/Utils/ImageCompressor.cs": {
+    "mtime": 1795104371.185438,
+    "seen": 1795809135.5813873,
+    "ast_hash": "774e37e5744567c7f90514d718eb65ea",
+    "semantic_hash": "774e37e5744567c7f90514d718eb65ea"
+  },
+  "StarChat.API/Utils/UserProfileUpdater.cs": {
+    "mtime": 1795105188.9204195,
+    "seen": 1795809135.5813887,
+    "ast_hash": "7bd90c1280523afcad89397f727b258a",
+    "semantic_hash": "7bd90c1280523afcad89397f727b258a"
+  },
+  "StarChat.API/appsettings.Development.json": {
+    "mtime": 1794857373.7941396,
+    "seen": 1795809135.5813901,
+    "ast_hash": "804b473502a4c415cf75db61c56c32aa",
+    "semantic_hash": "804b473502a4c415cf75db61c56c32aa"
+  },
+  "StarChat.API/appsettings.json": {
+    "mtime": 1795104710.3522289,
+    "seen": 1795809135.5813913,
+    "ast_hash": "3ebae0ca4d1d8af0eb5f5a9ba1881950",
+    "semantic_hash": "3ebae0ca4d1d8af0eb5f5a9ba1881950"
+  },
+  "StarChat.API/libman.json": {
+    "mtime": 1794857373.795138,
+    "seen": 1795809135.5813925,
+    "ast_hash": "b5db2db645bb2daad3a8c9bb2bd3a5b2",
+    "semantic_hash": "b5db2db645bb2daad3a8c9bb2bd3a5b2"
+  },
+  "StarChat.Blazor/Components/App.razor": {
+    "mtime": 1795114671.9252791,
+    "seen": 1795809135.581394,
+    "ast_hash": "8b606d33918cc6b25f1b427f1a97a3a8",
+    "semantic_hash": "8b606d33918cc6b25f1b427f1a97a3a8"
+  },
+  "StarChat.Blazor/Components/Layout/AppVersionFooter.razor": {
+    "mtime": 1795117626.0735464,
+    "seen": 1795809135.5813951,
+    "ast_hash": "4a1124f2207d4a9f40f6ee5643b5b49d",
+    "semantic_hash": "4a1124f2207d4a9f40f6ee5643b5b49d"
+  },
+  "StarChat.Blazor/Components/Layout/MainLayout.razor": {
+    "mtime": 1795117737.4450698,
+    "seen": 1795809135.5813966,
+    "ast_hash": "81a53ccb29d2fbbded4b8b3a82439f20",
+    "semantic_hash": "81a53ccb29d2fbbded4b8b3a82439f20"
+  },
+  "StarChat.Blazor/Components/Pages/Authentication/Login.razor": {
+    "mtime": 1795017958.5306635,
+    "seen": 1795809135.581398,
+    "ast_hash": "59ed93e85bc246463fcd3fe1dcd20c04",
+    "semantic_hash": "59ed93e85bc246463fcd3fe1dcd20c04"
+  },
+  "StarChat.Blazor/Components/Pages/Authentication/Login.razor.cs": {
+    "mtime": 1795808312.5273044,
+    "seen": 1795809135.5813992,
+    "ast_hash": "28f4b3fe4a61f194f17ca116ed482ade",
+    "semantic_hash": "28f4b3fe4a61f194f17ca116ed482ade"
+  },
+  "StarChat.Blazor/Components/Pages/Authentication/RedirectToLogin.razor": {
+    "mtime": 1794857373.7971375,
+    "seen": 1795809135.5814009,
+    "ast_hash": "17a0c02d615a1dad33a2d3d6153fbdb3",
+    "semantic_hash": "17a0c02d615a1dad33a2d3d6153fbdb3"
+  },
+  "StarChat.Blazor/Components/Pages/Authentication/Register.razor": {
+    "mtime": 1795103357.2804747,
+    "seen": 1795809135.5814023,
+    "ast_hash": "ccb7b7bb8b82bb749b6505441046ffda",
+    "semantic_hash": "ccb7b7bb8b82bb749b6505441046ffda"
+  },
+  "StarChat.Blazor/Components/Pages/Authentication/Register.razor.cs": {
+    "mtime": 1794923186.7474265,
+    "seen": 1795809135.581404,
+    "ast_hash": "22a2454965aefdd7cd5d7fe6d4309146",
+    "semantic_hash": "22a2454965aefdd7cd5d7fe6d4309146"
+  },
+  "StarChat.Blazor/Components/Pages/Authentication/ResetPassword.razor": {
+    "mtime": 1795807261.1590672,
+    "seen": 1795809135.5814052,
+    "ast_hash": "239b609f55610eba778f3fe422f62a33",
+    "semantic_hash": "239b609f55610eba778f3fe422f62a33"
+  },
+  "StarChat.Blazor/Components/Pages/Authentication/ResetPassword.razor.cs": {
+    "mtime": 1795807261.1605737,
+    "seen": 1795809135.5814068,
+    "ast_hash": "8b3eb2d28f8390a62902c28b40cc2c39",
+    "semantic_hash": "8b3eb2d28f8390a62902c28b40cc2c39"
+  },
+  "StarChat.Blazor/Components/Pages/Authentication/Token/APIAuthenticationStateProvider.cs": {
+    "mtime": 1795808312.6334336,
+    "seen": 1795809135.5814152,
+    "ast_hash": "53b13695613a4e15c0e62aa99c2fd6e7",
+    "semantic_hash": "53b13695613a4e15c0e62aa99c2fd6e7"
+  },
+  "StarChat.Blazor/Components/Pages/Authentication/Token/ITokenProvider.cs": {
+    "mtime": 1795103088.1468554,
+    "seen": 1795809135.5814164,
+    "ast_hash": "7484f7c80185f05c6f72ad9a0ba35270",
+    "semantic_hash": "7484f7c80185f05c6f72ad9a0ba35270"
+  },
+  "StarChat.Blazor/Components/Pages/Authentication/Token/JWTParser.cs": {
+    "mtime": 1795808312.6976738,
+    "seen": 1795809135.5814188,
+    "ast_hash": "ba532d458b1be9ef6d371bc64c746363",
+    "semantic_hash": "ba532d458b1be9ef6d371bc64c746363"
+  },
+  "StarChat.Blazor/Components/Pages/Authentication/Token/TokenProvider.cs": {
+    "mtime": 1795808312.7692468,
+    "seen": 1795809135.5814202,
+    "ast_hash": "bfa4b5cc8a8474928c7f834bfd5d65d4",
+    "semantic_hash": "bfa4b5cc8a8474928c7f834bfd5d65d4"
+  },
+  "StarChat.Blazor/Components/Pages/Chat/AudioPlayer.razor": {
+    "mtime": 1795114553.0332434,
+    "seen": 1795809135.5814216,
+    "ast_hash": "a144687445a14394f07f48e495dcc4f8",
+    "semantic_hash": "a144687445a14394f07f48e495dcc4f8"
+  },
+  "StarChat.Blazor/Components/Pages/Chat/AudioPlayer.razor.cs": {
+    "mtime": 1795109096.4047725,
+    "seen": 1795809135.581423,
+    "ast_hash": "609b82b801be96edcac5cfcf46f9ba76",
+    "semantic_hash": "609b82b801be96edcac5cfcf46f9ba76"
+  },
+  "StarChat.Blazor/Components/Pages/Chat/AudioRecorderButton.razor": {
+    "mtime": 1795110611.4846127,
+    "seen": 1795809135.5814245,
+    "ast_hash": "6e74c7e6b4374f49bc8b351ee3a2e0be",
+    "semantic_hash": "6e74c7e6b4374f49bc8b351ee3a2e0be"
+  },
+  "StarChat.Blazor/Components/Pages/Chat/AudioRecorderButton.razor.cs": {
+    "mtime": 1795109154.1032293,
+    "seen": 1795809135.5814257,
+    "ast_hash": "a7583fe6a487f615d38a642847e6593a",
+    "semantic_hash": "a7583fe6a487f615d38a642847e6593a"
+  },
+  "StarChat.Blazor/Components/Pages/Chat/Chat.ImagePaste.cs": {
+    "mtime": 1795118042.22603,
+    "seen": 1795809135.5814266,
+    "ast_hash": "1e52fc669717ea1a42d36323e67f4c5c",
+    "semantic_hash": "1e52fc669717ea1a42d36323e67f4c5c"
+  },
+  "StarChat.Blazor/Components/Pages/Chat/Chat.razor": {
+    "mtime": 1795117262.184294,
+    "seen": 1795809135.5814283,
+    "ast_hash": "a4f2551c4ed359bc91306012b13a4c09",
+    "semantic_hash": "a4f2551c4ed359bc91306012b13a4c09"
+  },
+  "StarChat.Blazor/Components/Pages/Chat/Chat.razor.cs": {
+    "mtime": 1795808312.800908,
+    "seen": 1795809135.5814292,
+    "ast_hash": "c5ef058aeb15617da2ef0e85c6f32917",
+    "semantic_hash": "c5ef058aeb15617da2ef0e85c6f32917"
+  },
+  "StarChat.Blazor/Components/Pages/Chat/ChatMediaPicker.razor": {
+    "mtime": 1795807261.1638305,
+    "seen": 1795809135.5814304,
+    "ast_hash": "860217e6bb280b41244a905ce61562e5",
+    "semantic_hash": "860217e6bb280b41244a905ce61562e5"
+  },
+  "StarChat.Blazor/Components/Pages/Chat/ChatMediaPicker.razor.cs": {
+    "mtime": 1795807261.164884,
+    "seen": 1795809135.5814319,
+    "ast_hash": "66fbeeffbc4f0bd6a219ff90e79e8d46",
+    "semantic_hash": "66fbeeffbc4f0bd6a219ff90e79e8d46"
+  },
+  "StarChat.Blazor/Components/Pages/Chat/ClipboardButton.razor": {
+    "mtime": 1795115090.0035193,
+    "seen": 1795809135.581433,
+    "ast_hash": "d76ec25d9507fee2d57d01fcccdd4052",
+    "semantic_hash": "d76ec25d9507fee2d57d01fcccdd4052"
+  },
+  "StarChat.Blazor/Components/Pages/Chat/ClipboardResultEventArgs.cs": {
+    "mtime": 1795115090.171739,
+    "seen": 1795809135.5814347,
+    "ast_hash": "15e8ff7885c126dab0834fd7f5e79d21",
+    "semantic_hash": "15e8ff7885c126dab0834fd7f5e79d21"
+  },
+  "StarChat.Blazor/Components/Pages/Chat/Dialogs/AttachmentUploadDialog.razor": {
+    "mtime": 1795106197.00435,
+    "seen": 1795809135.581436,
+    "ast_hash": "ac06310de99a26497b12d98bd5f07673",
+    "semantic_hash": "ac06310de99a26497b12d98bd5f07673"
+  },
+  "StarChat.Blazor/Components/Pages/Chat/Dialogs/AttachmentUploadDialog.razor.cs": {
+    "mtime": 1795107478.7469158,
+    "seen": 1795809135.581437,
+    "ast_hash": "bd017870da4d78f4c1a40fb7905ba4ff",
+    "semantic_hash": "bd017870da4d78f4c1a40fb7905ba4ff"
+  },
+  "StarChat.Blazor/Components/Pages/Chat/Dialogs/EditProfileDialog.razor": {
+    "mtime": 1795103324.5545084,
+    "seen": 1795809135.5814388,
+    "ast_hash": "cecbdb3e6a822f200f44498ab2334b8f",
+    "semantic_hash": "cecbdb3e6a822f200f44498ab2334b8f"
+  },
+  "StarChat.Blazor/Components/Pages/Chat/Dialogs/EditProfileDialog.razor.cs": {
+    "mtime": 1795103324.620342,
+    "seen": 1795809135.58144,
+    "ast_hash": "967b1e1f3d375de0ced078b43d0a4cf8",
+    "semantic_hash": "967b1e1f3d375de0ced078b43d0a4cf8"
+  },
+  "StarChat.Blazor/Components/Pages/Chat/Dialogs/EditUserDialog.razor": {
+    "mtime": 1795103324.6761837,
+    "seen": 1795809135.5814412,
+    "ast_hash": "f4111cb740d45bd22a27ebbb8879a42c",
+    "semantic_hash": "f4111cb740d45bd22a27ebbb8879a42c"
+  },
+  "StarChat.Blazor/Components/Pages/Chat/Dialogs/EditUserDialog.razor.cs": {
+    "mtime": 1795103324.7220705,
+    "seen": 1795809135.5814426,
+    "ast_hash": "499ccdbb59a521f720cecf3bf7f3fe53",
+    "semantic_hash": "499ccdbb59a521f720cecf3bf7f3fe53"
+  },
+  "StarChat.Blazor/Components/Pages/Chat/Dialogs/ManageUsersDialog.razor": {
+    "mtime": 1795807261.165952,
+    "seen": 1795809135.581444,
+    "ast_hash": "da3e7864eb12e597a90cf2174f0ac486",
+    "semantic_hash": "da3e7864eb12e597a90cf2174f0ac486"
+  },
+  "StarChat.Blazor/Components/Pages/Chat/Dialogs/ManageUsersDialog.razor.cs": {
+    "mtime": 1795807261.1670094,
+    "seen": 1795809135.5814455,
+    "ast_hash": "9427879e9cb9bca2e29a673573b187d0",
+    "semantic_hash": "9427879e9cb9bca2e29a673573b187d0"
+  },
+  "StarChat.Blazor/Components/Pages/Chat/Dialogs/MediaViewerDialog.razor": {
+    "mtime": 1795115008.1858642,
+    "seen": 1795809135.5814466,
+    "ast_hash": "fb6597c0b183759654d3eafe8dcac394",
+    "semantic_hash": "fb6597c0b183759654d3eafe8dcac394"
+  },
+  "StarChat.Blazor/Components/Pages/Chat/Dialogs/MediaViewerDialog.razor.cs": {
+    "mtime": 1795104846.9769716,
+    "seen": 1795809135.5814478,
+    "ast_hash": "cb37daf40dbedb7291fba26e3e11d7f4",
+    "semantic_hash": "cb37daf40dbedb7291fba26e3e11d7f4"
+  },
+  "StarChat.Blazor/Components/Pages/Chat/Dialogs/PasswordResetLinkDialog.razor": {
+    "mtime": 1795807261.167527,
+    "seen": 1795809135.5814495,
+    "ast_hash": "8260554f58adefc806752d22be28419a",
+    "semantic_hash": "8260554f58adefc806752d22be28419a"
+  },
+  "StarChat.Blazor/Components/Pages/Chat/Dialogs/PasswordResetLinkDialog.razor.cs": {
+    "mtime": 1795807261.1685762,
+    "seen": 1795809135.5814507,
+    "ast_hash": "f7b19d6ec545a46bac90e0f099c167e3",
+    "semantic_hash": "f7b19d6ec545a46bac90e0f099c167e3"
+  },
+  "StarChat.Blazor/Components/Pages/Chat/Dialogs/PdfViewerDialog.razor": {
+    "mtime": 1795109226.8435752,
+    "seen": 1795809135.5814524,
+    "ast_hash": "6086d26261bae76825c164450d4c4820",
+    "semantic_hash": "6086d26261bae76825c164450d4c4820"
+  },
+  "StarChat.Blazor/Components/Pages/Chat/Dialogs/ResetUserPasswordDialog.razor": {
+    "mtime": 1795807261.169635,
+    "seen": 1795809135.5814536,
+    "ast_hash": "dd04be1c946449d22bedc75487e5746f",
+    "semantic_hash": "dd04be1c946449d22bedc75487e5746f"
+  },
+  "StarChat.Blazor/Components/Pages/Chat/Dialogs/ResetUserPasswordDialog.razor.cs": {
+    "mtime": 1795807261.170167,
+    "seen": 1795809135.581455,
+    "ast_hash": "229f3fc9bf80f0225e5db2c8726e42dd",
+    "semantic_hash": "229f3fc9bf80f0225e5db2c8726e42dd"
+  },
+  "StarChat.Blazor/Components/Pages/Error.razor": {
+    "mtime": 1794857373.8043158,
+    "seen": 1795809135.5814564,
+    "ast_hash": "895aa385b310af50d09fd583be83b251",
+    "semantic_hash": "895aa385b310af50d09fd583be83b251"
+  },
+  "StarChat.Blazor/Components/Routes.razor": {
+    "mtime": 1795104841.9368079,
+    "seen": 1795809135.5814579,
+    "ast_hash": "8032b8fbbadd4d982b96063d67a8a511",
+    "semantic_hash": "8032b8fbbadd4d982b96063d67a8a511"
+  },
+  "StarChat.Blazor/Components/_Imports.razor": {
+    "mtime": 1794857373.8053198,
+    "seen": 1795809135.5814593,
+    "ast_hash": "61057c1f5415fa043109ee7a37ebff4e",
+    "semantic_hash": "61057c1f5415fa043109ee7a37ebff4e"
+  },
+  "StarChat.Blazor/Data/Emojis/EmojiCatalog.cs": {
+    "mtime": 1795108729.4650042,
+    "seen": 1795809135.5814605,
+    "ast_hash": "b62ffcdeb400d71efaa7046db5e55c16",
+    "semantic_hash": "b62ffcdeb400d71efaa7046db5e55c16"
+  },
+  "StarChat.Blazor/Data/Emojis/catalog.json": {
+    "mtime": 1795108655.6691053,
+    "seen": 1795809135.5814617,
+    "ast_hash": "2dd9a4c1bed63a1beddd26ea0c7ccdad",
+    "semantic_hash": "2dd9a4c1bed63a1beddd26ea0c7ccdad"
+  },
+  "StarChat.Blazor/Data/Entity/ChatMessage.cs": {
+    "mtime": 1795116545.2009795,
+    "seen": 1795809135.5814629,
+    "ast_hash": "e306d2abe21008facd3f0ab7c6f472db",
+    "semantic_hash": "e306d2abe21008facd3f0ab7c6f472db"
+  },
+  "StarChat.Blazor/Data/Entity/ChatMessageAttachment.cs": {
+    "mtime": 1795106197.0075257,
+    "seen": 1795809135.5814643,
+    "ast_hash": "a19bf96e95562220844778c64214747d",
+    "semantic_hash": "a19bf96e95562220844778c64214747d"
+  },
+  "StarChat.Blazor/Data/Entity/UploadAttachment.cs": {
+    "mtime": 1794857373.8063197,
+    "seen": 1795809135.581466,
+    "ast_hash": "c63e7a7cb8b3c62b80588292222ca479",
+    "semantic_hash": "c63e7a7cb8b3c62b80588292222ca479"
+  },
+  "StarChat.Blazor/Data/Repositories/AuthRepository.cs": {
+    "mtime": 1794857373.8073206,
+    "seen": 1795809135.581467,
+    "ast_hash": "717a0c4f7268a37ffe6af6d367525d9d",
+    "semantic_hash": "717a0c4f7268a37ffe6af6d367525d9d"
+  },
+  "StarChat.Blazor/Data/Repositories/Interfaces/IAuthRepository.cs": {
+    "mtime": 1794857373.807825,
+    "seen": 1795809135.5814683,
+    "ast_hash": "ef7be6ee0822dcfab6e09e3e8270d241",
+    "semantic_hash": "ef7be6ee0822dcfab6e09e3e8270d241"
+  },
+  "StarChat.Blazor/Program.cs": {
+    "mtime": 1795104841.934626,
+    "seen": 1795809135.5814698,
+    "ast_hash": "197b1911a457606437f5b41a30020d30",
+    "semantic_hash": "197b1911a457606437f5b41a30020d30"
+  },
+  "StarChat.Blazor/Properties/launchSettings.json": {
+    "mtime": 1794857373.8099556,
+    "seen": 1795809135.581471,
+    "ast_hash": "7592951f327403ab71ba9e10e3c420f1",
+    "semantic_hash": "7592951f327403ab71ba9e10e3c420f1"
+  },
+  "StarChat.Blazor/Services/AuthService.cs": {
+    "mtime": 1795808312.85667,
+    "seen": 1795809135.5814724,
+    "ast_hash": "bcd269caa5cf0f0efbc1eb73c6e2f3c9",
+    "semantic_hash": "bcd269caa5cf0f0efbc1eb73c6e2f3c9"
+  },
+  "StarChat.Blazor/Services/ChatEventBus.cs": {
+    "mtime": 1795116416.018147,
+    "seen": 1795809135.5814738,
+    "ast_hash": "b8c7041a2701cca378cc99b3c8965866",
+    "semantic_hash": "b8c7041a2701cca378cc99b3c8965866"
+  },
+  "StarChat.Blazor/Services/ChatService.cs": {
+    "mtime": 1795808312.9682405,
+    "seen": 1795809135.581475,
+    "ast_hash": "465c8f8d5cf440919e742d82472ef119",
+    "semantic_hash": "465c8f8d5cf440919e742d82472ef119"
+  },
+  "StarChat.Blazor/Services/ClientInfo.cs": {
+    "mtime": 1795104801.0319395,
+    "seen": 1795809135.5814764,
+    "ast_hash": "d2a97760a74e8b56e0e90646f33ccfe5",
+    "semantic_hash": "d2a97760a74e8b56e0e90646f33ccfe5"
+  },
+  "StarChat.Blazor/Services/HttpClientAuthExtensions.cs": {
+    "mtime": 1795104841.9326172,
+    "seen": 1795809135.5814776,
+    "ast_hash": "3e42eaa0c3987b9be2feefbe348e485f",
+    "semantic_hash": "3e42eaa0c3987b9be2feefbe348e485f"
+  },
+  "StarChat.Blazor/Services/UserAdminService.cs": {
+    "mtime": 1795807261.1730251,
+    "seen": 1795809135.581479,
+    "ast_hash": "bc688683eddc3f306c5aef9808d0782c",
+    "semantic_hash": "bc688683eddc3f306c5aef9808d0782c"
+  },
+  "StarChat.Blazor/StarChat.Blazor.csproj": {
+    "mtime": 1795108729.3064406,
+    "seen": 1795809135.5814803,
+    "ast_hash": "f10f3ff49f4cb1783ad41bb7519684fe",
+    "semantic_hash": "f10f3ff49f4cb1783ad41bb7519684fe"
+  },
+  "StarChat.Blazor/appsettings.Development.json": {
+    "mtime": 1794857373.8123243,
+    "seen": 1795809135.581482,
+    "ast_hash": "804b473502a4c415cf75db61c56c32aa",
+    "semantic_hash": "804b473502a4c415cf75db61c56c32aa"
+  },
+  "StarChat.Blazor/appsettings.json": {
+    "mtime": 1794857373.8123243,
+    "seen": 1795809135.5814836,
+    "ast_hash": "9e15df10ba0875b74362d99f85609912",
+    "semantic_hash": "9e15df10ba0875b74362d99f85609912"
+  },
+  "StarChat.Blazor/wwwroot/StarChat.Blazor.lib.module.js": {
+    "mtime": 1795115090.3385236,
+    "seen": 1795809135.5814848,
+    "ast_hash": "9d3f56c7043342a7c36009e9ec1e0cd0",
+    "semantic_hash": "9d3f56c7043342a7c36009e9ec1e0cd0"
+  },
+  "StarChat.Blazor/wwwroot/js/audioPlayer.js": {
+    "mtime": 1795109096.5668066,
+    "seen": 1795809135.581486,
+    "ast_hash": "7bf3c55c0b7b7f035f397f9487b0066e",
+    "semantic_hash": "7bf3c55c0b7b7f035f397f9487b0066e"
+  },
+  "StarChat.Blazor/wwwroot/js/audioRecorder.js": {
+    "mtime": 1795109154.2865353,
+    "seen": 1795809135.5814877,
+    "ast_hash": "7ccb149cd2d075c3a50790774df3dbaa",
+    "semantic_hash": "7ccb149cd2d075c3a50790774df3dbaa"
+  },
+  "StarChat.Blazor/wwwroot/js/chatImagePaste.js": {
+    "mtime": 1795118033.4636033,
+    "seen": 1795809135.5814888,
+    "ast_hash": "ab7343e994022309976b03efa559aac4",
+    "semantic_hash": "ab7343e994022309976b03efa559aac4"
+  },
+  "StarChat.Blazor/wwwroot/js/chatMediaPicker.js": {
+    "mtime": 1795807261.1733572,
+    "seen": 1795809135.5814905,
+    "ast_hash": "1be11c6ce9a5162f6a6f1eef77be620e",
+    "semantic_hash": "1be11c6ce9a5162f6a6f1eef77be620e"
+  },
+  "StarChat.Blazor/wwwroot/js/chatTabNotifications.js": {
+    "mtime": 1795114672.2123976,
+    "seen": 1795809135.5814917,
+    "ast_hash": "ecbb7cc175cfc6ae71e6ccb516761dfa",
+    "semantic_hash": "ecbb7cc175cfc6ae71e6ccb516761dfa"
+  },
+  "StarChat.Blazor/wwwroot/js/mediaViewer.js": {
+    "mtime": 1794857373.816222,
+    "seen": 1795809135.5814927,
+    "ast_hash": "0b3a6de10883a765c6a32289a1209256",
+    "semantic_hash": "0b3a6de10883a765c6a32289a1209256"
+  },
+  "StarChat.Core/AppClaims.cs": {
+    "mtime": 1795116375.8508432,
+    "seen": 1795809135.5814943,
+    "ast_hash": "8fb1a1db6eb5c51856d71fdfa1933fde",
+    "semantic_hash": "8fb1a1db6eb5c51856d71fdfa1933fde"
+  },
+  "StarChat.Core/AppRoles.cs": {
+    "mtime": 1795019256.070754,
+    "seen": 1795809135.5814955,
+    "ast_hash": "7154105fd8a4f63fd417fffb678c48df",
+    "semantic_hash": "7154105fd8a4f63fd417fffb678c48df"
+  },
+  "StarChat.Core/AttachmentRules.cs": {
+    "mtime": 1795807261.1746488,
+    "seen": 1795809135.5814967,
+    "ast_hash": "f127dc268185a7f4660acb227eea3a2f",
+    "semantic_hash": "f127dc268185a7f4660acb227eea3a2f"
+  },
+  "StarChat.Core/Data/DTOs/APIResponse.cs": {
+    "mtime": 1794857373.8172257,
+    "seen": 1795809135.581505,
+    "ast_hash": "16a6f618057c37fd8fd22bbabb3276f8",
+    "semantic_hash": "16a6f618057c37fd8fd22bbabb3276f8"
+  },
+  "StarChat.Core/Data/DTOs/Authentication/LoginDTO.cs": {
+    "mtime": 1794857373.8172257,
+    "seen": 1795809135.5815063,
+    "ast_hash": "875ab926e54c1422ba73624a41916184",
+    "semantic_hash": "875ab926e54c1422ba73624a41916184"
+  },
+  "StarChat.Core/Data/DTOs/Authentication/PasswordResetDTO.cs": {
+    "mtime": 1795807261.1756444,
+    "seen": 1795809135.5815077,
+    "ast_hash": "b0c3a778da138b102a80e46558434399",
+    "semantic_hash": "b0c3a778da138b102a80e46558434399"
+  },
+  "StarChat.Core/Data/DTOs/Authentication/RefreshTokenDTO.cs": {
+    "mtime": 1795103050.680401,
+    "seen": 1795809135.5815089,
+    "ast_hash": "49ca9da8ebe0d953f6ba4d3edc5a804c",
+    "semantic_hash": "49ca9da8ebe0d953f6ba4d3edc5a804c"
+  },
+  "StarChat.Core/Data/DTOs/Authentication/RegisterDTO.cs": {
+    "mtime": 1795103157.5556493,
+    "seen": 1795809135.58151,
+    "ast_hash": "a724755ac779afebb89621634f78a566",
+    "semantic_hash": "a724755ac779afebb89621634f78a566"
+  },
+  "StarChat.Core/Data/DTOs/Authentication/UpdateUserDTO.cs": {
+    "mtime": 1795103157.545147,
+    "seen": 1795809135.5815117,
+    "ast_hash": "1356c3b7ca7b211dfb1c3d05291dcfca",
+    "semantic_hash": "1356c3b7ca7b211dfb1c3d05291dcfca"
+  },
+  "StarChat.Core/Data/DTOs/Authentication/UserDTO.cs": {
+    "mtime": 1795103157.5556493,
+    "seen": 1795809135.5815132,
+    "ast_hash": "a6e099b150eda61be455d287e5a2a326",
+    "semantic_hash": "a6e099b150eda61be455d287e5a2a326"
+  },
+  "StarChat.Core/Data/DTOs/Authentication/UserNameRules.cs": {
+    "mtime": 1795103157.554574,
+    "seen": 1795809135.5815148,
+    "ast_hash": "36a6d5d38966f7574d4b391e266c6411",
+    "semantic_hash": "36a6d5d38966f7574d4b391e266c6411"
+  },
+  "StarChat.Core/Data/DTOs/Authentication/UserSummaryDTO.cs": {
+    "mtime": 1795103157.5556493,
+    "seen": 1795809135.5815163,
+    "ast_hash": "1e43df9b92ae5c2613b492d451209ce4",
+    "semantic_hash": "1e43df9b92ae5c2613b492d451209ce4"
+  },
+  "StarChat.Core/Data/DTOs/Authentication/UserToken.cs": {
+    "mtime": 1795103050.637738,
+    "seen": 1795809135.5815175,
+    "ast_hash": "656cd6b451d6d7a2d433162ac966d343",
+    "semantic_hash": "656cd6b451d6d7a2d433162ac966d343"
+  },
+  "StarChat.Core/Data/DTOs/ChatMessageAttachmentResponseDTO.cs": {
+    "mtime": 1795106197.014193,
+    "seen": 1795809135.581519,
+    "ast_hash": "9ede8e9b5a0dbf9c698901d0ad348136",
+    "semantic_hash": "9ede8e9b5a0dbf9c698901d0ad348136"
+  },
+  "StarChat.Core/Data/DTOs/ChatMessageResponseDTO.cs": {
+    "mtime": 1795116508.8077354,
+    "seen": 1795809135.58152,
+    "ast_hash": "bbc953e1b92b0cf07ade22c22f13456b",
+    "semantic_hash": "bbc953e1b92b0cf07ade22c22f13456b"
+  },
+  "StarChat.Core/Data/DTOs/Chat/AttachmentURLResponseDTO.cs": {
+    "mtime": 1794857373.8192303,
+    "seen": 1795809135.581522,
+    "ast_hash": "407637b3eda929e785e7e14fe898ff38",
+    "semantic_hash": "407637b3eda929e785e7e14fe898ff38"
+  },
+  "StarChat.Core/Data/DTOs/Chat/ChatMessageReferenceDTO.cs": {
+    "mtime": 1795116508.9769356,
+    "seen": 1795809135.5815232,
+    "ast_hash": "9858db6523ed0efe024840cc99ff9255",
+    "semantic_hash": "9858db6523ed0efe024840cc99ff9255"
+  },
+  "StarChat.Core/Data/DTOs/Chat/GifDTO.cs": {
+    "mtime": 1795117189.566023,
+    "seen": 1795809135.5815244,
+    "ast_hash": "9ae1f43797d9cad203129397745e4ed7",
+    "semantic_hash": "9ae1f43797d9cad203129397745e4ed7"
+  },
+  "StarChat.Core/Data/DTOs/Chat/SavedFileReferenceDTO.cs": {
+    "mtime": 1794857373.8192303,
+    "seen": 1795809135.5815258,
+    "ast_hash": "f81f33337edd4d1cbc26e8a19dca2f52",
+    "semantic_hash": "f81f33337edd4d1cbc26e8a19dca2f52"
+  },
+  "StarChat.Core/Data/DTOs/Chat/StickerDTO.cs": {
+    "mtime": 1795807261.1793666,
+    "seen": 1795809135.581527,
+    "ast_hash": "76b4cf4995a7632834d0f9b69c832d8c",
+    "semantic_hash": "76b4cf4995a7632834d0f9b69c832d8c"
+  },
+  "StarChat.Core/Data/DTOs/ValidationErrorResponse.cs": {
+    "mtime": 1794857373.8202307,
+    "seen": 1795809135.5815284,
+    "ast_hash": "7c4ed423f545ce53d103e1677a824c3e",
+    "semantic_hash": "7c4ed423f545ce53d103e1677a824c3e"
+  },
+  "StarChat.Core/Entities/PressignedURL.cs": {
+    "mtime": 1794857373.82123,
+    "seen": 1795809135.5815299,
+    "ast_hash": "fce5046e91f7f86e492c28b7adc12c3e",
+    "semantic_hash": "fce5046e91f7f86e492c28b7adc12c3e"
+  },
+  "StarChat.Core/Result.cs": {
+    "mtime": 1794857373.82123,
+    "seen": 1795809135.581531,
+    "ast_hash": "c1863f2a4929d6deedb1460bf9813775",
+    "semantic_hash": "c1863f2a4929d6deedb1460bf9813775"
+  },
+  "StarChat.Core/StarChat.Core.csproj": {
+    "mtime": 1794857373.82123,
+    "seen": 1795809135.5815325,
+    "ast_hash": "a179c1fd32442fdc3ca095a8084e072a",
+    "semantic_hash": "a179c1fd32442fdc3ca095a8084e072a"
+  },
+  "StarChat.Tests/ResultTests.cs": {
+    "mtime": 1794919196.3958292,
+    "seen": 1795809135.5815337,
+    "ast_hash": "d66285a7b37e404932ce3e95d175ccc0",
+    "semantic_hash": "d66285a7b37e404932ce3e95d175ccc0"
+  },
+  "StarChat.Tests/Services/AdminSeederTests.cs": {
+    "mtime": 1795105246.3920405,
+    "seen": 1795809135.5815349,
+    "ast_hash": "6ec3f83c0c6e554388e758c3aeb97b0a",
+    "semantic_hash": "6ec3f83c0c6e554388e758c3aeb97b0a"
+  },
+  "StarChat.Tests/Services/BlazorAuthFlowTests.cs": {
+    "mtime": 1795808226.8085048,
+    "seen": 1795809135.5815365,
+    "ast_hash": "59904978809b99fbfab3e16f69de7353",
+    "semantic_hash": "59904978809b99fbfab3e16f69de7353"
+  },
+  "StarChat.Tests/Services/ChangeUserNameTests.cs": {
+    "mtime": 1795105241.260189,
+    "seen": 1795809135.5815377,
+    "ast_hash": "b268bd78a2f6bbc6b35b7717d635ad18",
+    "semantic_hash": "b268bd78a2f6bbc6b35b7717d635ad18"
+  },
+  "StarChat.Tests/Services/ChatServiceTests.cs": {
+    "mtime": 1795807261.1809063,
+    "seen": 1795809135.5815394,
+    "ast_hash": "abe323b0425fef919cbdcb1e5f4e6ca2",
+    "semantic_hash": "abe323b0425fef919cbdcb1e5f4e6ca2"
+  },
+  "StarChat.Tests/Services/JwtParserTests.cs": {
+    "mtime": 1795808225.8552804,
+    "seen": 1795809135.5815425,
+    "ast_hash": "83b4f9a5147a3828cdb936f56b36b469",
+    "semantic_hash": "83b4f9a5147a3828cdb936f56b36b469"
+  },
+  "StarChat.Tests/Services/MaintenanceServiceTests.cs": {
+    "mtime": 1795807261.1809063,
+    "seen": 1795809135.581544,
+    "ast_hash": "4d075abba2da68400e7c1dd0fe79b61a",
+    "semantic_hash": "4d075abba2da68400e7c1dd0fe79b61a"
+  },
+  "StarChat.Tests/Services/PasswordResetServiceTests.cs": {
+    "mtime": 1795807261.1819122,
+    "seen": 1795809135.581545,
+    "ast_hash": "e2354bb2f073a84234a9dd1f15fa0d96",
+    "semantic_hash": "e2354bb2f073a84234a9dd1f15fa0d96"
+  },
+  "StarChat.Tests/Services/RefreshTokenServiceTests.cs": {
+    "mtime": 1795104743.3907857,
+    "seen": 1795809135.5815465,
+    "ast_hash": "b7c2770621a15130168e35eb2924fd03",
+    "semantic_hash": "b7c2770621a15130168e35eb2924fd03"
+  },
+  "StarChat.Tests/Services/RoleSyncTests.cs": {
+    "mtime": 1794923623.0901284,
+    "seen": 1795809135.5815477,
+    "ast_hash": "bdf92b9995b746efe2f958037857e6be",
+    "semantic_hash": "bdf92b9995b746efe2f958037857e6be"
+  },
+  "StarChat.Tests/Services/StickerServiceTests.cs": {
+    "mtime": 1795807261.182913,
+    "seen": 1795809135.5815492,
+    "ast_hash": "ed56ce822d3930d31722aaf9a7aa6464",
+    "semantic_hash": "ed56ce822d3930d31722aaf9a7aa6464"
+  },
+  "StarChat.Tests/Services/UserAdminServiceTests.cs": {
+    "mtime": 1795116588.3766623,
+    "seen": 1795809135.5815504,
+    "ast_hash": "d53ac0bc9b91fb01f2a5576f1e1a0b31",
+    "semantic_hash": "d53ac0bc9b91fb01f2a5576f1e1a0b31"
+  },
+  "StarChat.Tests/StarChat.Tests.csproj": {
+    "mtime": 1795109995.201479,
+    "seen": 1795809135.5815516,
+    "ast_hash": "e3a64880ea84827c244e0419b64a5c66",
+    "semantic_hash": "e3a64880ea84827c244e0419b64a5c66"
+  },
+  "StarChat.Tests/Utils/AudioTranscoderTests.cs": {
+    "mtime": 1795108483.3130424,
+    "seen": 1795809135.5815532,
+    "ast_hash": "df6ae6ed5c4ccdf6556889f3d37197d9",
+    "semantic_hash": "df6ae6ed5c4ccdf6556889f3d37197d9"
+  },
+  "StarChat.Tests/Utils/CompressorTests.cs": {
+    "mtime": 1795104398.9771583,
+    "seen": 1795809135.5815544,
+    "ast_hash": "5ab80f465599d2f93ec6b82ff9ed0c73",
+    "semantic_hash": "5ab80f465599d2f93ec6b82ff9ed0c73"
+  },
+  "StarChat.Tests/Utils/FileValidatorTests.cs": {
+    "mtime": 1795109054.1902304,
+    "seen": 1795809135.5815556,
+    "ast_hash": "35c9e6cb044dd31aea3d1baed3af403f",
+    "semantic_hash": "35c9e6cb044dd31aea3d1baed3af403f"
+  },
+  "StarChat.Tests/Utils/RateLimitPartitionTests.cs": {
+    "mtime": 1795109192.3561766,
+    "seen": 1795809135.5815573,
+    "ast_hash": "bba80aa396cb3c9c57a7663d3f1be108",
+    "semantic_hash": "bba80aa396cb3c9c57a7663d3f1be108"
+  },
+  "StarChat.slnx": {
+    "mtime": 1794919213.0889158,
+    "seen": 1795809135.5815585,
+    "ast_hash": "a9111ff9a162091f4aed38dc2b18c8fb",
+    "semantic_hash": "a9111ff9a162091f4aed38dc2b18c8fb"
+  },
+  "docker-compose.override.yml": {
+    "mtime": 1794858511.4122667,
+    "seen": 1795809135.5815601,
+    "ast_hash": "41eba46261fedcf3bde5d4d2a82a937e",
+    "semantic_hash": "41eba46261fedcf3bde5d4d2a82a937e"
+  },
+  "docker-compose.yml": {
+    "mtime": 1795807261.182913,
+    "seen": 1795809135.5815613,
+    "ast_hash": "a0761ef8ad6cb4beb538eea2b308bb13",
+    "semantic_hash": "a0761ef8ad6cb4beb538eea2b308bb13"
+  },
+  "launchSettings.json": {
+    "mtime": 1794857373.8242521,
+    "seen": 1795809135.5815625,
+    "ast_hash": "52fe62161404912a86c853f70e78d23e",
+    "semantic_hash": "52fe62161404912a86c853f70e78d23e"
+  },
+  "scripts/new-env.ps1": {
+    "mtime": 1795104290.2585185,
+    "seen": 1795809135.5815642,
+    "ast_hash": "f3e1102bc08a0162cdabcb8ef03d0dd5",
+    "semantic_hash": "f3e1102bc08a0162cdabcb8ef03d0dd5"
+  },
+  "scripts/reset-master-password.ps1": {
+    "mtime": 1795807261.184418,
+    "seen": 1795809135.5815654,
+    "ast_hash": "a3cd22b2d2f37d328f057bb0cf746b9b",
+    "semantic_hash": "a3cd22b2d2f37d328f057bb0cf746b9b"
+  },
+  "scripts/reset-master-password.sh": {
+    "mtime": 1795807261.1854231,
+    "seen": 1795809135.5815668,
+    "ast_hash": "cc3923522fbc9f481f27d66b56e06488",
+    "semantic_hash": "cc3923522fbc9f481f27d66b56e06488"
+  },
+  "scripts/up.ps1": {
+    "mtime": 1795450017.388582,
+    "seen": 1795809135.581568,
+    "ast_hash": "9457cae254334c46111bb6a0b99d5647",
+    "semantic_hash": "9457cae254334c46111bb6a0b99d5647"
+  },
+  "scripts/up.sh": {
+    "mtime": 1795450236.8789668,
+    "seen": 1795809135.5815692,
+    "ast_hash": "2213b28377c78f03c92c8c9b13e5aeb1",
+    "semantic_hash": "2213b28377c78f03c92c8c9b13e5aeb1"
+  },
+  ".claude/agents/backend-engineer.md": {
+    "mtime": 1795807261.1325338,
+    "seen": 1795809135.5815706,
+    "ast_hash": "e70a270aa5bff7a62a290dc62136a918",
+    "semantic_hash": "e70a270aa5bff7a62a290dc62136a918"
+  },
+  ".claude/agents/code-reviewer.md": {
+    "mtime": 1795807261.1335354,
+    "seen": 1795809135.5815718,
+    "ast_hash": "0a9c9f28b7d1fbda95c7fb8f899d763c",
+    "semantic_hash": "0a9c9f28b7d1fbda95c7fb8f899d763c"
+  },
+  ".claude/agents/cto.md": {
+    "mtime": 1795807261.1345344,
+    "seen": 1795809135.581573,
+    "ast_hash": "a0de6248466adafc3f7574ad7ba9e4f7",
+    "semantic_hash": "a0de6248466adafc3f7574ad7ba9e4f7"
+  },
+  ".claude/agents/frontend-engineer.md": {
+    "mtime": 1795807261.1365345,
+    "seen": 1795809135.5815744,
+    "ast_hash": "cb2454ff1cc11bf5f10ae02aa3e3fb70",
+    "semantic_hash": "cb2454ff1cc11bf5f10ae02aa3e3fb70"
+  },
+  ".claude/agents/infrastructure-engineer.md": {
+    "mtime": 1795807261.137563,
+    "seen": 1795809135.5815756,
+    "ast_hash": "c91c618afa7558a3024bd455b160af59",
+    "semantic_hash": "c91c618afa7558a3024bd455b160af59"
+  },
+  ".claude/agents/product-manager.md": {
+    "mtime": 1795807261.1385686,
+    "seen": 1795809135.581577,
+    "ast_hash": "cfbeba4da6059af4a3480d6439011f12",
+    "semantic_hash": "cfbeba4da6059af4a3480d6439011f12"
+  },
+  "LICENSE.txt": {
+    "mtime": 1794857373.7798817,
+    "seen": 1795809135.5815785,
+    "ast_hash": "6d75c57c64742ead9ffcc475c56b4ad0",
+    "semantic_hash": "6d75c57c64742ead9ffcc475c56b4ad0"
+  },
+  "README.md": {
+    "mtime": 1795450236.8870425,
+    "seen": 1795809135.5815797,
+    "ast_hash": "a84c0b3143d5f03e254f6b674f396184",
+    "semantic_hash": "a84c0b3143d5f03e254f6b674f396184"
+  },
+  "StarChat.Blazor/Data/Emojis/UNICODE-LICENSE.txt": {
+    "mtime": 1795108655.6728065,
+    "seen": 1795809135.581581,
+    "ast_hash": "c6c1ae6639e7b22173ad4244b5eb2ca8",
+    "semantic_hash": "c6c1ae6639e7b22173ad4244b5eb2ca8"
+  }
+}
