@@ -1,32 +1,3 @@
-const storeName = "stickers";
-let database;
-
-function openDatabase() {
-    database ??= new Promise((resolve, reject) => {
-        const request = indexedDB.open("StarChatMedia", 1);
-        request.onupgradeneeded = () => {
-            const store = request.result.createObjectStore(storeName, { keyPath: ["owner", "id"] });
-            store.createIndex("owner", "owner");
-        };
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
-    }).catch(error => {
-        database = undefined;
-        throw error;
-    });
-    return database;
-}
-
-async function withStore(mode, action) {
-    const db = await openDatabase();
-    return new Promise((resolve, reject) => {
-        const transaction = db.transaction(storeName, mode);
-        const request = action(transaction.objectStore(storeName));
-        transaction.oncomplete = () => resolve(request.result);
-        transaction.onabort = () => reject(transaction.error);
-    });
-}
-
 export function insertEmoji(composerId, emoji, maxLength) {
     const input = document.getElementById(composerId)?.querySelector("textarea, input");
     if (!input || input.disabled || input.readOnly) return false;
@@ -106,81 +77,36 @@ async function prepareSticker(file, limits) {
     }
 }
 
-export function createStickerLibrary(owner) {
-    const previews = new Map();
+export async function prepareStickerBatch(input, limits) {
+    const files = Array.from(input.files ?? []);
+    input.value = "";
+    const blobs = new Map();
+    const metadata = [];
 
-    function dropPreview(id) {
-        const url = previews.get(id);
-        if (url) URL.revokeObjectURL(url);
-        previews.delete(id);
+    for (let index = 0; index < files.length; index++) {
+        const file = files[index];
+        const baseName = file.name.replace(/\.[^.]+$/, "").trim();
+        const name = Array.from(baseName).slice(0, 100).join("") || "Figurinha";
+        try {
+            const blob = await prepareSticker(file, limits);
+            blobs.set(index, blob);
+            metadata.push({ index, fileName: file.name, name, contentType: blob.type, error: null });
+        } catch (error) {
+            metadata.push({ index, fileName: file.name, name, contentType: "", error: error.message });
+        }
     }
 
     return {
-        async list() {
-            const stickers = await withStore("readonly", store => store.index("owner").getAll(owner));
-            const activeIds = new Set(stickers.map(sticker => sticker.id));
-            for (const id of previews.keys()) {
-                if (!activeIds.has(id)) dropPreview(id);
-            }
-
-            const entries = stickers.sort((a, b) => b.createdAt - a.createdAt).map(({ id, name, favorite, blob }) => {
-                if (!previews.has(id)) previews.set(id, URL.createObjectURL(blob));
-                return { id, name, favorite, contentType: blob.type, preview: previews.get(id) };
-            });
-            return new Blob([JSON.stringify(entries)], { type: "application/json" });
+        entries() {
+            return metadata;
         },
-
-        async importFiles(input, limits) {
-            const files = Array.from(input.files ?? []);
-            input.value = "";
-            const errors = [];
-            let imported = 0;
-
-            for (const file of files) {
-                let blob;
-                try {
-                    blob = await prepareSticker(file, limits);
-                } catch (error) {
-                    if (errors.length < 3) errors.push(`${file.name}: ${error.message}`);
-                    continue;
-                }
-
-                const id = Array.from(crypto.getRandomValues(new Uint32Array(4)), number => number.toString(16).padStart(8, "0")).join("");
-                const baseName = file.name.replace(/\.[^.]+$/, "").trim();
-                const name = Array.from(baseName).slice(0, 100).join("") || "Figurinha";
-                try {
-                    await withStore("readwrite", store => store.add({ owner, id, name, blob, favorite: false, createdAt: Date.now() }));
-                    imported++;
-                } catch {
-                    if (errors.length < 3) errors.push(`${file.name}: não foi possível salvar no navegador.`);
-                }
-            }
-            return { imported, failed: files.length - imported, errors };
+        open(index) {
+            const blob = blobs.get(index);
+            if (!blob) throw new Error("Figurinha não preparada.");
+            return blob;
         },
-
-        async setFavorite(id, favorite) {
-            await withStore("readwrite", store => {
-                const request = store.get([owner, id]);
-                request.onsuccess = () => {
-                    if (request.result) store.put({ ...request.result, favorite });
-                };
-                return request;
-            });
-        },
-
-        async remove(id) {
-            await withStore("readwrite", store => store.delete([owner, id]));
-            dropPreview(id);
-        },
-
-        async open(id) {
-            const sticker = await withStore("readonly", store => store.get([owner, id]));
-            if (!sticker) throw new Error("Figurinha não encontrada.");
-            return sticker.blob;
-        },
-
         release() {
-            for (const id of previews.keys()) dropPreview(id);
+            blobs.clear();
         }
     };
 }

@@ -29,6 +29,9 @@ namespace StarChat.Blazor.Components.Pages.Chat.Dialogs
         [Inject]
         AuthenticationStateProvider AuthStateProvider { get; set; } = null!;
 
+        [Inject]
+        NavigationManager Navigation { get; set; } = null!;
+
         private List<UserSummaryDTO> _users = [];
         private bool _loading = true;
         private string? _busyId;
@@ -41,9 +44,11 @@ namespace StarChat.Blazor.Components.Pages.Chat.Dialogs
                 : _users.Where(u => u.DisplayName.Contains(_search.Trim(), StringComparison.CurrentCultureIgnoreCase)
                                    || u.UserName.Contains(_search.Trim(), StringComparison.CurrentCultureIgnoreCase));
 
+        private bool IsSelfMaster => _users.Any(u => u.Id == _selfId && u.IsMaster);
+
         /// <summary>Só o administrador principal altera outros administradores; o principal e a própria conta ficam de fora.</summary>
         private bool CanManage(UserSummaryDTO user) =>
-            user.Id != _selfId && !user.IsMaster && (!user.IsAdmin || _users.Any(u => u.Id == _selfId && u.IsMaster));
+            user.Id != _selfId && !user.IsMaster && (!user.IsAdmin || IsSelfMaster);
 
         protected override async Task OnInitializedAsync()
         {
@@ -88,6 +93,43 @@ namespace StarChat.Blazor.Components.Pages.Chat.Dialogs
             _users = [.. _users.OrderBy(u => u.UserName)];
             await NotifyUserChanged(user.Id);
             Snackbar.Add("Usuário alterado.", Severity.Success);
+        }
+
+        private async Task ResetPassword(UserSummaryDTO user)
+        {
+            var dialog = await DialogService.ShowAsync<ResetUserPasswordDialog>(
+                "Alterar senha",
+                new DialogParameters { [nameof(ResetUserPasswordDialog.User)] = user },
+                new DialogOptions { CloseOnEscapeKey = true, CloseButton = true, MaxWidth = MaxWidth.ExtraSmall, FullWidth = true });
+
+            DialogResult? result = await dialog.Result;
+            if (result != null && !result.Canceled)
+                Snackbar.Add($"Senha de {user.DisplayName} alterada.", Severity.Success);
+        }
+
+        private async Task GenerateResetLink(UserSummaryDTO user)
+        {
+            _busyId = user.Id;
+            var result = await UserAdminService.CreatePasswordResetLinkAsync(user.Id);
+            _busyId = null;
+
+            if (!result.Success)
+            {
+                Snackbar.Add(result.Errors[0], Severity.Error);
+                return;
+            }
+
+            string url = $"{Navigation.BaseUri}redefinir-senha?token={Uri.EscapeDataString(result.Data!.Token)}";
+            await DialogService.ShowAsync<PasswordResetLinkDialog>(
+                "Link de redefinição de senha",
+                new DialogParameters
+                {
+                    [nameof(PasswordResetLinkDialog.UserDisplayName)] = user.DisplayName,
+                    [nameof(PasswordResetLinkDialog.UserName)] = user.UserName,
+                    [nameof(PasswordResetLinkDialog.ResetUrl)] = url,
+                    [nameof(PasswordResetLinkDialog.ExpiresAtUtc)] = result.Data.ExpiresAt,
+                },
+                new DialogOptions { CloseOnEscapeKey = true, CloseButton = true, MaxWidth = MaxWidth.Small, FullWidth = true });
         }
 
         private async Task Disconnect(UserSummaryDTO user)

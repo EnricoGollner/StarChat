@@ -1,4 +1,4 @@
-﻿using Amazon.S3;
+using Amazon.S3;
 using Amazon.S3.Model;
 using Amazon.S3.Util;
 using Microsoft.Extensions.Options;
@@ -36,6 +36,16 @@ namespace StarChat.API.Services.S3
             await s3Client.PutObjectAsync(request, cancellationToken);
 
             return key;
+        }
+
+        public async Task<string> CopyFileAsync(string sourceKey, string fileName, string contentType, CancellationToken cancellationToken = default)
+        {
+            using GetObjectResponse response = await s3Client.GetObjectAsync(settings.Value.BucketName, sourceKey, cancellationToken);
+            using var buffer = new MemoryStream();
+            await response.ResponseStream.CopyToAsync(buffer, cancellationToken);
+            buffer.Position = 0;
+
+            return await UploadFileAsync(buffer, fileName, contentType, cancellationToken);
         }
 
         /// <summary>

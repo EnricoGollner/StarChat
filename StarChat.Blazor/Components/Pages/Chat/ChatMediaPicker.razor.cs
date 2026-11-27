@@ -23,19 +23,18 @@ namespace StarChat.Blazor.Components.Pages.Chat
         [Parameter, EditorRequired] public string ComposerId { get; set; } = string.Empty;
         [Parameter, EditorRequired] public int MaxMessageLength { get; set; }
         [Parameter] public bool Disabled { get; set; }
-        [Parameter] public EventCallback<UploadAttachment> OnSendSticker { get; set; }
+        [Parameter] public EventCallback<long> OnSendSticker { get; set; }
         [Parameter] public EventCallback<string> OnSendGif { get; set; }
 
         private const int EmojiPageSize = 120;
         private const int RecentLimit = 24;
+        private static readonly TimeSpan StickerUrlRenewalMargin = TimeSpan.FromMinutes(1);
         private static readonly CompareInfo SearchComparison = CultureInfo.GetCultureInfo("pt-BR").CompareInfo;
         private const CompareOptions SearchOptions = CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace;
 
-        private sealed record Sticker(string Id, string Name, bool Favorite, string ContentType, string Preview);
-        private sealed record ImportResult(int Imported, int Failed, string[] Errors);
+        private sealed record PreparedStickerEntry(int Index, string FileName, string Name, string ContentType, string? Error);
 
         private IJSObjectReference? _module;
-        private IJSObjectReference? _library;
         private ElementReference _fileInput;
         private ElementReference _trigger;
         private ElementReference _emojiTab;
@@ -49,7 +48,9 @@ namespace StarChat.Blazor.Components.Pages.Chat
         private bool _gifsLoaded;
         private string? _gifError;
         private string _gifQuery = string.Empty;
-        private Sticker[] _stickers = [];
+        private List<UserStickerDTO> _stickers = [];
+        private bool _stickersLoaded;
+        private string? _stickerError;
         private List<string> _recent = [];
         private bool _recentLoaded;
         private bool _open;
@@ -61,7 +62,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
         private int _emojiLimit = EmojiPageSize;
         private int _emojiPageKey;
         private string _query = string.Empty;
-        private bool ActionsDisabled => Disabled || _busy || _library == null;
+        private bool ActionsDisabled => Disabled || _busy;
 
         private static string Aria(bool value) => value ? "true" : "false";
 
@@ -131,19 +132,37 @@ namespace StarChat.Blazor.Components.Pages.Chat
         {
             _showStickers = true;
             _showGifs = false;
+            if (!_stickersLoaded || _stickerError != null || HasExpiringStickerUrls())
+                await LoadStickersAsync();
+        }
+
+        private bool HasExpiringStickerUrls()
+        {
+            DateTime threshold = DateTime.UtcNow.Add(StickerUrlRenewalMargin);
+            return _stickers.Any(sticker => sticker.PresignedURL.ExpirationDate < threshold);
+        }
+
+        private async Task LoadStickersAsync()
+        {
             if (_busy) return;
 
             _busy = true;
+            _stickerError = null;
             try
             {
-                var module = await GetModuleAsync();
-                _library ??= await module.InvokeAsync<IJSObjectReference>("createStickerLibrary", Owner);
-                await RefreshStickersAsync();
+                var result = await ChatService.GetStickersAsync();
+                if (!result.Success)
+                {
+                    _stickerError = result.Errors[0];
+                    return;
+                }
+
+                _stickers = result.Data!;
+                _stickersLoaded = true;
             }
-            catch (Exception exception) when (exception is JSException or IOException or JsonException)
+            catch (Exception exception) when (exception is HttpRequestException or JsonException)
             {
-                Snackbar.Add("Não foi possível abrir a coleção de figurinhas neste navegador.", Severity.Error);
-                await ReleaseLibraryAsync();
+                _stickerError = "Não foi possível carregar a coleção de figurinhas.";
             }
             finally
             {
@@ -272,47 +291,82 @@ namespace StarChat.Blazor.Components.Pages.Chat
             }
         }
 
-        private async Task RefreshStickersAsync()
-        {
-            await using var reference = await _library!.InvokeAsync<IJSStreamReference>("list");
-            await using var stream = await reference.OpenReadStreamAsync(AttachmentRules.MaxFileSizeBytes);
-            _stickers = await JsonSerializer.DeserializeAsync<Sticker[]>(stream, JsonSerializerOptions.Web) ?? [];
-        }
-
         private async Task ImportAsync()
         {
             if (ActionsDisabled) return;
 
             _busy = true;
+            IJSObjectReference? batch = null;
             try
             {
-                var result = await _library!.InvokeAsync<ImportResult>("importFiles", _fileInput, new
+                var module = await GetModuleAsync();
+                batch = await module.InvokeAsync<IJSObjectReference>("prepareStickerBatch", _fileInput, new
                 {
                     maxSourceSize = AttachmentRules.MaxFileSizeBytes,
                     maxSize = AttachmentRules.MaxStickerSizeBytes,
                     maxDimension = AttachmentRules.MaxStickerDimension
                 });
-                if (result.Imported > 0)
+
+                PreparedStickerEntry[] entries = await batch.InvokeAsync<PreparedStickerEntry[]>("entries");
+                var errors = new List<string>();
+                int imported = 0;
+
+                foreach (PreparedStickerEntry entry in entries)
                 {
+                    if (!string.IsNullOrEmpty(entry.Error))
+                    {
+                        if (errors.Count < 3) errors.Add($"{entry.FileName}: {entry.Error}");
+                        continue;
+                    }
+
+                    await using var reference = await batch.InvokeAsync<IJSStreamReference>("open", entry.Index);
+                    await using var stream = await reference.OpenReadStreamAsync(AttachmentRules.MaxStickerSizeBytes);
+                    using var buffer = new MemoryStream();
+                    await stream.CopyToAsync(buffer);
+
+                    var result = await ChatService.ImportStickerAsync(entry.Name, entry.ContentType, buffer.ToArray());
+                    if (!result.Success)
+                    {
+                        if (errors.Count < 3) errors.Add($"{entry.FileName}: {result.Errors[0]}");
+                        continue;
+                    }
+
+                    _stickers.Insert(0, result.Data!);
+                    _stickersLoaded = true;
+                    _stickerError = null;
+                    imported++;
+                }
+
+                if (imported > 0)
                     _favoritesOnly = false;
-                    await RefreshStickersAsync();
-                }
-                if (result.Failed > 0)
-                {
-                    Snackbar.Add($"Falha ao importar {result.Failed} arquivo(s). {string.Join(" ", result.Errors)}", Severity.Warning);
-                }
+
+                int failed = entries.Length - imported;
+                if (failed > 0)
+                    Snackbar.Add($"Falha ao importar {failed} arquivo(s). {string.Join(" ", errors)}", Severity.Warning);
             }
-            catch (Exception exception) when (exception is JSException or IOException or JsonException)
+            catch (Exception exception) when (exception is JSException or IOException or JsonException or HttpRequestException)
             {
                 Snackbar.Add("Não foi possível importar as figurinhas.", Severity.Error);
             }
             finally
             {
+                if (batch != null)
+                {
+                    try
+                    {
+                        await batch.InvokeVoidAsync("release");
+                        await batch.DisposeAsync();
+                    }
+                    catch (JSDisconnectedException)
+                    {
+                        // A página já foi fechada.
+                    }
+                }
                 _busy = false;
             }
         }
 
-        private async Task UpdateStickerAsync(Sticker sticker, bool remove)
+        private async Task UpdateStickerAsync(UserStickerDTO sticker, bool remove)
         {
             if (ActionsDisabled) return;
 
@@ -320,13 +374,29 @@ namespace StarChat.Blazor.Components.Pages.Chat
             try
             {
                 if (remove)
-                    await _library!.InvokeVoidAsync("remove", sticker.Id);
+                {
+                    var result = await ChatService.DeleteStickerAsync(sticker.Id);
+                    if (!result.Success)
+                    {
+                        Snackbar.Add(result.Errors[0], Severity.Error);
+                        return;
+                    }
+                    _stickers.RemoveAll(s => s.Id == sticker.Id);
+                }
                 else
-                    await _library!.InvokeVoidAsync("setFavorite", sticker.Id, !sticker.Favorite);
-
-                await RefreshStickersAsync();
+                {
+                    var result = await ChatService.SetStickerFavoriteAsync(sticker.Id, !sticker.Favorite);
+                    if (!result.Success)
+                    {
+                        Snackbar.Add(result.Errors[0], Severity.Error);
+                        return;
+                    }
+                    int index = _stickers.FindIndex(s => s.Id == sticker.Id);
+                    if (index >= 0)
+                        _stickers[index] = result.Data!;
+                }
             }
-            catch (Exception exception) when (exception is JSException or IOException or JsonException)
+            catch (Exception exception) when (exception is HttpRequestException or JsonException)
             {
                 Snackbar.Add("Não foi possível atualizar a coleção.", Severity.Error);
             }
@@ -336,29 +406,14 @@ namespace StarChat.Blazor.Components.Pages.Chat
             }
         }
 
-        private async Task SendStickerAsync(Sticker sticker)
+        private async Task SendStickerAsync(UserStickerDTO sticker)
         {
             if (ActionsDisabled) return;
 
             _busy = true;
             try
             {
-                await using var reference = await _library!.InvokeAsync<IJSStreamReference>("open", sticker.Id);
-                await using var stream = await reference.OpenReadStreamAsync(AttachmentRules.MaxStickerSizeBytes);
-                using var buffer = new MemoryStream();
-                await stream.CopyToAsync(buffer);
-
-                string extension = sticker.ContentType == "image/webp" ? ".webp" : ".png";
-                await OnSendSticker.InvokeAsync(new UploadAttachment
-                {
-                    Name = sticker.Name + extension,
-                    ContentType = sticker.ContentType,
-                    Bytes = buffer.ToArray()
-                });
-            }
-            catch (Exception exception) when (exception is JSException or IOException)
-            {
-                Snackbar.Add("Não foi possível abrir a figurinha para envio.", Severity.Error);
+                await OnSendSticker.InvokeAsync(sticker.Id);
             }
             finally
             {
@@ -366,31 +421,10 @@ namespace StarChat.Blazor.Components.Pages.Chat
             }
         }
 
-        private async ValueTask ReleaseLibraryAsync()
-        {
-            if (_library == null) return;
-
-            try
-            {
-                await _library.InvokeVoidAsync("release");
-                await _library.DisposeAsync();
-            }
-            catch (JSDisconnectedException)
-            {
-                // A página já foi fechada.
-            }
-            finally
-            {
-                _library = null;
-                _stickers = [];
-            }
-        }
-
         public async ValueTask DisposeAsync()
         {
             _gifSearch?.Cancel();
             _gifSearch?.Dispose();
-            await ReleaseLibraryAsync();
             try
             {
                 if (_module != null)

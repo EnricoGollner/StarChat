@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.IdentityModel.Tokens;
@@ -19,12 +19,18 @@ namespace StarChat.API.Controllers
     {
         private readonly IAuthenticateService _authentication;
         private readonly IRefreshTokenService _refreshTokens;
+        private readonly IPasswordResetService _passwordReset;
         private readonly IConfiguration _configuration;
 
-        public AuthenticationController(IAuthenticateService authentication, IRefreshTokenService refreshTokens, IConfiguration configuration)
+        public AuthenticationController(
+            IAuthenticateService authentication,
+            IRefreshTokenService refreshTokens,
+            IPasswordResetService passwordReset,
+            IConfiguration configuration)
         {
             _authentication = authentication ?? throw new ArgumentNullException(nameof(authentication));
             _refreshTokens = refreshTokens;
+            _passwordReset = passwordReset;
             _configuration = configuration;
         }
         [HttpPost]
@@ -166,6 +172,34 @@ namespace StarChat.API.Controllers
                 return Unauthorized();
 
             return Ok(new APIResponse<UserToken> { Message = "Perfil alterado com sucesso", Data = GenerateToken(user, await _authentication.GetRoles(user)) });
+        }
+
+        /// <summary>Conclui a redefinição de senha usando um link de uso único gerado pelo administrador principal.</summary>
+        [HttpPost("reset-password")]
+        [AllowAnonymous]
+        [EnableRateLimiting("auth")]
+        public async Task<IActionResult> ResetPassword([FromBody] CompletePasswordResetDTO dto, CancellationToken cancellationToken)
+        {
+            if (dto.NewPassword != dto.ConfirmPassword)
+            {
+                return BadRequest(new APIResponse<List<string>>
+                {
+                    Message = "Erro de validação",
+                    Data = ["As senhas não conferem."]
+                });
+            }
+
+            var result = await _passwordReset.CompleteResetAsync(dto.UserName, dto.Token, dto.NewPassword, cancellationToken);
+            if (!result.Success)
+            {
+                return BadRequest(new APIResponse<List<string>>
+                {
+                    Message = "Não foi possível redefinir a senha",
+                    Data = result.Errors.ToList()
+                });
+            }
+
+            return Ok(new APIResponse<object> { Message = "Senha redefinida com sucesso." });
         }
 
         /// <summary>Papéis atuais do usuário autenticado (lidos do banco), para a interface refletir mudanças de perfil na hora.</summary>

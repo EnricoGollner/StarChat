@@ -7,6 +7,8 @@ namespace StarChat.Core
         public const long MaxFileSizeBytes = MaxFileSizeMb * 1024L * 1024;
         public const int MaxStickerSizeBytes = 512 * 1024;
         public const int MaxStickerDimension = 512;
+        public const int MaxUserStickers = 100;
+        public const int MaxStickerNameLength = 100;
         public const string SourceCodeContentType = "text/plain";
 
         private static readonly Dictionary<string, string[]> MimeTypesByExtension = new(StringComparer.OrdinalIgnoreCase)

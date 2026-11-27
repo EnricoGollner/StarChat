@@ -77,13 +77,14 @@
                     {
                         <p class="media-status" role="status">Aguarde…</p>
                     }
-                    @if (stickers.Length == 0 && !_busy && _library != null)
+                    @if (_stickerError != null && !_busy)
+                    {
+                        <p class="media-status" role="alert">@_stickerError</p>
+                        <button type="button" @onclick="LoadStickersAsync">Tentar novamente</button>
+                    }
+                    else if (stickers.Length == 0 && !_busy)
                     {
                         <p class="media-status">@(_favoritesOnly ? "Nenhuma figurinha favorita." : "Importe imagens WebP, PNG ou JPEG para começar.")</p>
-                    }
-                    @if (_library == null && !_busy)
-                    {
-                        <button type="button" @onclick="ShowStickersAsync">Tentar novamente</button>
                     }
                     <div class="sticker-grid">
                         @foreach (var sticker in stickers)
@@ -91,7 +92,7 @@
                             <div class="sticker-card" @key="sticker.Id">
                                 <button type="button" class="sticker-send" title="@sticker.Name" aria-label="@($"Enviar figurinha {sticker.Name}")"
                                         disabled="@ActionsDisabled" @onclick="() => SendStickerAsync(sticker)">
-                                    <img src="@sticker.Preview" alt="" loading="lazy" />
+                                    <img src="@sticker.PresignedURL.URL" alt="" loading="lazy" />
                                 </button>
                                 <div class="sticker-actions">
                                     <button type="button" aria-pressed="@Aria(sticker.Favorite)" title="Favorito"

@@ -59,7 +59,9 @@ namespace StarChat.API.Extensions
             services.AddSingleton(TimeProvider.System);
             services.AddScoped<IAuthenticateService, AuthenticateService>();
             services.AddScoped<IRefreshTokenService, RefreshTokenService>();
+            services.AddScoped<IPasswordResetService, PasswordResetService>();
             services.AddScoped<IChatService, ChatService>();
+            services.AddScoped<IStickerService, StickerService>();
 
             // Catálogo de GIFs (GIPHY). Sem Giphy:ApiKey o seletor de GIFs informa que está indisponível.
             services.Configure<GiphySettings>(configuration.GetSection("Giphy"));

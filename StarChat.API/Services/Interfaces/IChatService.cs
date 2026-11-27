@@ -1,4 +1,4 @@
-﻿using StarChat.API.Data.Entities.Chat;
+using StarChat.API.Data.Entities.Chat;
 using StarChat.Core;
 using StarChat.Core.Data.DTOs;
 using StarChat.Core.Entities;
@@ -9,6 +9,8 @@ namespace StarChat.API.Services.Interfaces
     {
         Task<Result<ChatMessageResponseDTO>> SaveMessage(string userId, string? textMessage, List<IFormFile> files,
             CancellationToken cancellationToken, bool isSticker = false, long? replyToMessageId = null);
+        Task<Result<ChatMessageResponseDTO>> SaveStickerMessage(string userId, long stickerId, long? replyToMessageId,
+            CancellationToken cancellationToken);
         Task<IEnumerable<ChatMessageResponseDTO>> GetMessages(long? beforeId, int limit, CancellationToken cancellationToken);
         /// <summary>Mensagens posteriores a <paramref name="afterId"/>, em ordem cronológica crescente.</summary>
         Task<IEnumerable<ChatMessageResponseDTO>> GetMessagesAfter(long afterId, int limit, CancellationToken cancellationToken);

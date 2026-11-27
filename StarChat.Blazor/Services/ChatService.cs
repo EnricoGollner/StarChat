@@ -338,6 +338,16 @@ namespace StarChat.Blazor.Services
             return Result.Ok();
         }
 
+        public async Task<Result> ResetUserPasswordAsync(string userId, string newPassword, string confirmPassword)
+        {
+            var result = await _userAdminService.ResetUserPasswordAsync(userId, newPassword, confirmPassword);
+            if (!result.Success)
+                return Result.Fail(result.Errors);
+
+            _eventBus.PublishSessionsDisconnected(userId, result.Data);
+            return Result.Ok();
+        }
+
         /// <summary>
         /// Avisa o usuário (em todas as abas) de que o perfil dele mudou, para a tela dele reler os papéis na API, e atualiza a estrela
         /// na lista de conectados com o perfil confirmado na API (com o token do administrador que chamou).
@@ -466,6 +476,129 @@ namespace StarChat.Blazor.Services
 
             _eventBus.PublishMessageReceived(result.Data!);
             return Result.Ok();
+        }
+
+        /// <summary>Lista as figurinhas salvas na coleção do usuário.</summary>
+        public async Task<Result<List<UserStickerDTO>>> GetStickersAsync()
+        {
+            string? token = await GetValidTokenAsync();
+            if (token == null)
+                return Result<List<UserStickerDTO>>.Fail("Usuário não autenticado.");
+
+            var result = await _httpClient.SendAuthorizedAsync(HttpMethod.Get, "stickers", token);
+            if (!result.IsSuccessStatusCode)
+            {
+                string? message = await ReadErrorMessageAsync(result);
+                return Result<List<UserStickerDTO>>.Fail(message ?? "Não foi possível carregar as figurinhas.");
+            }
+
+            var response = await result.Content.ReadFromJsonAsync<APIResponse<List<UserStickerDTO>>>();
+            if (response?.Data == null)
+                return Result<List<UserStickerDTO>>.Fail("Resposta inválida vinda do servidor.");
+
+            foreach (UserStickerDTO sticker in response.Data)
+                sticker.PresignedURL = AdaptUrlToPageScheme(sticker.PresignedURL);
+
+            return Result<List<UserStickerDTO>>.Ok(response.Data);
+        }
+
+        /// <summary>Importa uma figurinha já preparada para a coleção persistida do usuário.</summary>
+        public async Task<Result<UserStickerDTO>> ImportStickerAsync(string name, string contentType, byte[] bytes)
+        {
+            string? token = await GetValidTokenAsync();
+            if (token == null)
+                return Result<UserStickerDTO>.Fail("Usuário não autenticado.");
+
+            string extension = contentType == "image/webp" ? ".webp" : ".png";
+            using var content = new MultipartFormDataContent();
+            var fileContent = new ByteArrayContent(bytes);
+            fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(contentType);
+            content.Add(fileContent, "file", name + extension);
+            content.Add(new StringContent(name), "name");
+
+            var result = await _httpClient.SendAuthorizedAsync(HttpMethod.Post, "stickers", token, content);
+            if (!result.IsSuccessStatusCode)
+            {
+                string? message = await ReadErrorMessageAsync(result);
+                return Result<UserStickerDTO>.Fail(message ?? "Não foi possível importar a figurinha.");
+            }
+
+            var response = await result.Content.ReadFromJsonAsync<APIResponse<UserStickerDTO>>();
+            if (response?.Data == null)
+                return Result<UserStickerDTO>.Fail("Resposta inválida vinda do servidor.");
+
+            response.Data.PresignedURL = AdaptUrlToPageScheme(response.Data.PresignedURL);
+            return Result<UserStickerDTO>.Ok(response.Data);
+        }
+
+        /// <summary>Marca ou desmarca uma figurinha da coleção do usuário como favorita.</summary>
+        public async Task<Result<UserStickerDTO>> SetStickerFavoriteAsync(long stickerId, bool favorite)
+        {
+            string? token = await GetValidTokenAsync();
+            if (token == null)
+                return Result<UserStickerDTO>.Fail("Usuário não autenticado.");
+
+            var result = await _httpClient.SendAuthorizedAsync(
+                HttpMethod.Patch,
+                $"stickers/{stickerId}/favorite",
+                token,
+                JsonContent.Create(new UpdateStickerFavoriteDTO { Favorite = favorite }));
+
+            if (!result.IsSuccessStatusCode)
+            {
+                string? message = await ReadErrorMessageAsync(result);
+                return Result<UserStickerDTO>.Fail(message ?? "Não foi possível atualizar a coleção.");
+            }
+
+            var response = await result.Content.ReadFromJsonAsync<APIResponse<UserStickerDTO>>();
+            if (response?.Data == null)
+                return Result<UserStickerDTO>.Fail("Resposta inválida vinda do servidor.");
+
+            response.Data.PresignedURL = AdaptUrlToPageScheme(response.Data.PresignedURL);
+            return Result<UserStickerDTO>.Ok(response.Data);
+        }
+
+        /// <summary>Remove uma figurinha da coleção do usuário.</summary>
+        public async Task<Result> DeleteStickerAsync(long stickerId)
+        {
+            string? token = await GetValidTokenAsync();
+            if (token == null)
+                return Result.Fail("Usuário não autenticado.");
+
+            var result = await _httpClient.SendAuthorizedAsync(HttpMethod.Delete, $"stickers/{stickerId}", token);
+            if (!result.IsSuccessStatusCode)
+            {
+                string? message = await ReadErrorMessageAsync(result);
+                return Result.Fail(message ?? "Não foi possível remover a figurinha.");
+            }
+
+            return Result.Ok();
+        }
+
+        /// <summary>Pede à API que envie uma figurinha da coleção do usuário e publica a mensagem devolvida para todos os circuitos.</summary>
+        public async Task<Result> SendSticker(long stickerId, long? replyToMessageId)
+        {
+            var result = await PersistMessage(
+                JsonContent.Create(new SendStickerRequestDTO { StickerId = stickerId, ReplyToMessageId = replyToMessageId }),
+                "chat/sticker");
+
+            if (!result.Success)
+                return Result.Fail(result.Errors);
+
+            _eventBus.PublishMessageReceived(result.Data!);
+            return Result.Ok();
+        }
+
+        private static async Task<string?> ReadErrorMessageAsync(HttpResponseMessage response)
+        {
+            try
+            {
+                return (await response.Content.ReadFromJsonAsync<APIResponse<object>>())?.Message;
+            }
+            catch (Exception)
+            {
+                return null;
+            }
         }
 
         private async Task<Result<ChatMessageResponseDTO>> PersistMessage(HttpContent multipartMessage, string path = "chat")

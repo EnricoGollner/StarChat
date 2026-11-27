@@ -115,6 +115,107 @@ namespace StarChat.API.Services
             }
         }
 
+        public async Task<Result<ChatMessageResponseDTO>> SaveStickerMessage(
+            string userId,
+            long stickerId,
+            long? replyToMessageId,
+            CancellationToken cancellationToken)
+        {
+            string? copiedStorageKey = null;
+            try
+            {
+                UserSticker? sticker = await context.UserStickers
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(s => s.Id == stickerId && s.UserId == userId, cancellationToken);
+
+                if (sticker == null)
+                    return Result<ChatMessageResponseDTO>.Fail(StickerService.NotFoundMessage);
+
+                ChatMessageReferenceDTO? replyTo = null;
+                if (replyToMessageId.HasValue)
+                {
+                    replyTo = await context.ChatMessages.AsNoTracking()
+                        .Where(m => m.Id == replyToMessageId)
+                        .Select(m => new ChatMessageReferenceDTO(m.Id, m.UserId,
+                            m.User!.DisplayName ?? ChatMessageResponseDTO.DeletedUserDisplayName,
+                            m.Content, m.IsSticker, m.Attachments.Count,
+                            m.Attachments.OrderBy(a => a.Id).Select(a => a.ContentType).FirstOrDefault()))
+                        .SingleOrDefaultAsync(cancellationToken);
+
+                    if (replyTo == null)
+                        return Result<ChatMessageResponseDTO>.Fail("A mensagem original não está mais disponível.");
+                }
+
+                var userName = await context.Users
+                    .AsNoTracking()
+                    .Where(u => u.Id == userId)
+                    .Select(u => u.DisplayName)
+                    .SingleAsync(cancellationToken);
+
+                string extension = sticker.ContentType == "image/webp" ? ".webp" : ".png";
+                string fileName = sticker.Name + extension;
+
+                // Copia para uma chave independente: remover a figurinha da coleção ou apagar a mensagem não afeta o outro lado.
+                copiedStorageKey = await s3Service.CopyFileAsync(sticker.StorageKey, fileName, sticker.ContentType, cancellationToken);
+
+                ChatMessageAttachment attachment = new()
+                {
+                    FileName = fileName,
+                    ContentType = sticker.ContentType,
+                    Size = sticker.Size,
+                    StorageKey = copiedStorageKey,
+                    UploadedAt = DateTime.UtcNow
+                };
+
+                ChatMessage message = new()
+                {
+                    UserId = userId,
+                    Content = null,
+                    IsSticker = true,
+                    ReplyToMessageId = replyToMessageId,
+                    SentAt = DateTime.UtcNow,
+                    Attachments = [attachment],
+                };
+
+                context.ChatMessages.Add(message);
+                await context.SaveChangesAsync(cancellationToken);
+
+                ChatMessageResponseDTO response = new()
+                {
+                    Id = message.Id,
+                    Text = message.Content,
+                    IsSticker = message.IsSticker,
+                    ReplyTo = replyTo,
+                    SentAt = message.SentAt,
+                    UserId = message.UserId,
+                    DisplayName = userName!,
+                    Attachments =
+                    [
+                        new ChatMessageAttachmentResponseDTO
+                        {
+                            Id = attachment.Id,
+                            Name = attachment.FileName,
+                            ContentType = attachment.ContentType,
+                            Size = attachment.Size,
+                            StorageKey = attachment.StorageKey,
+                            PresignedURL = s3Service.GeneratePreSignedURL(attachment.StorageKey)
+                        }
+                    ]
+                };
+
+                return Result<ChatMessageResponseDTO>.Ok(response);
+            }
+            catch (Exception exception)
+            {
+                logger.LogError(exception, "Falha ao enviar a figurinha {StickerId} do usuário {UserId}.", stickerId, userId);
+
+                if (copiedStorageKey != null)
+                    await DeleteUploadedFiles([copiedStorageKey]);
+
+                return Result<ChatMessageResponseDTO>.Fail("Não foi possível enviar a figurinha.");
+            }
+        }
+
         /// <summary>Conteúdo pronto para o storage, com o nome e o tipo efetivamente armazenados (que mudam na conversão de áudio).</summary>
         private sealed record PreparedUpload(MemoryStream Content, string FileName, string ContentType, int? DurationMs = null, string? Waveform = null);
 

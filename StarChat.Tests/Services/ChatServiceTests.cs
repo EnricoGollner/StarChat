@@ -464,5 +464,86 @@ namespace StarChat.Tests.Services
             Assert.True(result.Success);
             Assert.Equal("https://x/chat/a.pdf", result.Data!.URL);
         }
+
+        [Fact]
+        public async Task SaveStickerMessage_copia_para_chave_independente_e_salva_mensagem()
+        {
+            var sticker = new UserSticker
+            {
+                UserId = "u1",
+                Name = "gato",
+                ContentType = "image/webp",
+                Size = 1234,
+                StorageKey = "chat/sticker-original.webp"
+            };
+            _context.UserStickers.Add(sticker);
+            await _context.SaveChangesAsync();
+
+            _storage.CopyFileAsync("chat/sticker-original.webp", "gato.webp", "image/webp", Arg.Any<CancellationToken>())
+                .Returns("chat/sticker-copia.webp");
+
+            var result = await _service.SaveStickerMessage("u1", sticker.Id, null, default);
+
+            Assert.True(result.Success);
+            Assert.True(result.Data!.IsSticker);
+            Assert.Null(result.Data.Text);
+            var attachment = Assert.Single(result.Data.Attachments);
+            Assert.Equal("chat/sticker-copia.webp", attachment.StorageKey);
+            Assert.Equal("gato.webp", attachment.Name);
+            Assert.Equal("image/webp", attachment.ContentType);
+            Assert.Equal(1234, attachment.Size);
+        }
+
+        [Fact]
+        public async Task SaveStickerMessage_rejeita_figurinha_de_outro_usuario()
+        {
+            _context.Users.Add(new ApplicationUser { Id = "u2", UserName = "bruno", DisplayName = "bruno" });
+            var sticker = new UserSticker
+            {
+                UserId = "u2",
+                Name = "gato",
+                ContentType = "image/png",
+                Size = 100,
+                StorageKey = "chat/u2-sticker.png"
+            };
+            _context.UserStickers.Add(sticker);
+            await _context.SaveChangesAsync();
+
+            var result = await _service.SaveStickerMessage("u1", sticker.Id, null, default);
+
+            Assert.False(result.Success);
+            Assert.Equal(StickerService.NotFoundMessage, result.Errors[0]);
+            await _storage.DidNotReceive().CopyFileAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+        }
+
+        [Fact]
+        public async Task SaveStickerMessage_quando_banco_falha_remove_copia_do_storage()
+        {
+            var sticker = new UserSticker
+            {
+                UserId = "u1",
+                Name = "gato",
+                ContentType = "image/png",
+                Size = 100,
+                StorageKey = "chat/sticker-original.png"
+            };
+            _context.UserStickers.Add(sticker);
+            await _context.SaveChangesAsync();
+
+            _storage.CopyFileAsync("chat/sticker-original.png", "gato.png", "image/png", Arg.Any<CancellationToken>())
+                .Returns("chat/sticker-copia.png");
+
+            var failingOptions = new DbContextOptionsBuilder<AppDBContext>()
+                .UseSqlite(_connection)
+                .AddInterceptors(new FailingSaveChangesInterceptor())
+                .Options;
+            using var failingContext = new AppDBContext(failingOptions);
+            var service = new ChatService(failingContext, _storage, NullLogger<ChatService>.Instance);
+
+            var result = await service.SaveStickerMessage("u1", sticker.Id, null, default);
+
+            Assert.False(result.Success);
+            await _storage.Received(1).DeleteFileAsync("chat/sticker-copia.png", CancellationToken.None);
+        }
     }
 }

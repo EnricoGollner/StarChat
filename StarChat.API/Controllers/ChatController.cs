@@ -100,6 +100,27 @@ namespace StarChat.API.Controllers
             return Ok(APIResponse<ChatMessageResponseDTO>.Success(result.Data!, message: "Mensagem salva com sucesso."));
         }
 
+        /// <summary>Envia uma figurinha da coleção do usuário: o servidor copia o arquivo para um anexo independente da mensagem.</summary>
+        [HttpPost("sticker")]
+        [EnableRateLimiting(ChatMessageRateLimitPolicy.Name)]
+        [ProducesResponseType<APIResponse<object>>(StatusCodes.Status429TooManyRequests)]
+        public async Task<ActionResult<APIResponse<object>>> SendSticker(
+            [FromBody] SendStickerRequestDTO request, CancellationToken cancellationToken)
+        {
+            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+            if (string.IsNullOrEmpty(userId))
+                return Unauthorized(APIResponse<object>.Fail("Usuário não autenticado."));
+
+            var result = await chatService.SaveStickerMessage(userId, request.StickerId, request.ReplyToMessageId, cancellationToken);
+            if (!result.Success)
+                return result.Errors[0] == StickerService.NotFoundMessage
+                    ? NotFound(APIResponse<object>.Fail(result.Errors[0]))
+                    : BadRequest(APIResponse<object>.Fail(result.Errors[0]));
+
+            return Ok(APIResponse<ChatMessageResponseDTO>.Success(result.Data!, message: "Mensagem salva com sucesso."));
+        }
+
         /// <summary>Página de mensagens (mais recentes, anteriores a <paramref name="before"/> ou posteriores a <paramref name="after"/>), em ordem cronológica.</summary>
         [HttpGet]
         public async Task<ActionResult<APIResponse<List<ChatMessageResponseDTO>>>> GetMessages([FromQuery] long? before, [FromQuery] long? after, [FromQuery] int limit = 50, CancellationToken cancellationToken = default)

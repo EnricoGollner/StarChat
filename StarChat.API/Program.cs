@@ -69,6 +69,12 @@ using (var scope = app.Services.CreateScope())
     var db = scope.ServiceProvider.GetRequiredService<AppDBContext>();
     db.Database.Migrate();
 
+    if (MasterAdminRecovery.IsRequested(args))
+    {
+        Environment.ExitCode = await MasterAdminRecovery.ExecuteAsync(args, scope.ServiceProvider);
+        return;
+    }
+
     await StarChat.API.Extensions.AdminSeeder.EnsureAdminAsync(scope.ServiceProvider, app.Configuration, app.Logger);
 
     // Em S3 compatível (RustFS) o bucket é criado automaticamente. O storage pode demorar a ficar pronto,

@@ -12,7 +12,7 @@ namespace StarChat.API.Controllers
     [Route("api/v1/users")]
     [ApiController]
     [Authorize(Roles = AppRoles.Admin)]
-    public class UsersController(IUserAdminService userAdmin) : ControllerBase
+    public class UsersController(IUserAdminService userAdmin, IPasswordResetService passwordReset) : ControllerBase
     {
         [HttpGet]
         public async Task<IActionResult> List(CancellationToken cancellationToken)
@@ -82,6 +82,31 @@ namespace StarChat.API.Controllers
         [HttpDelete("{id}")]
         public async Task<IActionResult> Delete(string id, CancellationToken cancellationToken) =>
             ToResponse(await userAdmin.DeleteUser(CurrentUserId, id, cancellationToken), "Erro ao excluir usuário", "Usuário excluído");
+
+        /// <summary>Altera diretamente a senha de um usuário e invalida as sessões ativas dele. Restrito ao administrador principal.</summary>
+        [HttpPut("{id}/password")]
+        [Authorize(Roles = AppRoles.MasterAdmin)]
+        public async Task<IActionResult> ResetPassword(string id, [FromBody] AdminResetPasswordDTO dto, CancellationToken cancellationToken)
+        {
+            if (dto.NewPassword != dto.ConfirmPassword)
+                return BadRequest(new APIResponse<List<string>> { Message = "Erro de validação", Data = ["As senhas não conferem."] });
+
+            var result = await passwordReset.SetPasswordByMasterAsync(CurrentUserId, id, dto.NewPassword, cancellationToken);
+            return result.Success
+                ? Ok(APIResponse<long>.Success(result.Data, message: "Senha alterada com sucesso."))
+                : BadRequest(new APIResponse<IReadOnlyList<string>> { Message = "Erro ao alterar a senha", Data = result.Errors });
+        }
+
+        /// <summary>Gera um link de uso único para que o próprio usuário redefina sua senha. Restrito ao administrador principal.</summary>
+        [HttpPost("{id}/password-reset-link")]
+        [Authorize(Roles = AppRoles.MasterAdmin)]
+        public async Task<IActionResult> CreatePasswordResetLink(string id, CancellationToken cancellationToken)
+        {
+            var result = await passwordReset.CreateResetLinkAsync(CurrentUserId, id, cancellationToken);
+            return result.Success
+                ? Ok(APIResponse<PasswordResetLinkDTO>.Success(result.Data!, message: "Link de redefinição gerado."))
+                : BadRequest(new APIResponse<IReadOnlyList<string>> { Message = "Erro ao gerar link de redefinição", Data = result.Errors });
+        }
 
         private string CurrentUserId => User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
 

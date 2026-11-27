@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.AspNetCore.Components.Authorization;
 
 using StarChat.Blazor.Components.Pages.Authentication.Token;
 
@@ -187,6 +187,30 @@ namespace StarChat.Blazor.Services
             catch (Exception)
             {
                 return Result<UpdateUserDTO>.Fail("Não foi possível alterar o perfil.");
+            }
+        }
+
+        /// <summary>Conclui a redefinição de senha com um token de uso único gerado pelo administrador principal.</summary>
+        public async Task<Result> CompletePasswordResetAsync(CompletePasswordResetDTO dto)
+        {
+            try
+            {
+                var response = await _httpClient.PostAsJsonAsync("auth/reset-password", dto);
+                if (!response.IsSuccessStatusCode)
+                {
+                    var body = await response.Content.ReadFromJsonAsync<APIResponse<List<string>>>();
+                    return Result.Fail(body?.Data is { Count: > 0 } errors ? errors : ["Não foi possível redefinir a senha."]);
+                }
+
+                return Result.Ok();
+            }
+            catch (TaskCanceledException)
+            {
+                return Result.Fail(["Acesso expirado."]);
+            }
+            catch (Exception)
+            {
+                return Result.Fail(["Não foi possível redefinir a senha."]);
             }
         }
 

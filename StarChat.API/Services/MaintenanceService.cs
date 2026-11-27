@@ -69,10 +69,12 @@ namespace StarChat.API.Services
 
             try
             {
-                // Chaves lidas antes da listagem: um anexo gravado depois disso tem objeto recente, protegido pela margem de idade.
-                var referencedKeys = (await services.GetRequiredService<AppDBContext>().ChatAttachments
+                // Chaves lidas antes da listagem: um anexo ou figurinha gravado depois disso tem objeto recente, protegido pela margem de idade.
+                var db = services.GetRequiredService<AppDBContext>();
+                var referencedKeys = (await db.ChatAttachments
                     .AsNoTracking()
                     .Select(a => a.StorageKey)
+                    .Concat(db.UserStickers.AsNoTracking().Select(s => s.StorageKey))
                     .ToListAsync(cancellationToken))
                     .ToHashSet();
 
@@ -92,6 +94,19 @@ namespace StarChat.API.Services
             catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
             {
                 logger.LogError(exception, "Falha na manutenção ao remover refresh tokens expirados.");
+            }
+
+            try
+            {
+                DateTime now = time.GetUtcNow().UtcDateTime;
+                int removed = await services.GetRequiredService<AppDBContext>().PasswordResetTokens
+                    .Where(t => t.ExpiresAt < now || t.UsedAt != null)
+                    .ExecuteDeleteAsync(cancellationToken);
+                logger.LogInformation("Manutenção: {Count} token(s) de redefinição de senha removido(s).", removed);
+            }
+            catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+            {
+                logger.LogError(exception, "Falha na manutenção ao remover tokens de redefinição de senha expirados.");
             }
         }
 

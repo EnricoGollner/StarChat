@@ -150,6 +150,51 @@ namespace StarChat.Blazor.Services
             }
         }
 
+        public async Task<Result<long>> ResetUserPasswordAsync(string userId, string newPassword, string confirmPassword)
+        {
+            const string error = "Não foi possível alterar a senha do usuário.";
+            try
+            {
+                var content = JsonContent.Create(new AdminResetPasswordDTO
+                {
+                    NewPassword = newPassword,
+                    ConfirmPassword = confirmPassword
+                });
+                var result = await SendAdminRequestAsync(HttpMethod.Put, $"users/{Uri.EscapeDataString(userId)}/password",
+                    "alterar a senha do usuário", content);
+                if (!result.Success)
+                    return Result<long>.Fail(result.Errors);
+
+                using var response = result.Data!;
+                var body = await response.Content.ReadFromJsonAsync<APIResponse<long>>();
+                return body is { Data: > 0 } ? Result<long>.Ok(body.Data) : Result<long>.Fail(error);
+            }
+            catch (Exception)
+            {
+                return Result<long>.Fail(error);
+            }
+        }
+
+        public async Task<Result<PasswordResetLinkDTO>> CreatePasswordResetLinkAsync(string userId)
+        {
+            const string error = "Não foi possível gerar o link de redefinição.";
+            try
+            {
+                var result = await SendAdminRequestAsync(HttpMethod.Post, $"users/{Uri.EscapeDataString(userId)}/password-reset-link",
+                    "gerar o link de redefinição");
+                if (!result.Success)
+                    return Result<PasswordResetLinkDTO>.Fail(result.Errors);
+
+                using var response = result.Data!;
+                var body = await response.Content.ReadFromJsonAsync<APIResponse<PasswordResetLinkDTO>>();
+                return body?.Data != null ? Result<PasswordResetLinkDTO>.Ok(body.Data) : Result<PasswordResetLinkDTO>.Fail(error);
+            }
+            catch (Exception)
+            {
+                return Result<PasswordResetLinkDTO>.Fail(error);
+            }
+        }
+
         private async Task<Result> SendAsync(HttpMethod method, string uri, string action, HttpContent? content = null)
         {
             var result = await SendAdminRequestAsync(method, uri, action, content);

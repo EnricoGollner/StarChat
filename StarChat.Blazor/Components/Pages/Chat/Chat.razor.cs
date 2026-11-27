@@ -847,7 +847,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
             }
         }
 
-        private async Task SendSticker(UploadAttachment sticker)
+        private async Task SendSticker(long stickerId)
         {
             if (!CanEditAttachments)
             {
@@ -858,14 +858,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
             _loading = true;
             try
             {
-                using var content = new MultipartFormDataContent
-                {
-                    { new StringContent("true"), "isSticker" }
-                };
-                AddAttachment(content, sticker);
-                AddReplyReference(content);
-
-                var result = await ChatService.SendMessage(content);
+                var result = await ChatService.SendSticker(stickerId, _replyTarget?.Id);
                 if (!result.Success)
                     Snackbar.Add(result.Errors[0], Severity.Error);
                 else

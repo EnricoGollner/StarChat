@@ -54,6 +54,20 @@
                                 <MudTooltip Text="Editar nomes">
                                     <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Disabled="busy" OnClick="() => Edit(user)" />
                                 </MudTooltip>
+                                @if (IsSelfMaster)
+                                {
+                                    <MudTooltip Text="Alterar senha">
+                                        <MudIconButton Icon="@Icons.Material.Filled.Password" Size="Size.Small" Disabled="busy"
+                                                       aria-label="@($"Alterar senha de {user.DisplayName}")" OnClick="() => ResetPassword(user)" />
+                                    </MudTooltip>
+                                    @if (!user.IsBanned)
+                                    {
+                                        <MudTooltip Text="Gerar link de redefinição de senha">
+                                            <MudIconButton Icon="@Icons.Material.Filled.Link" Size="Size.Small" Disabled="busy"
+                                                           aria-label="@($"Gerar link de redefinição para {user.DisplayName}")" OnClick="() => GenerateResetLink(user)" />
+                                        </MudTooltip>
+                                    }
+                                }
                                 @if (user.IsAdmin)
                                 {
                                     <MudTooltip Text="Remover admin">

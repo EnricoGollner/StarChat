@@ -84,6 +84,16 @@ namespace StarChat.Tests.Services
             Attachments = [new ChatMessageAttachment { FileName = "a.pdf", ContentType = "application/pdf", StorageKey = storageKey }],
         }));
 
+        private void SeedUserSticker(string storageKey) => Seed(db => db.UserStickers.Add(new UserSticker
+        {
+            UserId = "u1",
+            Name = "figurinha",
+            ContentType = "image/png",
+            Size = 100,
+            StorageKey = storageKey,
+            CreatedAt = _time.Now.UtcDateTime,
+        }));
+
         private void SeedRefreshToken(string hash, DateTime expiresAt) => Seed(db => db.RefreshTokens.Add(new RefreshToken
         {
             UserId = "u1",
@@ -92,10 +102,25 @@ namespace StarChat.Tests.Services
             ExpiresAt = expiresAt,
         }));
 
+        private void SeedPasswordResetToken(string hash, DateTime expiresAt, DateTime? usedAt = null) => Seed(db => db.PasswordResetTokens.Add(new PasswordResetToken
+        {
+            UserId = "u1",
+            TokenHash = hash,
+            CreatedAt = expiresAt.AddMinutes(-30),
+            ExpiresAt = expiresAt,
+            UsedAt = usedAt,
+        }));
+
         private int RefreshTokenCount()
         {
             using var scope = _provider.CreateScope();
             return scope.ServiceProvider.GetRequiredService<AppDBContext>().RefreshTokens.Count();
+        }
+
+        private int PasswordResetTokenCount()
+        {
+            using var scope = _provider.CreateScope();
+            return scope.ServiceProvider.GetRequiredService<AppDBContext>().PasswordResetTokens.Count();
         }
 
         [Fact]
@@ -134,17 +159,24 @@ namespace StarChat.Tests.Services
         public async Task RunOnceAsync_remove_orfaos_e_refresh_tokens_expirados()
         {
             SeedAttachment("chat/referenciado");
+            SeedUserSticker("chat/figurinha-salva");
             SeedRefreshToken("expirado", _time.Now.UtcDateTime.AddDays(-1));
             SeedRefreshToken("valido", _time.Now.UtcDateTime.AddDays(1));
+            SeedPasswordResetToken("reset-expirado", _time.Now.UtcDateTime.AddMinutes(-1));
+            SeedPasswordResetToken("reset-usado", _time.Now.UtcDateTime.AddMinutes(20), usedAt: _time.Now.UtcDateTime.AddMinutes(-5));
+            SeedPasswordResetToken("reset-valido", _time.Now.UtcDateTime.AddMinutes(20));
             StorageLists(
                 new StoredFile("chat/referenciado", Ago(TimeSpan.FromDays(2))),
+                new StoredFile("chat/figurinha-salva", Ago(TimeSpan.FromDays(2))),
                 new StoredFile("chat/orfao", Ago(TimeSpan.FromDays(2))));
 
             await _service.RunOnceAsync(default);
 
             await _storage.Received(1).DeleteFileAsync("chat/orfao", Arg.Any<CancellationToken>());
             await _storage.DidNotReceive().DeleteFileAsync("chat/referenciado", Arg.Any<CancellationToken>());
+            await _storage.DidNotReceive().DeleteFileAsync("chat/figurinha-salva", Arg.Any<CancellationToken>());
             Assert.Equal(1, RefreshTokenCount());
+            Assert.Equal(1, PasswordResetTokenCount());
         }
 
         [Fact]
