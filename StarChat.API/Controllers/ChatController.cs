@@ -147,6 +147,65 @@ namespace StarChat.API.Controllers
             return Ok(APIResponse<PressignedURL>.Success(result.Data!));
         }
 
+        /// <summary>Pesquisa texto e nomes de arquivos, com filtros. Use NextBefore para continuar a busca.</summary>
+        [HttpGet("search")]
+        public async Task<ActionResult<APIResponse<ChatSearchPageDTO>>> Search([FromQuery] ChatSearchQueryDTO filter, CancellationToken cancellationToken)
+        {
+            if (filter.From >= filter.Until)
+                return BadRequest(APIResponse<object>.Fail("O período da busca é inválido."));
+
+            return Ok(APIResponse<ChatSearchPageDTO>.Success(await chatService.SearchMessages(filter, cancellationToken)));
+        }
+
+        /// <summary>Retorna a mensagem indicada e as vizinhas, em ordem cronológica.</summary>
+        [HttpGet("{id:long:min(1)}/context")]
+        public async Task<ActionResult<APIResponse<List<ChatMessageResponseDTO>>>> GetContext(long id, CancellationToken cancellationToken)
+        {
+            const int neighbors = 15;
+            var before = await chatService.GetMessages(id, neighbors, cancellationToken);
+            var fromTarget = (await chatService.GetMessagesAfter(id - 1, neighbors + 1, cancellationToken)).ToList();
+            if (fromTarget.FirstOrDefault()?.Id != id)
+                return NotFound(APIResponse<object>.Fail("A mensagem não está mais disponível."));
+
+            return Ok(APIResponse<List<ChatMessageResponseDTO>>.Success([.. before, .. fromTarget]));
+        }
+
+        [HttpPatch("{id:long:min(1)}")]
+        public async Task<ActionResult<APIResponse<ChatMessageUpdateDTO>>> Edit(long id, [FromBody] EditChatMessageDTO request, CancellationToken cancellationToken)
+        {
+            string? userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrEmpty(userId))
+                return Unauthorized();
+
+            var message = await chatService.GetMessageById(id, cancellationToken);
+            if (message == null)
+                return NotFound(APIResponse<object>.Fail("Mensagem não encontrada."));
+            if (message.UserId != userId)
+                return Forbid();
+            if (message.IsSticker || string.IsNullOrWhiteSpace(message.Content) || string.IsNullOrWhiteSpace(request.Text))
+                return BadRequest(APIResponse<object>.Fail("Informe o novo texto de uma mensagem que contém texto."));
+
+            var update = await chatService.EditMessage(id, userId, request.Text.Trim(), cancellationToken);
+            return update == null
+                ? NotFound(APIResponse<object>.Fail("Mensagem não encontrada."))
+                : Ok(APIResponse<ChatMessageUpdateDTO>.Success(update));
+        }
+
+        [HttpPut("{id:long:min(1)}/reaction")]
+        public async Task<ActionResult<APIResponse<ChatMessageUpdateDTO>>> SetReaction(long id, [FromBody] SetChatReactionDTO request, CancellationToken cancellationToken)
+        {
+            string? userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrEmpty(userId))
+                return Unauthorized();
+            if (!ChatReactions.Options.Contains(request.Emoji))
+                return BadRequest(APIResponse<object>.Fail("Reação inválida."));
+
+            var update = await chatService.SetReaction(id, userId, request, cancellationToken);
+            return update == null
+                ? NotFound(APIResponse<object>.Fail("Mensagem não encontrada."))
+                : Ok(APIResponse<ChatMessageUpdateDTO>.Success(update));
+        }
+
         [HttpDelete("{id:long}")]
         public async Task<ActionResult> DeleteMessageById(long id, CancellationToken cancellationToken)
         {

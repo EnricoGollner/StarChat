@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.AspNetCore.Components.Server.Circuits;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.ResponseCompression;
@@ -58,6 +59,8 @@ builder.Services.AddSingleton<ChatEventBus>();
 builder.Services.AddScoped<ClientInfo>();
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<ChatService>();
+builder.Services.AddScoped<ChatCircuitConnection>();
+builder.Services.AddScoped<CircuitHandler>(services => services.GetRequiredService<ChatCircuitConnection>());
 builder.Services.AddScoped<UserAdminService>();
 
 builder.Services.AddScoped<ITokenProvider, TokenProvider>();

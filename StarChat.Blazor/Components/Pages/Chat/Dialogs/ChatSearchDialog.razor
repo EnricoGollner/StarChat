@@ -1,0 +1,155 @@
+@using StarChat.Core.Data.DTOs.Chat
+@inject StarChat.Blazor.Services.ChatService ChatService
+
+<MudDialog>
+    <DialogContent>
+        <form @onsubmit="SearchAsync" @onsubmit:preventDefault>
+            <MudTextField T="string" @bind-Value="_text" Label="Mensagem ou nome do arquivo"
+                          MaxLength="200" Immediate="true" AutoFocus="true" Disabled="_loading" />
+            <MudTextField T="string" @bind-Value="_author" Label="Nome de exibição do autor"
+                          MaxLength="50" Immediate="true" Disabled="_loading" />
+            <MudGrid Spacing="2" Class="mt-1">
+                <MudItem xs="12" sm="6">
+                    <MudDatePicker @bind-Date="_from" Label="De" Clearable="true" Culture="@PtBr" Disabled="_loading" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudDatePicker @bind-Date="_until" Label="Até" Clearable="true" Culture="@PtBr" Disabled="_loading" />
+                </MudItem>
+            </MudGrid>
+            <MudSelect T="ChatAttachmentFilter?" @bind-Value="_attachment" Label="Tipo de anexo" Disabled="_loading">
+                <MudSelectItem T="ChatAttachmentFilter?" Value="@((ChatAttachmentFilter?)null)">Todos</MudSelectItem>
+                <MudSelectItem T="ChatAttachmentFilter?" Value="@ChatAttachmentFilter.Any">Qualquer anexo</MudSelectItem>
+                <MudSelectItem T="ChatAttachmentFilter?" Value="@ChatAttachmentFilter.Image">Imagem ou GIF</MudSelectItem>
+                <MudSelectItem T="ChatAttachmentFilter?" Value="@ChatAttachmentFilter.Audio">Áudio</MudSelectItem>
+                <MudSelectItem T="ChatAttachmentFilter?" Value="@ChatAttachmentFilter.Video">Vídeo</MudSelectItem>
+                <MudSelectItem T="ChatAttachmentFilter?" Value="@ChatAttachmentFilter.Pdf">PDF</MudSelectItem>
+                <MudSelectItem T="ChatAttachmentFilter?" Value="@ChatAttachmentFilter.Other">Outros arquivos</MudSelectItem>
+            </MudSelect>
+            <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary"
+                       Class="mt-3" Disabled="_loading">Buscar</MudButton>
+        </form>
+
+        @if (_error != null)
+        {
+            <MudAlert Severity="Severity.Error" Class="mt-3">@_error</MudAlert>
+        }
+        @if (_loading)
+        {
+            <MudProgressLinear Indeterminate="true" Class="mt-3" aria-label="Buscando mensagens" />
+        }
+        @if (_searched && _messages.Count == 0)
+        {
+            <MudText Class="mt-3" role="status">Nenhuma mensagem encontrada.</MudText>
+        }
+        @if (_messages.Count > 0)
+        {
+            <ul class="chat-search-results" aria-label="Resultados da busca">
+                @foreach (var message in _messages)
+                {
+                    <li @key="message.Id">
+                        <button type="button" class="chat-search-result" @onclick="() => Dialog.Close(DialogResult.Ok(message.Id))">
+                            <strong>@message.DisplayName</strong>
+                            <time datetime="@AsUtc(message.SentAt).ToString("O")">@FormatDate(message.SentAt)</time>
+                            @if (!string.IsNullOrWhiteSpace(message.Text))
+                            {
+                                <span>@message.Text</span>
+                            }
+                            @if (message.AttachmentNames.Count > 0)
+                            {
+                                <span>@string.Join(", ", message.AttachmentNames)</span>
+                            }
+                        </button>
+                    </li>
+                }
+            </ul>
+        }
+        @if (_query?.Before != null)
+        {
+            <MudButton OnClick="LoadMoreAsync" Disabled="_loading">Carregar mais resultados</MudButton>
+        }
+    </DialogContent>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance Dialog { get; set; } = null!;
+
+    [Parameter]
+    public TimeZoneInfo? UserTimeZone { get; set; }
+
+    private static readonly System.Globalization.CultureInfo PtBr = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+    private string? _text;
+    private string? _author;
+    private DateTime? _from;
+    private DateTime? _until;
+    private ChatAttachmentFilter? _attachment;
+    private bool _loading;
+    private bool _searched;
+    private string? _error;
+    private ChatSearchQueryDTO? _query;
+    private readonly List<ChatSearchResultDTO> _messages = [];
+
+    private async Task SearchAsync()
+    {
+        if (_loading)
+            return;
+        if (_from > _until)
+        {
+            _error = "A data inicial deve ser anterior ou igual à data final.";
+            return;
+        }
+
+        _query = new ChatSearchQueryDTO
+        {
+            Text = _text?.Trim(),
+            Author = _author?.Trim(),
+            From = _from is { } from ? StartOfDay(from) : null,
+            Until = _until is { } until && until.Date < DateTime.MaxValue.Date ? StartOfDay(until.AddDays(1)) : null,
+            Attachment = _attachment
+        };
+        _messages.Clear();
+        _searched = false;
+        await LoadMoreAsync();
+    }
+
+    private async Task LoadMoreAsync()
+    {
+        if (_loading || _query == null)
+            return;
+
+        _loading = true;
+        _error = null;
+        try
+        {
+            var result = await ChatService.SearchMessagesAsync(_query);
+            if (!result.Success)
+            {
+                _error = result.Errors[0];
+                return;
+            }
+
+            _messages.AddRange(result.Data!.Messages);
+            _query.Before = result.Data.NextBefore;
+            _searched = true;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private static DateTime AsUtc(DateTime instant) => DateTime.SpecifyKind(instant, DateTimeKind.Utc);
+    private string FormatDate(DateTime instant) =>
+        TimeZoneInfo.ConvertTimeFromUtc(AsUtc(instant), UserTimeZone ?? TimeZoneInfo.Utc).ToString("g", PtBr);
+
+    private DateTimeOffset StartOfDay(DateTime date)
+    {
+        var zone = UserTimeZone ?? TimeZoneInfo.Utc;
+        DateTime local = DateTime.SpecifyKind(date.Date, DateTimeKind.Unspecified);
+        while (zone.IsInvalidTime(local))
+            local = local.AddMinutes(1);
+
+        var offset = zone.IsAmbiguousTime(local) ? zone.GetAmbiguousTimeOffsets(local).Max() : zone.GetUtcOffset(local);
+        return new DateTimeOffset(local, offset);
+    }
+}

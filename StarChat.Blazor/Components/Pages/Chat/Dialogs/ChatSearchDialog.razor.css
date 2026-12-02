@@ -1,0 +1,35 @@
+.chat-search-results {
+    list-style: none;
+    margin: 1rem 0 0;
+    padding: 0;
+}
+
+.chat-search-result {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .25rem .75rem;
+    color: inherit;
+    text-align: start;
+    width: 100%;
+    padding: .65rem .5rem;
+    border-bottom: 1px solid var(--mud-palette-divider);
+}
+
+.chat-search-result:hover,
+.chat-search-result:focus-visible {
+    background: var(--mud-palette-action-default-hover);
+}
+
+.chat-search-result time {
+    margin-inline-start: auto;
+    color: var(--mud-palette-text-secondary);
+}
+
+.chat-search-result span {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    flex-basis: 100%;
+}

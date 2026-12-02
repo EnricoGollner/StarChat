@@ -1,6 +1,7 @@
 using StarChat.API.Data.Entities.Chat;
 using StarChat.Core;
 using StarChat.Core.Data.DTOs;
+using StarChat.Core.Data.DTOs.Chat;
 using StarChat.Core.Entities;
 
 namespace StarChat.API.Services.Interfaces
@@ -14,6 +15,9 @@ namespace StarChat.API.Services.Interfaces
         Task<IEnumerable<ChatMessageResponseDTO>> GetMessages(long? beforeId, int limit, CancellationToken cancellationToken);
         /// <summary>Mensagens posteriores a <paramref name="afterId"/>, em ordem cronológica crescente.</summary>
         Task<IEnumerable<ChatMessageResponseDTO>> GetMessagesAfter(long afterId, int limit, CancellationToken cancellationToken);
+        Task<ChatSearchPageDTO> SearchMessages(ChatSearchQueryDTO filter, CancellationToken cancellationToken);
+        Task<ChatMessageUpdateDTO?> EditMessage(long id, string userId, string text, CancellationToken cancellationToken);
+        Task<ChatMessageUpdateDTO?> SetReaction(long id, string userId, SetChatReactionDTO request, CancellationToken cancellationToken);
         Task<ChatMessage?> GetMessageById(long? id, CancellationToken cancellationToken);
         Task<Result<PressignedURL>> GetPressignedURL(string fileKey, CancellationToken cancellationToken);
         Task DeleteMessage(ChatMessage message, CancellationToken cancellationToken);

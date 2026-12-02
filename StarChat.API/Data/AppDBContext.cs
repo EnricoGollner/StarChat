@@ -10,6 +10,7 @@ namespace StarChat.API.Data
     {
         public DbSet<ChatMessage> ChatMessages { get; set; }
         public DbSet<ChatMessageAttachment> ChatAttachments { get; set; }
+        public DbSet<ChatMessageReaction> ChatReactions { get; set; }
         public DbSet<UserSticker> UserStickers { get; set; }
         public DbSet<RefreshToken> RefreshTokens { get; set; }
         public DbSet<PasswordResetToken> PasswordResetTokens { get; set; }
@@ -28,6 +29,13 @@ namespace StarChat.API.Data
 
             ConfigureChatMessage(modelBuilder);
             ConfigureChatAttachment(modelBuilder);
+            modelBuilder.Entity<ChatMessageReaction>(reaction =>
+            {
+                reaction.HasKey(r => new { r.MessageId, r.UserId, r.Emoji });
+                reaction.Property(r => r.Emoji).HasMaxLength(16);
+                reaction.HasOne<ChatMessage>().WithMany(m => m.Reactions).HasForeignKey(r => r.MessageId);
+                reaction.HasOne<ApplicationUser>().WithMany().HasForeignKey(r => r.UserId);
+            });
             ConfigureUserSticker(modelBuilder);
             ConfigureRefreshToken(modelBuilder);
             ConfigurePasswordResetToken(modelBuilder);

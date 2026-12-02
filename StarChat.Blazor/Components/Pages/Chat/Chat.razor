@@ -6,6 +6,7 @@
 @using StarChat.Core
 @using StarChat.Core.Data.DTOs
 @using StarChat.Core.Data.DTOs.Authentication
+@using StarChat.Core.Data.DTOs.Chat
 
 <PageTitle>StarChat</PageTitle>
 
@@ -47,14 +48,16 @@ else if (_roleBanner == RoleBanner.Demoted)
 }
 
 <MudContainer Class="d-flex flex-column justify-center" Style="height: 100vh">
-    <MudContainer Class="d-flex mb-4 anim-fade-down">
+    <MudContainer Class="d-flex flex-wrap align-center gap-2 mb-4 anim-fade-down">
         <MudImage Src="images/star_chat_icon.png" Height="50" Alt="Logo" Class="anim-float" />
         <MudText Typo="Typo.h6" Class="pa-3 border-bottom">Chat Público</MudText>
+        <MudSpacer />
+        <MudButton Variant="Variant.Outlined" Size="Size.Small" StartIcon="@Icons.Material.Filled.Search"
+                   OnClick="ShowHistorySearchAsync" Disabled="@(!_historyReady || _openingMessage)">Buscar</MudButton>
         @if (IsAdmin)
         {
-            <MudSpacer />
             <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" StartIcon="@Icons.Material.Filled.ManageAccounts"
-                       OnClick="ShowManageUsersDialog" Class="align-self-center mr-2">Usuários</MudButton>
+                       OnClick="ShowManageUsersDialog" Class="align-self-center">Usuários</MudButton>
             <MudButton Variant="Variant.Outlined" Color="Color.Error" Size="Size.Small" StartIcon="@Icons.Material.Filled.DeleteSweep"
                        OnClick="ClearChat" Class="align-self-center">Apagar chat</MudButton>
         }
@@ -63,16 +66,32 @@ else if (_roleBanner == RoleBanner.Demoted)
     <MudGrid>
         <MudItem xs="12" md="8">
             <div>
+                @if (_synchronizingHistory)
+                {
+                    <MudText Typo="Typo.caption" role="status">Sincronizando mensagens…</MudText>
+                }
+                else if (_historySyncFailed)
+                {
+                    <MudAlert Severity="Severity.Warning" Dense="true">
+                        Não foi possível sincronizar as mensagens.
+                        <MudButton Size="Size.Small" OnClick="SynchronizeHistoryAsync">Tentar novamente</MudButton>
+                    </MudAlert>
+                }
+                @if (_historicalMessages != null)
+                {
+                    <MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Filled.ArrowBack"
+                               OnClick="ReturnToRecentAsync" Disabled="_openingMessage">Voltar às mensagens recentes</MudButton>
+                }
                 <MudPaper Class="chat-messages pa-4" Elevation="0">
-                    @if (hasMoreMessages)
+                    @if (hasMoreMessages && _historicalMessages == null)
                     {
                         <div class="d-flex justify-center mb-2">
-                            <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="LoadOlderMessages" Disabled="_loadingMore">
+                            <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="LoadOlderMessages" Disabled="@(_loadingMore || _synchronizingHistory)">
                                 @(_loadingMore ? "Carregando..." : "Carregar mensagens anteriores")
                             </MudButton>
                         </div>
                     }
-                    <MudVirtualize T="ChatMessageGroup" Items="ChatGroups" Context="group">
+                    <MudVirtualize T="ChatMessageGroup" Items="ChatGroups" Context="group" Enabled="@(_historicalMessages == null)">
                         @{
                             var firstGroup = group.Messages.First();
                             var isMine = firstGroup.UserId == currentUser.Id;
@@ -104,13 +123,15 @@ else if (_roleBanner == RoleBanner.Demoted)
                             @foreach (ChatMessage message in group.Messages)
                             {
                                 <MudChatBubble @key="message.Id" Class="@($"{(message.IsSticker ? "chat-sticker-bubble" : "chat-bubble")} {(isMine ? "anim-msg-mine" : "anim-msg-theirs")}")">
-                                    <div class="chat-content">
+                                    <div class="chat-content @(message.Id == _highlightedMessageId ? "chat-content-highlight" : null)"
+                                         id="@MessageElementId(message.Id)" tabindex="-1">
                                         @if (message.ReplyTo is { } reference)
                                         {
-                                            <div class="chat-reply-quote" aria-label="Mensagem citada">
+                                            <button type="button" class="chat-reply-quote chat-reply-link" title="Ir para a mensagem citada"
+                                                    disabled="@_openingMessage" @onclick="() => OpenMessageAsync(reference.Id)">
                                                 <strong>@reference.DisplayName</strong>
                                                 <span>@ReplyPreview(reference.Text, reference.IsSticker, reference.AttachmentCount, reference.FirstAttachmentContentType)</span>
-                                            </div>
+                                            </button>
                                         }
 
                                         <!-- Imagens -->
@@ -257,8 +278,37 @@ else if (_roleBanner == RoleBanner.Demoted)
                                             </div>
                                         }
 
+                                        @if (message.Reactions.Count > 0)
+                                        {
+                                            <div class="chat-reactions" aria-label="Reações">
+                                                @foreach (var reaction in message.Reactions.GroupBy(item => item.Emoji).OrderBy(item => item.Key, StringComparer.Ordinal))
+                                                {
+                                                    <button type="button" class="chat-reaction"
+                                                            aria-label="@($"{reaction.Key}, {reaction.Count()} {(reaction.Count() == 1 ? "reação" : "reações")}")"
+                                                            aria-pressed="@(HasReacted(message, reaction.Key) ? "true" : "false")"
+                                                            disabled="@(!IsConnected || _changingReactions.Contains(message.Id))"
+                                                            @onclick="() => ToggleReactionAsync(message, reaction.Key)">
+                                                        @reaction.Key @reaction.Count()
+                                                    </button>
+                                                }
+                                            </div>
+                                        }
                                         <div class="chat-time">
                                             @FormatTime(message.SentAt)
+                                            @if (message.EditedAt is { } editedAt)
+                                            {
+                                                <span title="@($"Editada às {FormatTime(editedAt)}")">editada</span>
+                                            }
+                                            <MudMenu Icon="@Icons.Material.Filled.AddReaction" Size="Size.Small" Dense="true"
+                                                     title="Reagir" AriaLabel="Reagir à mensagem"
+                                                     Disabled="@(!IsConnected || _changingReactions.Contains(message.Id))">
+                                                @foreach (string emoji in ChatReactions.Options)
+                                                {
+                                                    <MudMenuItem OnClick="() => ToggleReactionAsync(message, emoji)">
+                                                        @emoji @(HasReacted(message, emoji) ? "Remover reação" : "Reagir")
+                                                    </MudMenuItem>
+                                                }
+                                            </MudMenu>
                                             <MudIconButton Icon="@Icons.Material.Filled.Reply"
                                                            Size="Size.Small"
                                                            aria-label="Responder a esta mensagem"
@@ -268,6 +318,12 @@ else if (_roleBanner == RoleBanner.Demoted)
                                             @if (!string.IsNullOrWhiteSpace(message.Text))
                                             {
                                                 <ClipboardButton Text="@message.Text" Size="Size.Small" />
+                                                @if (isMine && !message.IsSticker)
+                                                {
+                                                    <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small"
+                                                                   title="Editar mensagem" aria-label="Editar mensagem"
+                                                                   OnClick="() => OpenEditMessageAsync(message)" />
+                                                }
                                             }
                                             @if (messageImages.Count == 1)
                                             {

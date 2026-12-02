@@ -166,10 +166,16 @@ namespace StarChat.API.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
 
+                    b.Property<DateTime?>("EditedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<bool>("IsSticker")
                         .HasColumnType("boolean");
 
                     b.Property<long?>("ReplyToMessageId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("Revision")
                         .HasColumnType("bigint");
 
                     b.Property<DateTime>("SentAt")
@@ -233,6 +239,25 @@ namespace StarChat.API.Migrations
                     b.HasIndex("ChatMessageId");
 
                     b.ToTable("ChatAttachments", (string)null);
+                });
+
+            modelBuilder.Entity("StarChat.API.Data.Entities.Chat.ChatMessageReaction", b =>
+                {
+                    b.Property<long>("MessageId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("UserId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Emoji")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.HasKey("MessageId", "UserId", "Emoji");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("ChatReactions");
                 });
 
             modelBuilder.Entity("StarChat.API.Data.Entities.Chat.UserSticker", b =>
@@ -516,6 +541,21 @@ namespace StarChat.API.Migrations
                     b.Navigation("ChatMessage");
                 });
 
+            modelBuilder.Entity("StarChat.API.Data.Entities.Chat.ChatMessageReaction", b =>
+                {
+                    b.HasOne("StarChat.API.Data.Entities.Chat.ChatMessage", null)
+                        .WithMany("Reactions")
+                        .HasForeignKey("MessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("StarChat.Data.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("StarChat.API.Data.Entities.Chat.UserSticker", b =>
                 {
                     b.HasOne("StarChat.Data.ApplicationUser", "User")
@@ -552,6 +592,8 @@ namespace StarChat.API.Migrations
             modelBuilder.Entity("StarChat.API.Data.Entities.Chat.ChatMessage", b =>
                 {
                     b.Navigation("Attachments");
+
+                    b.Navigation("Reactions");
                 });
 
             modelBuilder.Entity("StarChat.Data.ApplicationUser", b =>

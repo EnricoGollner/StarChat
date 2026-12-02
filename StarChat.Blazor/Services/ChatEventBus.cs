@@ -1,5 +1,6 @@
 using StarChat.Core.Data.DTOs;
 using StarChat.Core.Data.DTOs.Authentication;
+using StarChat.Core.Data.DTOs.Chat;
 
 namespace StarChat.Blazor.Services
 {
@@ -26,6 +27,7 @@ namespace StarChat.Blazor.Services
 
         /// <summary>Mensagem salva na API (cada assinante monta a própria cópia da mensagem).</summary>
         public event Action<ChatMessageResponseDTO>? MessageReceived;
+        public event Action<ChatMessageUpdateDTO>? MessageUpdated;
         /// <summary>Mensagem excluída na API (recebe o id).</summary>
         public event Action<long>? MessageDeleted;
         /// <summary>Histórico apagado na API.</summary>
@@ -46,6 +48,7 @@ namespace StarChat.Blazor.Services
 
         /// <summary>Publica uma mensagem que a API acabou de salvar.</summary>
         public void PublishMessageReceived(ChatMessageResponseDTO message) => Raise(MessageReceived, h => h(message), nameof(MessageReceived));
+        public void PublishMessageUpdated(ChatMessageUpdateDTO update) => Raise(MessageUpdated, h => h(update), nameof(MessageUpdated));
 
         /// <summary>Publica a exclusão de uma mensagem confirmada pela API.</summary>
         public void PublishMessageDeleted(long messageId) => Raise(MessageDeleted, h => h(messageId), nameof(MessageDeleted));

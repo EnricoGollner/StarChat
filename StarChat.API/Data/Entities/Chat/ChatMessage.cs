@@ -24,6 +24,9 @@ namespace StarChat.API.Data.Entities.Chat
         public ICollection<ChatMessageAttachment> Attachments { get; set; } = [];
 
         public DateTime SentAt { get; set; } = DateTime.UtcNow;
+        public DateTime? EditedAt { get; set; }
+        public long Revision { get; set; }
+        public ICollection<ChatMessageReaction> Reactions { get; set; } = [];
 
         public string? UserId { get; set; }
 

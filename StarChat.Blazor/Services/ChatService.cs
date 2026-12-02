@@ -15,7 +15,7 @@ namespace StarChat.Blazor.Services
     /// Chat de um circuito (scoped): conversa com a API e, só depois de ela confirmar cada operação, publica o resultado
     /// no <see cref="ChatEventBus"/>, que avisa os demais circuitos do mesmo processo.
     /// </summary>
-    public class ChatService : IAsyncDisposable
+    public partial class ChatService : IAsyncDisposable
     {
         private readonly AuthService _authService;
         private readonly UserAdminService _userAdminService;
@@ -68,6 +68,7 @@ namespace StarChat.Blazor.Services
                 return Task.CompletedTask;
 
             _eventBus.MessageReceived += HandleMessageReceived;
+            _eventBus.MessageUpdated += HandleMessageUpdated;
             _eventBus.MessageDeleted += HandleMessageDeleted;
             _eventBus.ChatCleared += HandleChatCleared;
             _eventBus.RolesChanged += HandleRolesChanged;
@@ -88,6 +89,7 @@ namespace StarChat.Blazor.Services
                 return;
 
             _eventBus.MessageReceived -= HandleMessageReceived;
+            _eventBus.MessageUpdated -= HandleMessageUpdated;
             _eventBus.MessageDeleted -= HandleMessageDeleted;
             _eventBus.ChatCleared -= HandleChatCleared;
             _eventBus.RolesChanged -= HandleRolesChanged;
@@ -200,29 +202,15 @@ namespace StarChat.Blazor.Services
         /// <summary>
         /// Busca mensagens salvas: as mais recentes ou as anteriores a <paramref name="before"/> (sempre em ordem cronológica crescente).
         /// </summary>
-        public async Task<Result<List<ChatMessage>>> GetMessages(string? token, long? before = null, int limit = PageSize)
+        public Task<Result<List<ChatMessage>>> GetMessages(string? token, long? before = null, int limit = PageSize, long? after = null)
         {
-            if (token == null)
-                return Result<List<ChatMessage>>.Fail("Usuário não autenticado.");
+            var url = $"chat?limit={limit}";
+            if (after != null)
+                url += $"&after={after}";
+            else if (before != null)
+                url += $"&before={before}";
 
-            try
-            {
-                var url = before != null ? $"chat?before={before}&limit={limit}" : $"chat?limit={limit}";
-                using var result = await _httpClient.SendAuthorizedAsync(HttpMethod.Get, url, token);
-
-                if (!result.IsSuccessStatusCode)
-                    return Result<List<ChatMessage>>.Fail([await ReadErrorOrDefaultAsync(result, "Não foi possível obter as mensagens salvas.")]);
-
-                var response = await result.Content.ReadFromJsonAsync<APIResponse<List<ChatMessageResponseDTO>>>();
-                if (response?.Data == null)
-                    return Result<List<ChatMessage>>.Fail("Resposta inválida vinda do servidor.");
-
-                return Result<List<ChatMessage>>.Ok(response.Data.Select(ToChatMessage).ToList());
-            }
-            catch (Exception)
-            {
-                return Result<List<ChatMessage>>.Fail(["Não foi possível obter as mensagens salvas."]);
-            }
+            return ReadMessagesAsync(url, token, "Não foi possível obter as mensagens salvas.");
         }
 
         public const int PageSize = 50;
@@ -426,6 +414,9 @@ namespace StarChat.Blazor.Services
                 PresignedURL = AdaptUrlToPageScheme(a.PresignedURL)
             }).ToList(),
             SentAt = message.SentAt,
+            EditedAt = message.EditedAt,
+            Revision = message.Revision,
+            Reactions = [.. message.Reactions],
         };
 
         /// <summary>Gera um endereço assinado novo para o anexo. Em erro, usa a mensagem devolvida pela API quando houver (ex.: anexo não encontrado).</summary>

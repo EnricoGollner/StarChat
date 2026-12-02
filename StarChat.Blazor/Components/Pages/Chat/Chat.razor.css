@@ -21,6 +21,43 @@
     gap: 2px;
 }
 
+.chat-content-highlight {
+    outline: 2px solid var(--mud-palette-primary);
+    outline-offset: 4px;
+    border-radius: 4px;
+    scroll-margin: 1rem;
+}
+
+.chat-reply-link {
+    color: inherit;
+    text-align: start;
+    width: 100%;
+}
+
+.chat-reply-link:hover,
+.chat-reply-link:focus-visible {
+    background: var(--mud-palette-action-default-hover);
+}
+
+.chat-reactions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .25rem;
+    margin-top: .25rem;
+}
+
+.chat-reaction {
+    border: 1px solid var(--mud-palette-divider);
+    border-radius: 1rem;
+    color: inherit;
+    padding: .15rem .45rem;
+}
+
+.chat-reaction[aria-pressed="true"] {
+    background: var(--mud-palette-primary-hover);
+    border-color: var(--mud-palette-primary);
+}
+
 .chat-text {
     margin-top: 7px;
     word-break: break-word;

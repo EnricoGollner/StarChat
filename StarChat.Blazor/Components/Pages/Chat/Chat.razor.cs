@@ -76,6 +76,8 @@ namespace StarChat.Blazor.Components.Pages.Chat
             await ChatService.InitializeAsync();
 
             ChatService.OnMessageReceived += OnMessageReceived;
+            ChatService.OnMessageUpdated += OnMessageUpdated;
+            CircuitConnection.Reconnected += OnConnectionRestored;
             ChatService.OnStateChanged += OnStateChanged;
             ChatService.OnMessageDeleted += OnMessageDeleted;
             ChatService.OnChatCleared += OnChatCleared;
@@ -114,8 +116,8 @@ namespace StarChat.Blazor.Components.Pages.Chat
             var result = await ChatService.GetMessages(token);
             if (result.Success)
             {
-                Messages.AddRange(result.Data!);
-                hasMoreMessages = result.Data!.Count >= ChatService.PageSize;
+                MergeRecentMessages(result.Data!);
+                SetOlderHistoryCursor(result.Data!, ChatService.PageSize);
             }
             else
                 Snackbar.Add(string.Join("\n", result.Errors), Severity.Error);
@@ -125,6 +127,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
                 Snackbar.Add(string.Join("\n", resultJoin.Errors), Severity.Error);
 
             BuildChatGroups();
+            _historyReady = true;
 
             try
             {
@@ -142,6 +145,19 @@ namespace StarChat.Blazor.Components.Pages.Chat
         {
             if (firstRender)
                 await Task.WhenAll(LoadUserTimeZoneAsync(), InitializeImagePasteAsync());
+
+            if (_focusMessageId is { } id)
+            {
+                _focusMessageId = null;
+                try
+                {
+                    await JSRuntime.InvokeVoidAsync("starChatHistory.focusMessage", MessageElementId(id));
+                }
+                catch (Exception ex) when (ex is JSDisconnectedException or OperationCanceledException)
+                {
+                    // O destino ainda ficará destacado se o navegador voltar depois.
+                }
+            }
         }
 
         /// <summary>Impede que o Enter (sem Shift) insira uma quebra de linha no campo; o envio é feito em <see cref="HandleKeyDown"/>.</summary>
@@ -253,7 +269,8 @@ namespace StarChat.Blazor.Components.Pages.Chat
             if (currentUser.Id.Length > 0 && message.UserId != currentUser.Id)
                 await NotifyChatTabAsync();
 
-            await ScrollToBottom();
+            if (_historicalMessages == null && !_synchronizingHistory)
+                await ScrollToBottom();
         });
 
         private async Task NotifyChatTabAsync()
@@ -272,8 +289,10 @@ namespace StarChat.Blazor.Components.Pages.Chat
 
         public void OnMessageDeleted(long messageId) => InvokeAsync(() =>
         {
+            _deletedDuringSync?.Add(messageId);
             Messages.RemoveAll(m => m.Id == messageId);
-            foreach (ChatMessage message in Messages.Where(m => m.ReplyTo?.Id == messageId))
+            _historicalMessages?.RemoveAll(m => m.Id == messageId);
+            foreach (ChatMessage message in LoadedMessages.Where(m => m.ReplyTo?.Id == messageId))
                 message.ReplyTo = null;
 
             if (_replyTarget?.Id == messageId)
@@ -285,9 +304,12 @@ namespace StarChat.Blazor.Components.Pages.Chat
 
         public void OnChatCleared() => InvokeAsync(() =>
         {
+            _historyGeneration++;
             Messages.Clear();
+            _historicalMessages = null;
             _replyTarget = null;
             hasMoreMessages = false;
+            _historyLowerBound = 0;
             BuildChatGroups();
             StateHasChanged();
         });
@@ -357,10 +379,10 @@ namespace StarChat.Blazor.Components.Pages.Chat
         /// <summary>Atualiza o nome de exibição nas mensagens já exibidas (o histórico salvo já vem com o nome atual da API).</summary>
         private void OnUserRenamed(string userId, string oldName, string newName) => InvokeAsync(() =>
         {
-            foreach (ChatMessage message in Messages.Where(m => m.UserId == userId))
+            foreach (ChatMessage message in LoadedMessages.Where(m => m.UserId == userId))
                 message.DisplayName = newName;
 
-            foreach (ChatMessage message in Messages)
+            foreach (ChatMessage message in LoadedMessages)
             {
                 if (message.ReplyTo is { } reference && reference.UserId == userId)
                     message.ReplyTo = reference with { DisplayName = newName };
@@ -377,6 +399,8 @@ namespace StarChat.Blazor.Components.Pages.Chat
         private void OnUserDeleted(string userId) => InvokeAsync(() =>
         {
             _deletedUserIds.Add(userId);
+            foreach (ChatMessage message in LoadedMessages)
+                message.Reactions.RemoveAll(reaction => reaction.UserId == userId);
             BuildChatGroups();
             StateHasChanged();
         });
@@ -469,32 +493,44 @@ namespace StarChat.Blazor.Components.Pages.Chat
 
         private async Task LoadOlderMessages()
         {
-            if (_loadingMore || Messages.Count == 0) return;
+            if (_loadingMore || _synchronizingHistory || Messages.Count == 0) return;
             _loadingMore = true;
+            long before = Messages.Min(message => message.Id);
+            int generation = _historyGeneration;
 
-            // Guarda a altura atual para manter a posição de leitura depois de inserir mensagens no topo.
-            double previousHeight = await JSRuntime.InvokeAsync<double>("eval",
-                "(function(){const el=document.querySelector('.chat-messages');return el?el.scrollHeight:0;})()");
-
-            string? token = await AuthService.GetValidTokenAsync();
-            var result = await ChatService.GetMessages(token, before: Messages.Min(m => m.Id));
-
-            if (result.Success)
+            try
             {
-                Messages.InsertRange(0, result.Data!);
-                hasMoreMessages = result.Data!.Count >= ChatService.PageSize;
+                // Guarda a altura atual para manter a posição de leitura depois de inserir mensagens no topo.
+                double previousHeight = await JSRuntime.InvokeAsync<double>("eval",
+                    "(function(){const el=document.querySelector('.chat-messages');return el?el.scrollHeight:0;})()");
+
+                string? token = await AuthService.GetValidTokenAsync();
+                var result = await ChatService.GetMessages(token, before: before);
+                if (generation != _historyGeneration)
+                    return;
+
+                if (!result.Success)
+                {
+                    Snackbar.Add(string.Join("\n", result.Errors), Severity.Error);
+                    return;
+                }
+
+                MergeRecentMessages(result.Data!);
+                SetOlderHistoryCursor(result.Data!, ChatService.PageSize);
                 BuildChatGroups();
-
                 StateHasChanged();
-                await JSRuntime.InvokeVoidAsync("eval",
-                    $"setTimeout(() => {{ const el = document.querySelector('.chat-messages'); if (el) el.scrollTop += el.scrollHeight - {previousHeight.ToString(System.Globalization.CultureInfo.InvariantCulture)}; }}, 80)");
+                if (_historicalMessages == null)
+                    await JSRuntime.InvokeVoidAsync("eval",
+                        $"setTimeout(() => {{ const el = document.querySelector('.chat-messages'); if (el) el.scrollTop += el.scrollHeight - {previousHeight.ToString(System.Globalization.CultureInfo.InvariantCulture)}; }}, 80)");
             }
-            else
+            catch (Exception ex) when (ex is JSDisconnectedException or OperationCanceledException)
             {
-                Snackbar.Add(string.Join("\n", result.Errors), Severity.Error);
+                // O usuário pode tentar novamente quando o navegador reconectar.
             }
-
-            _loadingMore = false;
+            finally
+            {
+                _loadingMore = false;
+            }
         }
 
         /// <summary>Exclui a mensagem após confirmação; o administrador também pode excluir mensagens de outras pessoas.</summary>
@@ -524,7 +560,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
         /// </summary>
         private void BuildChatGroups()
         {
-            var ordered = Messages
+            var ordered = (_historicalMessages ?? Messages)
                 .OrderBy(m => m.SentAt)
                 .ToList();
 
@@ -561,11 +597,21 @@ namespace StarChat.Blazor.Components.Pages.Chat
 
         private async Task ScrollToBottom()
         {
-            await JSRuntime.InvokeVoidAsync("eval",
+            if (_historicalMessages != null)
+                return;
+
+            try
+            {
+                await JSRuntime.InvokeVoidAsync("eval",
                 @"setTimeout(() => { 
                     const el = document.querySelector('.chat-messages'); 
                     if(el) el.scrollTop = el.scrollHeight; 
                 }, 50)");
+            }
+            catch (Exception ex) when (ex is JSDisconnectedException or OperationCanceledException)
+            {
+                // O histórico continuará sendo atualizado durante a desconexão.
+            }
         }
 
         public string GetUserChipClass(string userId)
@@ -586,7 +632,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
 
         private async Task StartReplyAsync(ChatMessage message)
         {
-            if (!CanChangeReply || !Messages.Contains(message)) return;
+            if (!CanChangeReply || !(_historicalMessages ?? Messages).Contains(message)) return;
 
             _replyTarget = message;
             await SendMessageTextField.FocusAsync();
@@ -963,7 +1009,11 @@ namespace StarChat.Blazor.Components.Pages.Chat
 
         public async ValueTask DisposeAsync()
         {
+            _historyReady = false;
+            _historyGeneration++;
+            CircuitConnection.Reconnected -= OnConnectionRestored;
             ChatService.OnMessageReceived -= OnMessageReceived;
+            ChatService.OnMessageUpdated -= OnMessageUpdated;
             ChatService.OnStateChanged -= OnStateChanged;
             ChatService.OnMessageDeleted -= OnMessageDeleted;
             ChatService.OnChatCleared -= OnChatCleared;

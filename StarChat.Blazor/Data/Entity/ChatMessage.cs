@@ -18,6 +18,9 @@ namespace StarChat.Blazor.Data.Entity
 
         [Required]
         public DateTime SentAt { get; set; } = DateTime.UtcNow;
+        public DateTime? EditedAt { get; set; }
+        public long Revision { get; set; }
+        public List<ChatReactionDTO> Reactions { get; set; } = [];
 
         public string? UserId { get; set; }
 

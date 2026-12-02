@@ -122,6 +122,10 @@ Alternativa na máquina do Docker: `docker compose cp starchat.proxy:/data/caddy
 - **Cadastro/login:** senha com no mínimo 8 caracteres, com letra minúscula e número. Após 5 tentativas erradas o
   login fica bloqueado por 5 minutos.
 - **Mensagens:** chegam ao vivo para todos. O histórico é paginado (50 por vez) com o botão "Carregar mensagens anteriores".
+- **Busca:** use **Buscar** para pesquisar mensagens e nomes de arquivos. Filtre por autor, período ou tipo de anexo e abra um resultado para ver a mensagem no contexto.
+- **Respostas:** clique na citação para ir à mensagem original. Use **Voltar às mensagens recentes** para retomar a conversa atual.
+- **Edição e reações:** use o lápis para corrigir o texto de uma mensagem sua. Abra **Reagir** para escolher um emoji e clique em uma reação sua para removê-la.
+- **Reconexão:** quando a conexão volta, o chat consulta o histórico para recuperar as mensagens que chegaram durante a interrupção e sincronizar o histórico carregado.
 - **Emojis:** abra o seletor ao lado do campo de mensagem para buscar em português e navegar por categorias ou emojis recentes.
 - **Figurinhas:** abra a aba **Figurinhas** e use **Importar** para adicionar arquivos WebP, PNG ou JPEG. Clique em uma figurinha
   para enviá-la ao chat. A coleção e os favoritos ficam salvos por conta no navegador. WebP de até 512 KB e 512 × 512 px

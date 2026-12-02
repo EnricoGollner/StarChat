@@ -11,7 +11,7 @@ using System.Collections.Concurrent;
 
 namespace StarChat.API.Services
 {
-    public class ChatService(AppDBContext context, IFileStorageService s3Service, ILogger<ChatService> logger) : IChatService
+    public partial class ChatService(AppDBContext context, IFileStorageService s3Service, ILogger<ChatService> logger) : IChatService
     {
         public const string AttachmentNotFoundMessage = "Anexo não encontrado.";
 
@@ -37,7 +37,7 @@ namespace StarChat.API.Services
                         .Select(m => new ChatMessageReferenceDTO(m.Id, m.UserId,
                             m.User!.DisplayName ?? ChatMessageResponseDTO.DeletedUserDisplayName,
                             m.Content, m.IsSticker, m.Attachments.Count,
-                            m.Attachments.OrderBy(a => a.Id).Select(a => a.ContentType).FirstOrDefault()))
+                            m.Attachments.OrderBy(a => a.Id).Select(a => a.ContentType).FirstOrDefault()) { Revision = m.Revision })
                         .SingleOrDefaultAsync(cancellationToken);
 
                     if (replyTo == null)
@@ -139,7 +139,7 @@ namespace StarChat.API.Services
                         .Select(m => new ChatMessageReferenceDTO(m.Id, m.UserId,
                             m.User!.DisplayName ?? ChatMessageResponseDTO.DeletedUserDisplayName,
                             m.Content, m.IsSticker, m.Attachments.Count,
-                            m.Attachments.OrderBy(a => a.Id).Select(a => a.ContentType).FirstOrDefault()))
+                            m.Attachments.OrderBy(a => a.Id).Select(a => a.ContentType).FirstOrDefault()) { Revision = m.Revision })
                         .SingleOrDefaultAsync(cancellationToken);
 
                     if (replyTo == null)
@@ -351,8 +351,12 @@ namespace StarChat.API.Services
                         m.ReplyToMessage.Id, m.ReplyToMessage.UserId,
                         m.ReplyToMessage.User!.DisplayName ?? ChatMessageResponseDTO.DeletedUserDisplayName,
                         m.ReplyToMessage.Content, m.ReplyToMessage.IsSticker, m.ReplyToMessage.Attachments.Count,
-                        m.ReplyToMessage.Attachments.OrderBy(a => a.Id).Select(a => a.ContentType).FirstOrDefault()),
+                        m.ReplyToMessage.Attachments.OrderBy(a => a.Id).Select(a => a.ContentType).FirstOrDefault())
+                    { Revision = m.ReplyToMessage.Revision },
                     SentAt = m.SentAt,
+                    EditedAt = m.EditedAt,
+                    Revision = m.Revision,
+                    Reactions = m.Reactions.Select(r => new ChatReactionDTO(r.Emoji, r.UserId)).ToList(),
                     UserId = m.UserId,
                     DisplayName = m.User!.DisplayName ?? ChatMessageResponseDTO.DeletedUserDisplayName,
                     Attachments = m.Attachments.Select(a => new ChatMessageAttachmentResponseDTO

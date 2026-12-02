@@ -1,0 +1,59 @@
+@inject StarChat.Blazor.Services.ChatService ChatService
+
+<MudDialog>
+    <DialogContent>
+        <MudTextField T="string" @bind-Value="_text" Label="Mensagem" Lines="4"
+                      Immediate="true" Counter="1000" MaxLength="1000" Disabled="_saving" AutoFocus="true" />
+        @if (_error != null)
+        {
+            <MudAlert Severity="Severity.Error" Class="mt-3">@_error</MudAlert>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton Disabled="_saving" OnClick="Cancel">Cancelar</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync"
+                   Disabled="@(_saving || string.IsNullOrWhiteSpace(_text) || _text.Trim() == CurrentText)">
+            Salvar
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance Dialog { get; set; } = null!;
+
+    [Parameter]
+    public long MessageId { get; set; }
+
+    [Parameter]
+    public string CurrentText { get; set; } = string.Empty;
+
+    private string _text = string.Empty;
+    private string? _error;
+    private bool _saving;
+
+    protected override void OnInitialized() => _text = CurrentText;
+
+    private void Cancel() => Dialog.Cancel();
+
+    private async Task SaveAsync()
+    {
+        if (_saving || string.IsNullOrWhiteSpace(_text))
+            return;
+
+        _saving = true;
+        _error = null;
+        try
+        {
+            var result = await ChatService.EditMessageAsync(MessageId, _text.Trim());
+            if (result.Success)
+                Dialog.Close(DialogResult.Ok(true));
+            else
+                _error = result.Errors[0];
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+}

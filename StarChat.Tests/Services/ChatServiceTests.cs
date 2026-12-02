@@ -59,6 +59,88 @@ namespace StarChat.Tests.Services
         private static IFormFile File(string name, string type, byte[] content) =>
             new FormFile(new MemoryStream(content), 0, content.Length, "file", name) { Headers = new HeaderDictionary(), ContentType = type };
 
+        [Fact]
+        public async Task SearchMessages_combina_filtros_e_pagina_sem_repetir_resultados()
+        {
+            DateTime sentAt = DateTime.UtcNow;
+            for (int i = 0; i < 27; i++)
+            {
+                _context.ChatMessages.Add(new ChatMessage
+                {
+                    UserId = "u1", Content = i % 2 == 0 ? "Relatório" : "Revisar",
+                    SentAt = sentAt,
+                    Attachments = [new() { FileName = "Relatório.PDF", ContentType = "application/pdf", StorageKey = $"chat/{i}" }]
+                });
+            }
+            _context.ChatMessages.AddRange(
+                new ChatMessage { UserId = "u1", Content = "Relatório sem PDF", SentAt = sentAt },
+                new ChatMessage
+                {
+                    UserId = "u1", Content = "Relatório anterior", SentAt = sentAt.AddDays(-2),
+                    Attachments = [new() { FileName = "Relatório.PDF", ContentType = "application/pdf", StorageKey = "chat/older" }]
+                });
+            await _context.SaveChangesAsync();
+
+            var filter = new ChatSearchQueryDTO
+            {
+                Text = ".pdf", Author = "ANA", From = sentAt.AddDays(-1), Until = sentAt.AddDays(1),
+                Attachment = ChatAttachmentFilter.Pdf
+            };
+            var first = await _service.SearchMessages(filter, default);
+            Assert.Equal(25, first.Messages.Count);
+            Assert.NotNull(first.NextBefore);
+            filter.Before = first.NextBefore;
+            var second = await _service.SearchMessages(filter, default);
+            Assert.Equal(2, second.Messages.Count);
+            Assert.Null(second.NextBefore);
+            Assert.All(second.Messages, message => Assert.True(message.Id < first.NextBefore));
+
+            filter = new ChatSearchQueryDTO { Text = "sem pdf" };
+            Assert.Equal("Relatório sem PDF", Assert.Single((await _service.SearchMessages(filter, default)).Messages).Text);
+        }
+
+        [Fact]
+        public async Task EditMessage_atualiza_historico_e_citacao_apenas_para_o_autor()
+        {
+            Seed(1);
+            long id = await _context.ChatMessages.Select(message => message.Id).SingleAsync();
+            var reply = await _service.SaveMessage("u1", "Resposta", [], default, replyToMessageId: id);
+            Assert.True(reply.Success);
+
+            Assert.Null(await _service.EditMessage(id, "outro", "Texto alterado", default));
+            var changed = Assert.IsType<ChatMessageUpdateDTO>(await _service.EditMessage(id, "u1", "Texto alterado", default));
+            Assert.NotNull(changed.EditedAt);
+            Assert.Equal(1, changed.Revision);
+            Assert.Equal(changed.Revision, (await _service.EditMessage(id, "u1", "Texto alterado", default))?.Revision);
+
+            var history = (await _service.GetMessages(null, 10, default)).ToList();
+            Assert.Equal("Texto alterado", history[0].Text);
+            Assert.Equal("Texto alterado", history[1].ReplyTo?.Text);
+            Assert.Equal(changed.Revision, history[1].ReplyTo?.Revision);
+        }
+
+        [Fact]
+        public async Task SetReaction_e_idempotente_e_remove_apenas_a_reacao_solicitada()
+        {
+            Seed(1);
+            long id = await _context.ChatMessages.Select(message => message.Id).SingleAsync();
+            string like = ChatReactions.Options[0];
+            string heart = ChatReactions.Options[1];
+
+            await _service.SetReaction(id, "u1", new(like, true), default);
+            var repeated = Assert.IsType<ChatMessageUpdateDTO>(await _service.SetReaction(id, "u1", new(like, true), default));
+            Assert.Single(repeated.Reactions);
+            await _service.SetReaction(id, "u1", new(heart, true), default);
+            var removed = Assert.IsType<ChatMessageUpdateDTO>(await _service.SetReaction(id, "u1", new(like, false), default));
+            Assert.Equal(heart, Assert.Single(removed.Reactions).Emoji);
+            Assert.True(removed.Revision > repeated.Revision);
+
+            var restored = Assert.Single(await _service.GetMessagesAfter(id - 1, 100, default));
+            Assert.Equal(heart, Assert.Single(restored.Reactions).Emoji);
+            Assert.Equal(removed.Revision, restored.Revision);
+            Assert.Null(await _service.SetReaction(id + 1, "u1", new(like, true), default));
+        }
+
         private static byte[] CreatePng(int width, int height)
         {
             using var bitmap = new SKBitmap(width, height);
