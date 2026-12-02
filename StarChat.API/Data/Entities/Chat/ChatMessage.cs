@@ -15,6 +15,10 @@ namespace StarChat.API.Data.Entities.Chat
         public string? Content { get; set; } = null;
 
         public bool IsSticker { get; set; }
+        public long ConversationId { get; set; } = StarChat.Core.Data.DTOs.Chat.ConversationDTO.GeneralId;
+        public ChatConversation Conversation { get; set; } = null!;
+        public DateTime? PinnedAt { get; set; }
+        public List<ChatMessageMention> Mentions { get; set; } = [];
 
         public long? ReplyToMessageId { get; set; }
 

@@ -10,6 +10,7 @@ using StarChat.Blazor.Data.Entity;
 using StarChat.Blazor.Services;
 using StarChat.Core.Data.DTOs;
 using StarChat.Core.Data.DTOs.Authentication;
+using StarChat.Core.Data.DTOs.Chat;
 using StarChat.Core;
 using StarChat.Core.Entities;
 using System;
@@ -78,6 +79,8 @@ namespace StarChat.Blazor.Components.Pages.Chat
 
             ChatService.OnMessageReceived += OnMessageReceived;
             ChatService.OnMessageUpdated += OnMessageUpdated;
+            ChatService.OnConversationChanged += OnConversationChanged;
+            ChatService.OnConversationRead += OnConversationRead;
             CircuitConnection.Reconnected += OnConnectionRestored;
             ChatService.OnStateChanged += OnStateChanged;
             ChatService.OnMessageDeleted += OnMessageDeleted;
@@ -129,7 +132,9 @@ namespace StarChat.Blazor.Components.Pages.Chat
 
             BuildChatGroups();
             _historyReady = true;
+            await RefreshConversationsAsync();
             await ScrollToBottom();
+            await MarkActiveReadAsync();
 
             try
             {
@@ -145,7 +150,14 @@ namespace StarChat.Blazor.Components.Pages.Chat
         protected override async Task OnAfterRenderAsync(bool firstRender)
         {
             if (firstRender)
-                await Task.WhenAll(LoadUserTimeZoneAsync(), InitializeImagePasteAsync());
+                await Task.WhenAll(LoadUserTimeZoneAsync(), InitializeImagePasteAsync(), WatchConversationVisibilityAsync());
+
+            if (_focusComposerAfterRender)
+            {
+                _focusComposerAfterRender = false;
+                try { await JSRuntime.InvokeVoidAsync("starChatHistory.focusComposer", MessageInputId); }
+                catch (Exception ex) when (ex is JSDisconnectedException or OperationCanceledException) { }
+            }
 
             if (_scrollAfterRender && _historicalMessages == null)
             {
@@ -274,7 +286,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
         public void OnMessageReceived(ChatMessage message) => InvokeAsync(async () =>
         {
             // A mensagem pode já ter vindo na carga inicial, feita depois da inscrição nos eventos.
-            if (Messages.Any(m => m.Id == message.Id)) return;
+            if (_activeConversationId != message.ConversationId || Messages.Any(m => m.Id == message.Id)) return;
 
             Messages.Add(message);
             BuildChatGroups();
@@ -285,6 +297,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
 
             if (_historicalMessages == null && !_synchronizingHistory)
                 await ScrollToBottom();
+            await MarkActiveReadAsync();
         });
 
         private async Task NotifyChatTabAsync()
@@ -303,6 +316,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
 
         public void OnMessageDeleted(long messageId) => InvokeAsync(() =>
         {
+            if (_activeConversationId != ConversationDTO.GeneralId) return;
             _deletedDuringSync?.Add(messageId);
             Messages.RemoveAll(m => m.Id == messageId);
             _historicalMessages?.RemoveAll(m => m.Id == messageId);
@@ -318,6 +332,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
 
         public void OnChatCleared() => InvokeAsync(() =>
         {
+            if (_activeConversationId != ConversationDTO.GeneralId) return;
             _historyGeneration++;
             Messages.Clear();
             _historicalMessages = null;
@@ -373,13 +388,17 @@ namespace StarChat.Blazor.Components.Pages.Chat
             return InvokeAsync(StateHasChanged);
         }
 
-        private void OnRolesChanged() => _ = RefreshAdminStatus(announceChange: true);
+        private void OnRolesChanged() => _ = InvokeAsync(async () =>
+        {
+            await RefreshAdminStatus(announceChange: true);
+            await RefreshConversationsAsync();
+        });
 
         private async Task ClearChat()
         {
             bool? confirmed = await DialogService.ShowMessageBox(
-                "Apagar todo o chat",
-                "Todas as mensagens e anexos serão removidos para todos e não poderão ser recuperados. Deseja continuar?",
+                "Apagar histórico da sala Geral",
+                "Esta ação remove permanentemente todas as mensagens e anexos da sala Geral. Deseja continuar?",
                 yesText: "Apagar tudo",
                 cancelText: "Cancelar");
 
@@ -408,6 +427,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
                 Snackbar.Add($"{oldName} agora se chama {newName}", Severity.Info);
 
             StateHasChanged();
+            _ = RefreshConversationsAsync();
         });
 
         private void OnUserDeleted(string userId) => InvokeAsync(() =>
@@ -417,6 +437,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
                 message.Reactions.RemoveAll(reaction => reaction.UserId == userId);
             BuildChatGroups();
             StateHasChanged();
+            _ = RefreshConversationsAsync();
         });
 
         /// <summary>Conta excluída ou banida por um administrador: encerra a sessão e volta para o login.</summary>
@@ -510,6 +531,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
             if (_loadingMore || _synchronizingHistory || Messages.Count == 0) return;
             _loadingMore = true;
             long before = Messages.Min(message => message.Id);
+            long conversationId = _activeConversationId;
             int generation = _historyGeneration;
 
             try
@@ -519,7 +541,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
                     "(function(){const el=document.querySelector('.chat-messages');return el?el.scrollHeight:0;})()");
 
                 string? token = await AuthService.GetValidTokenAsync();
-                var result = await ChatService.GetMessages(token, before: before);
+                var result = await ChatService.GetMessages(token, before: before, conversationId: conversationId);
                 if (generation != _historyGeneration)
                     return;
 
@@ -561,7 +583,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
 
             if (confirmed != true) return;
 
-            var result = await ChatService.DeleteMessage(message.Id);
+            var result = await ChatService.DeleteMessage(message.Id, message.ConversationId);
             if (!result.Success)
                 Snackbar.Add(result.Errors[0], Severity.Error);
         }
@@ -674,13 +696,14 @@ namespace StarChat.Blazor.Components.Pages.Chat
         {
             foreach (ChatMessageAttachment attachment in attachments)
             {
+                if (attachment.ConversationId != _activeConversationId) return;
                 PressignedURL? result = await ValidatePressignedURL(attachment);
-                if (result == null) return;
+                if (result == null || attachment.ConversationId != _activeConversationId) return;
 
                 attachment.PresignedURL = result;
             }
 
-            await DialogService.ShowAsync<MediaViewerDialog>(
+            var dialog = await DialogService.ShowAsync<MediaViewerDialog>(
                 "",
                 new DialogParameters
                 {
@@ -695,18 +718,20 @@ namespace StarChat.Blazor.Components.Pages.Chat
                     FullWidth = true,
                     CloseButton = true
                 });
+            await TrackConversationDialogAsync(dialog);
         }
 
         private async Task OpenFile(ChatMessageAttachment attachment)
         {
+            if (attachment.ConversationId != _activeConversationId) return;
             PressignedURL? result = await ValidatePressignedURL(attachment);
-            if (result == null) return;
+            if (result == null || attachment.ConversationId != _activeConversationId) return;
 
             attachment.PresignedURL = result;
 
             if (IsPdf(attachment.ContentType))
             {
-                await DialogService.ShowAsync<PdfViewerDialog>(
+                var dialog = await DialogService.ShowAsync<PdfViewerDialog>(
                     attachment.Name,
                     new DialogParameters<PdfViewerDialog>
                     {
@@ -720,6 +745,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
                         MaxWidth = MaxWidth.Large,
                         FullWidth = true
                     });
+                await TrackConversationDialogAsync(dialog);
                 return;
             }
 
@@ -753,7 +779,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
                 if (attachment.PresignedURL.URL != failedURL) return;
 
                 string? token = await AuthService.GetValidTokenAsync();
-                var result = await ChatService.GetAttachmentURL(attachment.StorageKey, token);
+                var result = await ChatService.GetAttachmentURL(attachment.StorageKey, token, attachment.ConversationId);
                 if (!result.Success) return;
 
                 attachment.PresignedURL = result.Data!;
@@ -774,7 +800,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
             if (attachment.PresignedURL.ExpirationDate < DateTime.UtcNow.Add(PressignedURLRenewalMargin))
             {
                 string? token = await AuthService.GetValidTokenAsync();
-                var result = await ChatService.GetAttachmentURL(attachment.StorageKey, token);
+                var result = await ChatService.GetAttachmentURL(attachment.StorageKey, token, attachment.ConversationId);
 
                 if (!result.Success)
                     Snackbar.Add(result.Errors[0], Severity.Error);
@@ -853,7 +879,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
 
         #endregion
 
-        private bool CanEditAttachments => !_loading && !_recordingAudio && !_pastingImages && !_editingAttachments && !_banned && !_deleted;
+        private bool CanEditAttachments => !_switchingConversation && !_loading && !_recordingAudio && !_pastingImages && !_editingAttachments && !_banned && !_deleted;
         private bool CanSend => CanEditAttachments && (!string.IsNullOrWhiteSpace(messageInput) || selectedFiles.Count > 0);
 
         private void SetRecordingAudio(bool recording) => _recordingAudio = recording;
@@ -885,7 +911,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
             try
             {
                 using MultipartFormDataContent multipartMessage = GenerateMultipartMessage();
-                var result = await ChatService.SendMessage(multipartMessage);
+                var result = await ChatService.SendMessage(multipartMessage, _activeConversationId);
 
                 if (!result.Success)
                 {
@@ -923,7 +949,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
             _loading = true;
             try
             {
-                var result = await ChatService.SendSticker(stickerId, _replyTarget?.Id);
+                var result = await ChatService.SendSticker(stickerId, _replyTarget?.Id, _activeConversationId);
                 if (!result.Success)
                     Snackbar.Add(result.Errors[0], Severity.Error);
                 else
@@ -950,7 +976,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
             _loading = true;
             try
             {
-                var result = await ChatService.SendGif(gifId, _replyTarget?.Id);
+                var result = await ChatService.SendGif(gifId, _replyTarget?.Id, _activeConversationId);
                 if (!result.Success)
                     Snackbar.Add(result.Errors[0], Severity.Error);
                 else
@@ -1019,6 +1045,8 @@ namespace StarChat.Blazor.Components.Pages.Chat
             CircuitConnection.Reconnected -= OnConnectionRestored;
             ChatService.OnMessageReceived -= OnMessageReceived;
             ChatService.OnMessageUpdated -= OnMessageUpdated;
+            ChatService.OnConversationChanged -= OnConversationChanged;
+            ChatService.OnConversationRead -= OnConversationRead;
             ChatService.OnStateChanged -= OnStateChanged;
             ChatService.OnMessageDeleted -= OnMessageDeleted;
             ChatService.OnChatCleared -= OnChatCleared;
@@ -1030,6 +1058,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
 
             // O ChatService pertence ao circuito (o contêiner o descarta); a tela só sai do chat.
             ChatService.LeaveChat();
+            await DisposeConversationVisibilityAsync();
             try
             {
                 await JSRuntime.InvokeVoidAsync("starChatHistory.stopFollowing");

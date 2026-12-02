@@ -69,6 +69,8 @@ namespace StarChat.Blazor.Services
 
             _eventBus.MessageReceived += HandleMessageReceived;
             _eventBus.MessageUpdated += HandleMessageUpdated;
+            _eventBus.ConversationChanged += HandleConversationChanged;
+            _eventBus.ConversationRead += HandleConversationRead;
             _eventBus.MessageDeleted += HandleMessageDeleted;
             _eventBus.ChatCleared += HandleChatCleared;
             _eventBus.RolesChanged += HandleRolesChanged;
@@ -90,6 +92,8 @@ namespace StarChat.Blazor.Services
 
             _eventBus.MessageReceived -= HandleMessageReceived;
             _eventBus.MessageUpdated -= HandleMessageUpdated;
+            _eventBus.ConversationChanged -= HandleConversationChanged;
+            _eventBus.ConversationRead -= HandleConversationRead;
             _eventBus.MessageDeleted -= HandleMessageDeleted;
             _eventBus.ChatCleared -= HandleChatCleared;
             _eventBus.RolesChanged -= HandleRolesChanged;
@@ -202,7 +206,8 @@ namespace StarChat.Blazor.Services
         /// <summary>
         /// Busca mensagens salvas: as mais recentes ou as anteriores a <paramref name="before"/> (sempre em ordem cronológica crescente).
         /// </summary>
-        public Task<Result<List<ChatMessage>>> GetMessages(string? token, long? before = null, int limit = PageSize, long? after = null)
+        public Task<Result<List<ChatMessage>>> GetMessages(string? token, long? before = null, int limit = PageSize, long? after = null,
+            long conversationId = ConversationDTO.GeneralId)
         {
             var url = $"chat?limit={limit}";
             if (after != null)
@@ -210,13 +215,13 @@ namespace StarChat.Blazor.Services
             else if (before != null)
                 url += $"&before={before}";
 
-            return ReadMessagesAsync(url, token, "Não foi possível obter as mensagens salvas.");
+            return ReadMessagesAsync(WithConversation(url, conversationId), token, "Não foi possível obter as mensagens salvas.");
         }
 
         public const int PageSize = 50;
 
         /// <summary>Exclui a mensagem na API e, depois da confirmação, avisa todos os circuitos.</summary>
-        public async Task<Result> DeleteMessage(long messageId)
+        public async Task<Result> DeleteMessage(long messageId, long conversationId = ConversationDTO.GeneralId)
         {
             try
             {
@@ -224,13 +229,15 @@ namespace StarChat.Blazor.Services
                 if (token == null)
                     return Result.Fail("Usuário não autenticado.");
 
-                using var response = await _httpClient.SendAuthorizedAsync(HttpMethod.Delete, $"chat/{messageId}", token);
+                using var response = await _httpClient.SendAuthorizedAsync(HttpMethod.Delete, WithConversation($"chat/{messageId}", conversationId), token);
                 if (response.StatusCode == HttpStatusCode.Forbidden)
                     return Result.Fail("Você só pode excluir suas próprias mensagens.");
                 if (!response.IsSuccessStatusCode)
                     return Result.Fail(await ReadErrorOrDefaultAsync(response, "Não foi possível excluir a mensagem."));
 
-                _eventBus.PublishMessageDeleted(messageId);
+                if (conversationId == ConversationDTO.GeneralId)
+                    _eventBus.PublishMessageDeleted(messageId);
+                PublishConversationChange(conversationId);
                 return Result.Ok();
             }
             catch (Exception)
@@ -255,6 +262,7 @@ namespace StarChat.Blazor.Services
                     return Result.Fail(await ReadErrorOrDefaultAsync(response, "Não foi possível apagar o chat."));
 
                 _eventBus.PublishChatCleared();
+                PublishConversationChange(ConversationDTO.GeneralId);
                 return Result.Ok();
             }
             catch (Exception)
@@ -397,37 +405,44 @@ namespace StarChat.Blazor.Services
         private ChatMessage ToChatMessage(ChatMessageResponseDTO message) => new()
         {
             Id = message.Id,
+            ConversationId = message.ConversationId,
+            PinnedAt = message.PinnedAt,
+            MentionedUserIds = [.. message.MentionedUserIds],
             UserId = message.UserId,
             DisplayName = message.DisplayName,
             Text = message.Text,
             IsSticker = message.IsSticker,
             ReplyTo = message.ReplyTo,
-            Attachments = message.Attachments.Select(a => new ChatMessageAttachment
-            {
-                Id = a.Id,
-                Name = a.Name,
-                ContentType = a.ContentType,
-                Size = a.Size,
-                StorageKey = a.StorageKey,
-                DurationMs = a.DurationMs,
-                Waveform = a.Waveform,
-                PresignedURL = AdaptUrlToPageScheme(a.PresignedURL)
-            }).ToList(),
+            Attachments = message.Attachments.Select(a => ToChatAttachment(a, message.ConversationId)).ToList(),
             SentAt = message.SentAt,
             EditedAt = message.EditedAt,
             Revision = message.Revision,
             Reactions = [.. message.Reactions],
         };
 
+        public ChatMessageAttachment ToChatAttachment(ChatMessageAttachmentResponseDTO attachment, long conversationId) => new()
+        {
+            Id = attachment.Id,
+            ConversationId = conversationId,
+            Name = attachment.Name,
+            ContentType = attachment.ContentType,
+            Size = attachment.Size,
+            StorageKey = attachment.StorageKey,
+            DurationMs = attachment.DurationMs,
+            Waveform = attachment.Waveform,
+            PresignedURL = AdaptUrlToPageScheme(attachment.PresignedURL)
+        };
+
         /// <summary>Gera um endereço assinado novo para o anexo. Em erro, usa a mensagem devolvida pela API quando houver (ex.: anexo não encontrado).</summary>
-        public async Task<Result<PressignedURL>> GetAttachmentURL(string attachmentKey, string? token)
+        public async Task<Result<PressignedURL>> GetAttachmentURL(string attachmentKey, string? token, long conversationId = ConversationDTO.GeneralId)
         {
             if (string.IsNullOrEmpty(token))
                 return Result<PressignedURL>.Fail("Usuário não autenticado.");
 
             try
             {
-                using var result = await _httpClient.SendAuthorizedAsync(HttpMethod.Get, $"chat/attachment/{attachmentKey}", token);
+                var escaped = string.Join("/", attachmentKey.Split('/').Select(Uri.EscapeDataString));
+                using var result = await _httpClient.SendAuthorizedAsync(HttpMethod.Get, WithConversation($"chat/attachment/{escaped}", conversationId), token);
 
                 if (!result.IsSuccessStatusCode)
                 {
@@ -450,13 +465,13 @@ namespace StarChat.Blazor.Services
         }
 
         /// <summary>Salva a mensagem na API e publica para todos os circuitos a mensagem devolvida por ela (identidade e nome definidos pela API).</summary>
-        public async Task<Result> SendMessage(MultipartFormDataContent multipartMessage)
+        public async Task<Result> SendMessage(MultipartFormDataContent multipartMessage, long conversationId = ConversationDTO.GeneralId)
         {
-            var result = await PersistMessage(multipartMessage);
+            var result = await PersistMessage(multipartMessage, WithConversation("chat", conversationId));
             if (!result.Success)
                 return Result.Fail(result.Errors);
 
-            _eventBus.PublishMessageReceived(result.Data!);
+            PublishSavedMessage(result.Data!);
             return Result.Ok();
         }
 
@@ -486,13 +501,14 @@ namespace StarChat.Blazor.Services
         }
 
         /// <summary>Pede à API que envie o GIF do catálogo e publica a mensagem devolvida para todos os circuitos.</summary>
-        public async Task<Result> SendGif(string gifId, long? replyToMessageId)
+        public async Task<Result> SendGif(string gifId, long? replyToMessageId, long conversationId = ConversationDTO.GeneralId)
         {
-            var result = await PersistMessage(JsonContent.Create(new SendGifRequestDTO { GifId = gifId, ReplyToMessageId = replyToMessageId }), "chat/gif");
+            var result = await PersistMessage(JsonContent.Create(new SendGifRequestDTO { GifId = gifId, ReplyToMessageId = replyToMessageId }),
+                WithConversation("chat/gif", conversationId));
             if (!result.Success)
                 return Result.Fail(result.Errors);
 
-            _eventBus.PublishMessageReceived(result.Data!);
+            PublishSavedMessage(result.Data!);
             return Result.Ok();
         }
 
@@ -610,16 +626,16 @@ namespace StarChat.Blazor.Services
         }
 
         /// <summary>Pede à API que envie uma figurinha da coleção do usuário e publica a mensagem devolvida para todos os circuitos.</summary>
-        public async Task<Result> SendSticker(long stickerId, long? replyToMessageId)
+        public async Task<Result> SendSticker(long stickerId, long? replyToMessageId, long conversationId = ConversationDTO.GeneralId)
         {
             var result = await PersistMessage(
                 JsonContent.Create(new SendStickerRequestDTO { StickerId = stickerId, ReplyToMessageId = replyToMessageId }),
-                "chat/sticker");
+                WithConversation("chat/sticker", conversationId));
 
             if (!result.Success)
                 return Result.Fail(result.Errors);
 
-            _eventBus.PublishMessageReceived(result.Data!);
+            PublishSavedMessage(result.Data!);
             return Result.Ok();
         }
 

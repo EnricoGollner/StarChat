@@ -1,4 +1,26 @@
 window.starChatHistory = {
+    focusComposer(id) {
+        requestAnimationFrame(() => {
+            const input = document.getElementById(id)?.querySelector("textarea, input");
+            if (!input || input.disabled) return;
+            input.focus({ preventScroll: true });
+            const end = input.value.length;
+            input.setSelectionRange(end, end);
+        });
+    },
+    watchVisibility(receiver) {
+        this.unwatchVisibility();
+        this.onVisibilityChanged = () => {
+            receiver.invokeMethodAsync("ConversationVisibilityChanged", !document.hidden).catch(() => {});
+        };
+        document.addEventListener("visibilitychange", this.onVisibilityChanged);
+        return !document.hidden;
+    },
+    unwatchVisibility() {
+        if (!this.onVisibilityChanged) return;
+        document.removeEventListener("visibilitychange", this.onVisibilityChanged);
+        this.onVisibilityChanged = null;
+    },
     stopFollowing() {
         this.cleanup?.();
         this.cleanup = null;

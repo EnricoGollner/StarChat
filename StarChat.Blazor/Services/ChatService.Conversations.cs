@@ -1,0 +1,116 @@
+using Microsoft.AspNetCore.WebUtilities;
+using StarChat.Blazor.Data.Entity;
+using StarChat.Core;
+using StarChat.Core.Data.DTOs;
+using StarChat.Core.Data.DTOs.Chat;
+using System.Globalization;
+
+namespace StarChat.Blazor.Services;
+
+public partial class ChatService
+{
+    public event Action<long, bool>? OnConversationChanged;
+    public event Action? OnConversationRead;
+
+    private void HandleConversationChanged(long id, bool reload) => OnConversationChanged?.Invoke(id, reload);
+    private void HandleConversationRead(string userId)
+    {
+        if (userId == _joinedUserId)
+            OnConversationRead?.Invoke();
+    }
+
+    private static string WithConversation(string url, long id) => id == ConversationDTO.GeneralId ? url :
+        QueryHelpers.AddQueryString(url, "conversationId", id.ToString(CultureInfo.InvariantCulture));
+
+    private void PublishConversationChange(long id, bool reload = false) =>
+        _eventBus.PublishConversationChanged(id, reload || id != ConversationDTO.GeneralId);
+
+    private void PublishSavedMessage(ChatMessageResponseDTO message)
+    {
+        // Mensagens privadas nunca atravessam o barramento global. Cada circuito relê a API com seu próprio token.
+        if (message.ConversationId == ConversationDTO.GeneralId)
+            _eventBus.PublishMessageReceived(message);
+        PublishConversationChange(message.ConversationId);
+    }
+
+    public Task<Result<List<ConversationDTO>>> GetConversationsAsync() =>
+        GetConversationDataAsync<List<ConversationDTO>>("conversations", "Não foi possível carregar as conversas.");
+
+    public Task<Result<List<ConversationUserDTO>>> GetPeopleAsync(long? conversationId = null) =>
+        GetConversationDataAsync<List<ConversationUserDTO>>(conversationId is { } id ? $"conversations/{id}/people" : "conversations/people",
+            "Não foi possível carregar as pessoas.");
+
+    public async Task<Result<long>> CreateRoomAsync(CreateRoomDTO room) =>
+        await OpenConversationAsync("conversations/rooms", JsonContent.Create(room), "Não foi possível criar a sala.");
+
+    public async Task<Result<long>> StartDirectAsync(string userId) =>
+        await OpenConversationAsync("conversations/direct", JsonContent.Create(new StartDirectDTO(userId)), "Não foi possível iniciar a conversa.");
+
+    private async Task<Result<long>> OpenConversationAsync(string route, HttpContent content, string fallback)
+    {
+        using (content)
+        {
+            var result = await RequestChatDataAsync<long>(HttpMethod.Post, route, await GetValidTokenAsync(), fallback, content);
+            if (result.Success && result.Data > 0)
+                _eventBus.PublishConversationChanged(result.Data, false);
+
+            return result.Success && result.Data <= 0 ? Result<long>.Fail(fallback) : result;
+        }
+    }
+
+    public async Task<Result> SetRoomMemberAsync(long id, string userId, bool include)
+    {
+        var result = await PutConversationAsync($"conversations/{id}/members", new UpdateRoomMemberDTO(userId, include),
+            "Não foi possível alterar os participantes.");
+        if (result.Success)
+            _eventBus.PublishConversationChanged(id, false);
+        return result;
+    }
+
+    public async Task<Result> MarkConversationReadAsync(long id, long messageId)
+    {
+        var result = await PutConversationAsync($"conversations/{id}/read", new ReadConversationDTO(messageId),
+            "Não foi possível atualizar a leitura.");
+        if (result.Success && _joinedUserId is { } userId)
+            _eventBus.PublishConversationRead(userId);
+        return result;
+    }
+
+    public async Task<Result<List<ChatMessage>>> GetPinsAsync(long id, long? before) =>
+        await ReadMessagesAsync($"conversations/{id}/pins?before={before}", await GetValidTokenAsync(),
+            "Não foi possível carregar as fixadas.");
+
+    public async Task<Result> SetPinAsync(long id, long messageId, bool pinned)
+    {
+        var result = await PutConversationAsync($"conversations/{id}/pins/{messageId}", new SetPinDTO(pinned),
+            "Não foi possível alterar a mensagem fixada.");
+        if (result.Success)
+            PublishConversationChange(id, reload: true);
+        return result;
+    }
+
+    public Task<Result<ConversationGalleryPageDTO>> GetGalleryAsync(long id, ConversationGalleryKind kind, long? before) =>
+        GetConversationDataAsync<ConversationGalleryPageDTO>($"conversations/{id}/gallery?kind={kind}&before={before}",
+            "Não foi possível carregar a galeria.");
+
+    private async Task<Result<T>> GetConversationDataAsync<T>(string url, string fallback) =>
+        await RequestChatDataAsync<T>(HttpMethod.Get, url, await GetValidTokenAsync(), fallback);
+
+    private async Task<Result> PutConversationAsync<T>(string url, T request, string fallback)
+    {
+        try
+        {
+            string? token = await GetValidTokenAsync();
+            if (token == null)
+                return Result.Fail("Usuário não autenticado.");
+
+            using var content = JsonContent.Create(request);
+            using var response = await _httpClient.SendAuthorizedAsync(HttpMethod.Put, url, token, content);
+            return response.IsSuccessStatusCode ? Result.Ok() : Result.Fail(await ReadErrorOrDefaultAsync(response, fallback));
+        }
+        catch (Exception)
+        {
+            return Result.Fail(fallback);
+        }
+    }
+}

@@ -31,7 +31,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
 
         private static string MessageElementId(long id) => $"chat-message-{id}";
 
-        private void OnConnectionRestored() => _ = InvokeAsync(SynchronizeHistoryAsync);
+        private void OnConnectionRestored() => OnConversationChanged(_activeConversationId, true);
 
         private async Task SynchronizeHistoryAsync()
         {
@@ -41,6 +41,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
             _synchronizingHistory = true;
             _historySyncFailed = false;
             int generation = _historyGeneration;
+            long conversationId = _activeConversationId;
             var loadedIds = Messages.Select(message => message.Id).ToHashSet();
             var deletedIds = _deletedDuringSync = [];
             var freshMessages = new List<ChatMessage>();
@@ -53,7 +54,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
                 while (generation == _historyGeneration)
                 {
                     string? token = await AuthService.GetValidTokenAsync();
-                    var page = await ChatService.GetMessages(token, limit: pageSize, after: after);
+                    var page = await ChatService.GetMessages(token, limit: pageSize, after: after, conversationId: conversationId);
                     if (generation != _historyGeneration)
                         return;
                     if (!page.Success)
@@ -88,10 +89,24 @@ namespace StarChat.Blazor.Components.Pages.Chat
                 if (_replyTarget is { } target && loadedIds.Contains(target.Id) && !foundIds.Contains(target.Id))
                     _replyTarget = null;
 
+                if (_highlightedMessageId is { } highlighted)
+                {
+                    var context = await ChatService.GetMessageContextAsync(highlighted, conversationId);
+                    if (generation != _historyGeneration)
+                        return;
+                    if (_highlightedMessageId == highlighted)
+                    {
+                        _historicalMessages = context.Success ? context.Data : null;
+                        if (!context.Success)
+                            _highlightedMessageId = null;
+                    }
+                }
                 BuildChatGroups();
                 StateHasChanged();
                 if (shouldScroll)
                     await ScrollToBottom();
+                if (shouldScroll)
+                    await MarkActiveReadAsync();
             }
             catch (Exception ex) when (ex is JSException or JSDisconnectedException or OperationCanceledException)
             {
@@ -122,6 +137,8 @@ namespace StarChat.Blazor.Components.Pages.Chat
                     message.EditedAt = current.EditedAt;
                     message.Revision = current.Revision;
                     message.Reactions = current.Reactions;
+                    message.PinnedAt = current.PinnedAt;
+                    message.MentionedUserIds = current.MentionedUserIds;
                 }
                 message.Reactions.RemoveAll(reaction => _deletedUserIds.Contains(reaction.UserId));
                 existing[message.Id] = message;
@@ -131,11 +148,13 @@ namespace StarChat.Blazor.Components.Pages.Chat
 
         private async Task ShowHistorySearchAsync()
         {
+            long conversationId = _activeConversationId;
             var dialog = await DialogService.ShowAsync<ChatSearchDialog>("Buscar no histórico",
-                new DialogParameters { [nameof(ChatSearchDialog.UserTimeZone)] = _userTimeZone },
+                new DialogParameters { [nameof(ChatSearchDialog.UserTimeZone)] = _userTimeZone,
+                    [nameof(ChatSearchDialog.ConversationId)] = conversationId },
                 new DialogOptions { CloseOnEscapeKey = true, CloseButton = true, MaxWidth = MaxWidth.Small, FullWidth = true });
 
-            if (await dialog.Result is { Canceled: false, Data: long id })
+            if (await TrackConversationDialogAsync(dialog) is { Canceled: false, Data: long id } && conversationId == _activeConversationId)
                 await OpenMessageAsync(id);
         }
 
@@ -148,7 +167,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
             int generation = _historyGeneration;
             try
             {
-                var result = await ChatService.GetMessageContextAsync(id);
+                var result = await ChatService.GetMessageContextAsync(id, _activeConversationId);
                 if (generation != _historyGeneration)
                     return;
                 if (!result.Success)
@@ -173,10 +192,12 @@ namespace StarChat.Blazor.Components.Pages.Chat
             _highlightedMessageId = _focusMessageId = null;
             BuildChatGroups();
             await ScrollToBottom();
+            await MarkActiveReadAsync();
         }
 
         private void OnMessageUpdated(ChatMessageUpdateDTO update) => _ = InvokeAsync(() =>
         {
+            if (_activeConversationId != ConversationDTO.GeneralId) return;
             foreach (ChatMessage message in LoadedMessages)
             {
                 if (message.Id == update.Id && message.Revision <= update.Revision)
@@ -185,6 +206,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
                     message.EditedAt = update.EditedAt;
                     message.Revision = update.Revision;
                     message.Reactions = update.Reactions.Where(reaction => !_deletedUserIds.Contains(reaction.UserId)).ToList();
+                    message.MentionedUserIds = update.MentionedUserIds;
                 }
                 if (message.ReplyTo is { } reference && reference.Id == update.Id && reference.Revision < update.Revision)
                     message.ReplyTo = reference with { Text = update.Text, Revision = update.Revision };
@@ -200,11 +222,13 @@ namespace StarChat.Blazor.Components.Pages.Chat
 
         private async Task OpenEditMessageAsync(ChatMessage message)
         {
-            await DialogService.ShowAsync<EditChatMessageDialog>("Editar mensagem", new DialogParameters
+            var dialog = await DialogService.ShowAsync<EditChatMessageDialog>("Editar mensagem", new DialogParameters
             {
                 [nameof(EditChatMessageDialog.MessageId)] = message.Id,
-                [nameof(EditChatMessageDialog.CurrentText)] = message.Text
+                [nameof(EditChatMessageDialog.CurrentText)] = message.Text,
+                [nameof(EditChatMessageDialog.ConversationId)] = message.ConversationId
             }, new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Small, FullWidth = true });
+            await TrackConversationDialogAsync(dialog);
         }
 
         private bool HasReacted(ChatMessage message, string emoji) =>
@@ -232,7 +256,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
 
             try
             {
-                var result = await ChatService.SetReactionAsync(message.Id, emoji, !HasReacted(message, emoji));
+                var result = await ChatService.SetReactionAsync(message.Id, emoji, !HasReacted(message, emoji), message.ConversationId);
                 if (!result.Success)
                     Snackbar.Add(result.Errors[0], Severity.Error);
             }

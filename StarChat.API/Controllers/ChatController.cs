@@ -17,19 +17,30 @@ namespace StarChat.API.Controllers
     [Route("api/v1/chat")]
     [ApiController]
     [Authorize]
-    public class ChatController(IChatService chatService, IGifCatalogService gifCatalog) : ControllerBase
+    public class ChatController(IChatService chatService, IGifCatalogService gifCatalog, ConversationService conversations) : ControllerBase
     {
+        private Task<bool> CanAccess(long conversationId, CancellationToken cancellationToken) =>
+            User.FindFirstValue(ClaimTypes.NameIdentifier) is { Length: > 0 } userId
+                ? conversations.CanAccess(conversationId, userId, cancellationToken)
+                : Task.FromResult(false);
+
+        private NotFoundObjectResult ConversationNotFound() =>
+            NotFound(APIResponse<object>.Fail("Conversa não encontrada."));
+
         [HttpPost]
         [EnableRateLimiting(ChatMessageRateLimitPolicy.Name)]
         [ProducesResponseType<APIResponse<object>>(StatusCodes.Status429TooManyRequests)]
         public async Task<ActionResult<APIResponse<object>>> SaveMessage(
             [FromForm] string? textMessage, [FromForm] List<IFormFile> files, CancellationToken cancellationToken,
-            [FromForm] bool isSticker = false, [FromForm] long? replyToMessageId = null)
+            [FromForm] bool isSticker = false, [FromForm] long? replyToMessageId = null,
+            [FromQuery] long conversationId = ConversationDTO.GeneralId)
         {
             var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
 
             if (string.IsNullOrEmpty(userId))
                 return Unauthorized(APIResponse<object>.Fail("Usuário não autenticado."));
+            if (!await CanAccess(conversationId, cancellationToken))
+                return ConversationNotFound();
 
             if (string.IsNullOrWhiteSpace(textMessage) && files.Count == 0)
                 return BadRequest(APIResponse<object>.Fail("Mensagem vazia e sem anexos."));
@@ -55,7 +66,7 @@ namespace StarChat.API.Controllers
             }
 
             var result = await chatService.SaveMessage(
-                userId, isSticker ? null : textMessage, files, cancellationToken, isSticker, replyToMessageId);
+                userId, isSticker ? null : textMessage, files, cancellationToken, isSticker, replyToMessageId, conversationId);
 
             if (!result.Success)
                 return BadRequest(APIResponse<object>.Fail(result.Errors[0]));
@@ -71,12 +82,15 @@ namespace StarChat.API.Controllers
         [EnableRateLimiting(ChatMessageRateLimitPolicy.Name)]
         [ProducesResponseType<APIResponse<object>>(StatusCodes.Status429TooManyRequests)]
         public async Task<ActionResult<APIResponse<object>>> SendGif(
-            [FromBody] SendGifRequestDTO request, CancellationToken cancellationToken)
+            [FromBody] SendGifRequestDTO request, CancellationToken cancellationToken, [FromQuery] long conversationId = ConversationDTO.GeneralId)
         {
             var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
 
             if (string.IsNullOrEmpty(userId))
                 return Unauthorized(APIResponse<object>.Fail("Usuário não autenticado."));
+
+            if (!await CanAccess(conversationId, cancellationToken))
+                return ConversationNotFound();
 
             var download = await gifCatalog.DownloadAsync(request.GifId, cancellationToken);
             if (!download.Success)
@@ -92,7 +106,7 @@ namespace StarChat.API.Controllers
             };
 
             var result = await chatService.SaveMessage(
-                userId, null, [file], cancellationToken, replyToMessageId: request.ReplyToMessageId);
+                userId, null, [file], cancellationToken, replyToMessageId: request.ReplyToMessageId, conversationId: conversationId);
 
             if (!result.Success)
                 return BadRequest(APIResponse<object>.Fail(result.Errors[0]));
@@ -105,14 +119,17 @@ namespace StarChat.API.Controllers
         [EnableRateLimiting(ChatMessageRateLimitPolicy.Name)]
         [ProducesResponseType<APIResponse<object>>(StatusCodes.Status429TooManyRequests)]
         public async Task<ActionResult<APIResponse<object>>> SendSticker(
-            [FromBody] SendStickerRequestDTO request, CancellationToken cancellationToken)
+            [FromBody] SendStickerRequestDTO request, CancellationToken cancellationToken, [FromQuery] long conversationId = ConversationDTO.GeneralId)
         {
             var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
 
             if (string.IsNullOrEmpty(userId))
                 return Unauthorized(APIResponse<object>.Fail("Usuário não autenticado."));
 
-            var result = await chatService.SaveStickerMessage(userId, request.StickerId, request.ReplyToMessageId, cancellationToken);
+            if (!await CanAccess(conversationId, cancellationToken))
+                return ConversationNotFound();
+
+            var result = await chatService.SaveStickerMessage(userId, request.StickerId, request.ReplyToMessageId, cancellationToken, conversationId);
             if (!result.Success)
                 return result.Errors[0] == StickerService.NotFoundMessage
                     ? NotFound(APIResponse<object>.Fail(result.Errors[0]))
@@ -123,20 +140,28 @@ namespace StarChat.API.Controllers
 
         /// <summary>Página de mensagens (mais recentes, anteriores a <paramref name="before"/> ou posteriores a <paramref name="after"/>), em ordem cronológica.</summary>
         [HttpGet]
-        public async Task<ActionResult<APIResponse<List<ChatMessageResponseDTO>>>> GetMessages([FromQuery] long? before, [FromQuery] long? after, [FromQuery] int limit = 50, CancellationToken cancellationToken = default)
+        public async Task<ActionResult<APIResponse<List<ChatMessageResponseDTO>>>> GetMessages([FromQuery] long? before, [FromQuery] long? after,
+            [FromQuery] int limit = 50, [FromQuery] long conversationId = ConversationDTO.GeneralId, CancellationToken cancellationToken = default)
         {
+            if (!await CanAccess(conversationId, cancellationToken))
+                return ConversationNotFound();
+
             limit = Math.Clamp(limit, 1, 100);
             var messages = after == null
-                ? await chatService.GetMessages(before, limit, cancellationToken)
-                : await chatService.GetMessagesAfter(after.Value, limit, cancellationToken);
+                ? await chatService.GetMessages(before, limit, cancellationToken, conversationId)
+                : await chatService.GetMessagesAfter(after.Value, limit, cancellationToken, conversationId);
 
             return Ok(APIResponse<List<ChatMessageResponseDTO>>.Success(messages.ToList()));
         }
 
         [HttpGet("attachment/{*attachmentKey}")]
-        public async Task<ActionResult<APIResponse<PressignedURL>>> GetAttachmentURL(string attachmentKey, CancellationToken cancellationToken)
+        public async Task<ActionResult<APIResponse<PressignedURL>>> GetAttachmentURL(string attachmentKey, CancellationToken cancellationToken,
+            [FromQuery] long conversationId = ConversationDTO.GeneralId)
         {
-            Result<PressignedURL> result = await chatService.GetPressignedURL(attachmentKey, cancellationToken);
+            if (!await CanAccess(conversationId, cancellationToken))
+                return ConversationNotFound();
+
+            Result<PressignedURL> result = await chatService.GetPressignedURL(attachmentKey, cancellationToken, conversationId);
 
             if (!result.Success && result.Errors[0] == ChatService.AttachmentNotFoundMessage)
                 return NotFound(APIResponse<PressignedURL>.Fail(result.Errors[0]));
@@ -149,21 +174,29 @@ namespace StarChat.API.Controllers
 
         /// <summary>Pesquisa texto e nomes de arquivos, com filtros. Use NextBefore para continuar a busca.</summary>
         [HttpGet("search")]
-        public async Task<ActionResult<APIResponse<ChatSearchPageDTO>>> Search([FromQuery] ChatSearchQueryDTO filter, CancellationToken cancellationToken)
+        public async Task<ActionResult<APIResponse<ChatSearchPageDTO>>> Search([FromQuery] ChatSearchQueryDTO filter, CancellationToken cancellationToken,
+            [FromQuery] long conversationId = ConversationDTO.GeneralId)
         {
+            if (!await CanAccess(conversationId, cancellationToken))
+                return ConversationNotFound();
+
             if (filter.From >= filter.Until)
                 return BadRequest(APIResponse<object>.Fail("O período da busca é inválido."));
 
-            return Ok(APIResponse<ChatSearchPageDTO>.Success(await chatService.SearchMessages(filter, cancellationToken)));
+            return Ok(APIResponse<ChatSearchPageDTO>.Success(await chatService.SearchMessages(filter, cancellationToken, conversationId)));
         }
 
         /// <summary>Retorna a mensagem indicada e as vizinhas, em ordem cronológica.</summary>
         [HttpGet("{id:long:min(1)}/context")]
-        public async Task<ActionResult<APIResponse<List<ChatMessageResponseDTO>>>> GetContext(long id, CancellationToken cancellationToken)
+        public async Task<ActionResult<APIResponse<List<ChatMessageResponseDTO>>>> GetContext(long id, CancellationToken cancellationToken,
+            [FromQuery] long conversationId = ConversationDTO.GeneralId)
         {
+            if (!await CanAccess(conversationId, cancellationToken))
+                return ConversationNotFound();
+
             const int neighbors = 15;
-            var before = await chatService.GetMessages(id, neighbors, cancellationToken);
-            var fromTarget = (await chatService.GetMessagesAfter(id - 1, neighbors + 1, cancellationToken)).ToList();
+            var before = await chatService.GetMessages(id, neighbors, cancellationToken, conversationId);
+            var fromTarget = (await chatService.GetMessagesAfter(id - 1, neighbors + 1, cancellationToken, conversationId)).ToList();
             if (fromTarget.FirstOrDefault()?.Id != id)
                 return NotFound(APIResponse<object>.Fail("A mensagem não está mais disponível."));
 
@@ -171,13 +204,17 @@ namespace StarChat.API.Controllers
         }
 
         [HttpPatch("{id:long:min(1)}")]
-        public async Task<ActionResult<APIResponse<ChatMessageUpdateDTO>>> Edit(long id, [FromBody] EditChatMessageDTO request, CancellationToken cancellationToken)
+        public async Task<ActionResult<APIResponse<ChatMessageUpdateDTO>>> Edit(long id, [FromBody] EditChatMessageDTO request, CancellationToken cancellationToken,
+            [FromQuery] long conversationId = ConversationDTO.GeneralId)
         {
             string? userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
             if (string.IsNullOrEmpty(userId))
                 return Unauthorized();
 
-            var message = await chatService.GetMessageById(id, cancellationToken);
+            if (!await CanAccess(conversationId, cancellationToken))
+                return ConversationNotFound();
+
+            var message = await chatService.GetMessageById(id, cancellationToken, conversationId);
             if (message == null)
                 return NotFound(APIResponse<object>.Fail("Mensagem não encontrada."));
             if (message.UserId != userId)
@@ -185,43 +222,50 @@ namespace StarChat.API.Controllers
             if (message.IsSticker || string.IsNullOrWhiteSpace(message.Content) || string.IsNullOrWhiteSpace(request.Text))
                 return BadRequest(APIResponse<object>.Fail("Informe o novo texto de uma mensagem que contém texto."));
 
-            var update = await chatService.EditMessage(id, userId, request.Text.Trim(), cancellationToken);
+            var update = await chatService.EditMessage(id, userId, request.Text.Trim(), cancellationToken, conversationId);
             return update == null
                 ? NotFound(APIResponse<object>.Fail("Mensagem não encontrada."))
                 : Ok(APIResponse<ChatMessageUpdateDTO>.Success(update));
         }
 
         [HttpPut("{id:long:min(1)}/reaction")]
-        public async Task<ActionResult<APIResponse<ChatMessageUpdateDTO>>> SetReaction(long id, [FromBody] SetChatReactionDTO request, CancellationToken cancellationToken)
+        public async Task<ActionResult<APIResponse<ChatMessageUpdateDTO>>> SetReaction(long id, [FromBody] SetChatReactionDTO request, CancellationToken cancellationToken,
+            [FromQuery] long conversationId = ConversationDTO.GeneralId)
         {
             string? userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
             if (string.IsNullOrEmpty(userId))
                 return Unauthorized();
+            if (!await CanAccess(conversationId, cancellationToken))
+                return ConversationNotFound();
             if (!StarChat.Core.Emojis.EmojiCatalog.BySymbol.ContainsKey(request.Emoji))
                 return BadRequest(APIResponse<object>.Fail("Reação inválida."));
 
-            var update = await chatService.SetReaction(id, userId, request, cancellationToken);
+            var update = await chatService.SetReaction(id, userId, request, cancellationToken, conversationId);
             return update == null
                 ? NotFound(APIResponse<object>.Fail("Mensagem não encontrada."))
                 : Ok(APIResponse<ChatMessageUpdateDTO>.Success(update));
         }
 
         [HttpDelete("{id:long}")]
-        public async Task<ActionResult> DeleteMessageById(long id, CancellationToken cancellationToken)
+        public async Task<ActionResult> DeleteMessageById(long id, CancellationToken cancellationToken,
+            [FromQuery] long conversationId = ConversationDTO.GeneralId)
         {
-            ChatMessage? message = await chatService.GetMessageById(id, cancellationToken);
+            if (!await CanAccess(conversationId, cancellationToken))
+                return ConversationNotFound();
+
+            ChatMessage? message = await chatService.GetMessageById(id, cancellationToken, conversationId);
             if (message == null)
                 return NotFound(APIResponse<object>.Fail("Mensagem não encontrada."));
 
-            // O autor apaga a própria mensagem; o administrador apaga a de qualquer um.
-            if (message.UserId != User.FindFirstValue(ClaimTypes.NameIdentifier) && !User.IsInRole(AppRoles.Admin))
+            if (message.UserId != User.FindFirstValue(ClaimTypes.NameIdentifier) &&
+                (!User.IsInRole(AppRoles.Admin) || await conversations.IsDirect(conversationId, cancellationToken)))
                 return Forbid();
 
             await chatService.DeleteMessage(message, cancellationToken);
             return NoContent();
         }
 
-        /// <summary>Apaga todo o histórico e os anexos. Restrito ao perfil de administrador.</summary>
+        /// <summary>Apaga o histórico e os anexos da sala Geral. Restrito ao perfil de administrador.</summary>
         [HttpDelete]
         [Authorize(Roles = AppRoles.Admin)]
         public async Task<ActionResult> DeleteAllMessages(CancellationToken cancellationToken)

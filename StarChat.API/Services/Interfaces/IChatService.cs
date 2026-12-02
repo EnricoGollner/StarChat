@@ -9,19 +9,21 @@ namespace StarChat.API.Services.Interfaces
     public interface IChatService
     {
         Task<Result<ChatMessageResponseDTO>> SaveMessage(string userId, string? textMessage, List<IFormFile> files,
-            CancellationToken cancellationToken, bool isSticker = false, long? replyToMessageId = null);
+            CancellationToken cancellationToken, bool isSticker = false, long? replyToMessageId = null, long conversationId = ConversationDTO.GeneralId);
         Task<Result<ChatMessageResponseDTO>> SaveStickerMessage(string userId, long stickerId, long? replyToMessageId,
-            CancellationToken cancellationToken);
-        Task<IEnumerable<ChatMessageResponseDTO>> GetMessages(long? beforeId, int limit, CancellationToken cancellationToken);
+            CancellationToken cancellationToken, long conversationId = ConversationDTO.GeneralId);
+        Task<IEnumerable<ChatMessageResponseDTO>> GetMessages(long? beforeId, int limit, CancellationToken cancellationToken, long conversationId = ConversationDTO.GeneralId);
         /// <summary>Mensagens posteriores a <paramref name="afterId"/>, em ordem cronológica crescente.</summary>
-        Task<IEnumerable<ChatMessageResponseDTO>> GetMessagesAfter(long afterId, int limit, CancellationToken cancellationToken);
-        Task<ChatSearchPageDTO> SearchMessages(ChatSearchQueryDTO filter, CancellationToken cancellationToken);
-        Task<ChatMessageUpdateDTO?> EditMessage(long id, string userId, string text, CancellationToken cancellationToken);
-        Task<ChatMessageUpdateDTO?> SetReaction(long id, string userId, SetChatReactionDTO request, CancellationToken cancellationToken);
-        Task<ChatMessage?> GetMessageById(long? id, CancellationToken cancellationToken);
-        Task<Result<PressignedURL>> GetPressignedURL(string fileKey, CancellationToken cancellationToken);
+        Task<IEnumerable<ChatMessageResponseDTO>> GetMessagesAfter(long afterId, int limit, CancellationToken cancellationToken, long conversationId = ConversationDTO.GeneralId);
+        Task<ChatSearchPageDTO> SearchMessages(ChatSearchQueryDTO filter, CancellationToken cancellationToken, long conversationId = ConversationDTO.GeneralId);
+        Task<ChatMessageUpdateDTO?> EditMessage(long id, string userId, string text, CancellationToken cancellationToken, long conversationId = ConversationDTO.GeneralId);
+        Task<ChatMessageUpdateDTO?> SetReaction(long id, string userId, SetChatReactionDTO request, CancellationToken cancellationToken, long conversationId = ConversationDTO.GeneralId);
+        Task<ChatMessage?> GetMessageById(long? id, CancellationToken cancellationToken, long conversationId = ConversationDTO.GeneralId);
+        Task<Result<PressignedURL>> GetPressignedURL(string fileKey, CancellationToken cancellationToken, long conversationId = ConversationDTO.GeneralId);
         Task DeleteMessage(ChatMessage message, CancellationToken cancellationToken);
         Task DeleteAllMessages(CancellationToken cancellationToken);
-        /// <summary>Remove todas as mensagens (e os anexos no storage) de um usuário.</summary>
+        Task<List<ChatMessageResponseDTO>> GetPins(long conversationId, long? before, CancellationToken cancellationToken);
+        Task<int> SetPin(long conversationId, long id, string userId, bool admin, bool pinned, CancellationToken cancellationToken);
+        Task<ConversationGalleryPageDTO> GetGallery(long conversationId, ConversationGalleryKind kind, long? before, CancellationToken cancellationToken);
     }
 }

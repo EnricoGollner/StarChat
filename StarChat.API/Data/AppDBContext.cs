@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using StarChat.API.Data.Entities;
 using StarChat.API.Data.Entities.Chat;
 using StarChat.Data;
+using StarChat.Core.Data.DTOs.Chat;
 
 namespace StarChat.API.Data
 {
@@ -11,6 +12,9 @@ namespace StarChat.API.Data
         public DbSet<ChatMessage> ChatMessages { get; set; }
         public DbSet<ChatMessageAttachment> ChatAttachments { get; set; }
         public DbSet<ChatMessageReaction> ChatReactions { get; set; }
+        public DbSet<ChatConversation> ChatConversations { get; set; }
+        public DbSet<ChatConversationMember> ChatConversationMembers { get; set; }
+        public DbSet<ChatMessageMention> ChatMessageMentions { get; set; }
         public DbSet<UserSticker> UserStickers { get; set; }
         public DbSet<RefreshToken> RefreshTokens { get; set; }
         public DbSet<PasswordResetToken> PasswordResetTokens { get; set; }
@@ -28,6 +32,7 @@ namespace StarChat.API.Data
             });
 
             ConfigureChatMessage(modelBuilder);
+            ConfigureConversations(modelBuilder);
             ConfigureChatAttachment(modelBuilder);
             modelBuilder.Entity<ChatMessageReaction>(reaction =>
             {
@@ -40,6 +45,30 @@ namespace StarChat.API.Data
             ConfigureUserSticker(modelBuilder);
             ConfigureRefreshToken(modelBuilder);
             ConfigurePasswordResetToken(modelBuilder);
+        }
+
+        private static void ConfigureConversations(ModelBuilder modelBuilder)
+        {
+            var conversation = modelBuilder.Entity<ChatConversation>();
+            conversation.Property(c => c.Name).HasMaxLength(80);
+            conversation.HasIndex(c => c.DirectKey).IsUnique();
+            conversation.HasOne<ApplicationUser>().WithMany().HasForeignKey(c => c.OwnerId).OnDelete(DeleteBehavior.SetNull);
+            conversation.HasMany(c => c.Members).WithOne().HasForeignKey(m => m.ConversationId);
+            conversation.HasMany(c => c.Messages).WithOne(m => m.Conversation).HasForeignKey(m => m.ConversationId);
+            conversation.HasData(new { Id = ConversationDTO.GeneralId, Name = "Geral", Kind = ConversationKind.Public });
+
+            var member = modelBuilder.Entity<ChatConversationMember>();
+            member.HasKey(m => new { m.ConversationId, m.UserId });
+            member.HasOne(m => m.User).WithMany().HasForeignKey(m => m.UserId);
+
+            var message = modelBuilder.Entity<ChatMessage>();
+            message.HasIndex(m => new { m.ConversationId, m.Id });
+            message.Property(m => m.ConversationId).HasDefaultValue(ConversationDTO.GeneralId);
+            message.HasMany(m => m.Mentions).WithOne().HasForeignKey(m => m.MessageId);
+
+            var mention = modelBuilder.Entity<ChatMessageMention>();
+            mention.HasKey(m => new { m.MessageId, m.UserId });
+            mention.HasOne<ApplicationUser>().WithMany().HasForeignKey(m => m.UserId);
         }
 
         private static void ConfigureRefreshToken(ModelBuilder modelBuilder)

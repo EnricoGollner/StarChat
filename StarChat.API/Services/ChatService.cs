@@ -21,7 +21,8 @@ namespace StarChat.API.Services
             List<IFormFile> files,
             CancellationToken cancellationToken,
             bool isSticker = false,
-            long? replyToMessageId = null)
+            long? replyToMessageId = null,
+            long conversationId = ConversationDTO.GeneralId)
         {
             // Chaves que chegaram ao storage; preenchida pelos uploads em paralelo.
             var uploadedS3Keys = new ConcurrentQueue<string>();
@@ -33,7 +34,7 @@ namespace StarChat.API.Services
                 if (replyToMessageId.HasValue)
                 {
                     replyTo = await context.ChatMessages.AsNoTracking()
-                        .Where(m => m.Id == replyToMessageId)
+                        .Where(m => m.Id == replyToMessageId && m.ConversationId == conversationId)
                         .Select(m => new ChatMessageReferenceDTO(m.Id, m.UserId,
                             m.User!.DisplayName ?? ChatMessageResponseDTO.DeletedUserDisplayName,
                             m.Content, m.IsSticker, m.Attachments.Count,
@@ -62,12 +63,14 @@ namespace StarChat.API.Services
 
                 ChatMessage message = new()
                 {
+                    ConversationId = conversationId,
                     UserId = userId,
                     Content = textMessage,
                     IsSticker = isSticker,
                     ReplyToMessageId = replyToMessageId,
                     SentAt = DateTime.UtcNow,
                     Attachments = attachments.ToList(),
+                    Mentions = await ResolveMentions(textMessage, userId, conversationId, cancellationToken)
                 };
 
                 // Mensagem e anexos são gravados num único SaveChanges, que já é atômico.
@@ -77,6 +80,8 @@ namespace StarChat.API.Services
                 ChatMessageResponseDTO response = new()
                 {
                     Id = message.Id,
+                    ConversationId = conversationId,
+                    MentionedUserIds = message.Mentions.Select(mention => mention.UserId).ToList(),
                     Text = message.Content,
                     IsSticker = message.IsSticker,
                     ReplyTo = replyTo,
@@ -119,7 +124,8 @@ namespace StarChat.API.Services
             string userId,
             long stickerId,
             long? replyToMessageId,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            long conversationId = ConversationDTO.GeneralId)
         {
             string? copiedStorageKey = null;
             try
@@ -135,7 +141,7 @@ namespace StarChat.API.Services
                 if (replyToMessageId.HasValue)
                 {
                     replyTo = await context.ChatMessages.AsNoTracking()
-                        .Where(m => m.Id == replyToMessageId)
+                        .Where(m => m.Id == replyToMessageId && m.ConversationId == conversationId)
                         .Select(m => new ChatMessageReferenceDTO(m.Id, m.UserId,
                             m.User!.DisplayName ?? ChatMessageResponseDTO.DeletedUserDisplayName,
                             m.Content, m.IsSticker, m.Attachments.Count,
@@ -169,6 +175,7 @@ namespace StarChat.API.Services
 
                 ChatMessage message = new()
                 {
+                    ConversationId = conversationId,
                     UserId = userId,
                     Content = null,
                     IsSticker = true,
@@ -183,6 +190,7 @@ namespace StarChat.API.Services
                 ChatMessageResponseDTO response = new()
                 {
                     Id = message.Id,
+                    ConversationId = conversationId,
                     Text = message.Content,
                     IsSticker = message.IsSticker,
                     ReplyTo = replyTo,
@@ -310,12 +318,12 @@ namespace StarChat.API.Services
         /// Retorna até <paramref name="limit"/> mensagens anteriores a <paramref name="beforeId"/> (ou as mais recentes),
         /// em ordem cronológica crescente.
         /// </summary>
-        public async Task<IEnumerable<ChatMessageResponseDTO>> GetMessages(long? beforeId, int limit, CancellationToken cancellationToken)
+        public async Task<IEnumerable<ChatMessageResponseDTO>> GetMessages(long? beforeId, int limit, CancellationToken cancellationToken, long conversationId = ConversationDTO.GeneralId)
         {
             var page = await ToResponse(context
                 .ChatMessages
                 .AsNoTracking()
-                .Where(m => beforeId == null || m.Id < beforeId)
+                .Where(m => m.ConversationId == conversationId && (beforeId == null || m.Id < beforeId))
                 .OrderByDescending(m => m.Id)
                 .Take(limit))
                 .ToListAsync(cancellationToken);
@@ -328,12 +336,12 @@ namespace StarChat.API.Services
         /// Retorna até <paramref name="limit"/> mensagens posteriores a <paramref name="afterId"/>, em ordem cronológica crescente.
         /// Usado para recuperar o que chegou enquanto o cliente estava desconectado.
         /// </summary>
-        public async Task<IEnumerable<ChatMessageResponseDTO>> GetMessagesAfter(long afterId, int limit, CancellationToken cancellationToken)
+        public async Task<IEnumerable<ChatMessageResponseDTO>> GetMessagesAfter(long afterId, int limit, CancellationToken cancellationToken, long conversationId = ConversationDTO.GeneralId)
         {
             return await ToResponse(context
                 .ChatMessages
                 .AsNoTracking()
-                .Where(m => m.Id > afterId)
+                .Where(m => m.ConversationId == conversationId && m.Id > afterId)
                 .OrderBy(m => m.Id)
                 .Take(limit))
                 .ToListAsync(cancellationToken);
@@ -345,6 +353,9 @@ namespace StarChat.API.Services
                 .Select(m => new ChatMessageResponseDTO
                 {
                     Id = m.Id,
+                    ConversationId = m.ConversationId,
+                    PinnedAt = m.PinnedAt,
+                    MentionedUserIds = m.Mentions.Select(mention => mention.UserId).ToList(),
                     Text = m.Content,
                     IsSticker = m.IsSticker,
                     ReplyTo = m.ReplyToMessage == null ? null : new ChatMessageReferenceDTO(
@@ -373,7 +384,7 @@ namespace StarChat.API.Services
                 });
         }
 
-        public async Task<ChatMessage?> GetMessageById(long? id, CancellationToken cancellationToken)
+        public async Task<ChatMessage?> GetMessageById(long? id, CancellationToken cancellationToken, long conversationId = ConversationDTO.GeneralId)
         {
             if (id == null) return null;
 
@@ -381,13 +392,14 @@ namespace StarChat.API.Services
                 .AsNoTracking()
                 .Include(m => m.Attachments)
                 .Include(m => m.User)
-                .FirstOrDefaultAsync(m => m.Id == id, cancellationToken);
+                .FirstOrDefaultAsync(m => m.Id == id && m.ConversationId == conversationId, cancellationToken);
         }
 
         /// <summary>Gera a URL pré-assinada somente para chaves que pertencem a um anexo existente.</summary>
-        public async Task<Result<PressignedURL>> GetPressignedURL(string attachmentKey, CancellationToken cancellationToken)
+        public async Task<Result<PressignedURL>> GetPressignedURL(string attachmentKey, CancellationToken cancellationToken, long conversationId = ConversationDTO.GeneralId)
         {
-            if (!await context.ChatAttachments.AsNoTracking().AnyAsync(a => a.StorageKey == attachmentKey, cancellationToken))
+            if (!await context.ChatAttachments.AsNoTracking().AnyAsync(a => a.StorageKey == attachmentKey
+                && a.ChatMessage.ConversationId == conversationId, cancellationToken))
                 return Result<PressignedURL>.Fail(AttachmentNotFoundMessage);
 
             try
@@ -446,10 +458,11 @@ namespace StarChat.API.Services
             {
                 var allS3Keys = await context.ChatAttachments
                     .AsNoTracking()
+                    .Where(a => a.ChatMessage.ConversationId == ConversationDTO.GeneralId)
                     .Select(a => a.StorageKey)
                     .ToListAsync(cancellationToken);
 
-                await context.ChatMessages.ExecuteDeleteAsync(cancellationToken);
+                await context.ChatMessages.Where(m => m.ConversationId == ConversationDTO.GeneralId).ExecuteDeleteAsync(cancellationToken);
 
                 await transaction.CommitAsync(cancellationToken);
 

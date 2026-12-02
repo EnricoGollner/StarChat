@@ -1,4 +1,5 @@
 @inject StarChat.Blazor.Services.ChatService ChatService
+@using StarChat.Core.Data.DTOs.Chat
 
 <MudDialog>
     <DialogContent>
@@ -24,6 +25,8 @@
 
     [Parameter]
     public long MessageId { get; set; }
+    [Parameter]
+    public long ConversationId { get; set; } = ConversationDTO.GeneralId;
 
     [Parameter]
     public string CurrentText { get; set; } = string.Empty;
@@ -45,7 +48,7 @@
         _error = null;
         try
         {
-            var result = await ChatService.EditMessageAsync(MessageId, _text.Trim());
+            var result = await ChatService.EditMessageAsync(MessageId, _text.Trim(), ConversationId);
             if (result.Success)
                 Dialog.Close(DialogResult.Ok(true));
             else

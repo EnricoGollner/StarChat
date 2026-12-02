@@ -121,7 +121,10 @@ Alternativa na máquina do Docker: `docker compose cp starchat.proxy:/data/caddy
 
 - **Cadastro/login:** senha com no mínimo 8 caracteres, com letra minúscula e número. Após 5 tentativas erradas o
   login fica bloqueado por 5 minutos.
-- **Mensagens:** chegam ao vivo para todos. O histórico é paginado (50 por vez) com o botão "Carregar mensagens anteriores".
+- **Mensagens:** chegam ao vivo para os participantes da conversa. O histórico é paginado (50 por vez) com o botão "Carregar mensagens anteriores".
+- **Conversas:** o histórico anterior fica na sala **Geral**. Use **Sala** para criar uma sala pública ou restrita. Em uma sala restrita, quem a criou pode adicionar ou remover pessoas em **Participantes**. Use **Direta** para conversar em particular com uma pessoa.
+- **Menções e não lidas:** use **@** no campo de mensagem para escolher alguém da conversa. A lista de conversas mostra os contadores e os atalhos **Ir para não lidas** e **Ir para menção** abrem a mensagem no histórico.
+- **Fixadas e galeria:** use o alfinete para destacar uma mensagem quando tiver permissão. Na barra da conversa, **Fixadas** reúne os destaques e **Galeria** reúne mídias, arquivos e links com atalhos para as mensagens de origem.
 - **Busca:** use **Buscar** para pesquisar mensagens e nomes de arquivos. Filtre por autor, período ou tipo de anexo e abra um resultado para ver a mensagem no contexto.
 - **Respostas:** clique na citação para ir à mensagem original. Use **Voltar às mensagens recentes** para retomar a conversa atual.
 - **Edição e reações:** use o lápis para corrigir o texto de uma mensagem sua. Abra **Reagir** para escolher um emoji e clique em uma reação sua para removê-la.
@@ -146,7 +149,7 @@ Alternativa na máquina do Docker: `docker compose cp starchat.proxy:/data/caddy
 
 ## Administrador
 
-O administrador pode **apagar todo o chat** (mensagens e anexos) pelo botão "Apagar chat" no topo da tela, que pede confirmação.
+O administrador pode apagar o histórico e os anexos da sala **Geral** pelo botão **Apagar Geral**, que pede confirmação.
 
 - O **administrador principal** é definido no `.env` por `ADMIN_USERNAME` e `ADMIN_PASSWORD`; o usuário é criado quando a API sobe.
 - Essas duas variáveis **só valem no primeiro boot**, enquanto ainda não existe administrador principal. Depois disso ele é
@@ -242,7 +245,7 @@ Os dados ficam em volumes do Docker: `pg_data` (banco), `storage_data` (anexos),
 - Anexos validados no servidor; SVG com scripts, `javascript:` ou eventos `on*` é recusado.
 - Downloads usam URLs pré-assinadas e temporárias do storage.
 - Login com bloqueio por tentativas, senha forte e limite de requisições em login, cadastro e renovação.
-- Apagar todo o chat exige o papel `Admin` (`DELETE /api/v1/chat`).
+- Apagar o histórico da sala Geral exige o papel `Admin` (`DELETE /api/v1/chat`).
 - O projeto é pensado para uma **rede local confiável**. Para expor na internet seria preciso um domínio com
   certificado público e uma revisão de segurança própria.
 

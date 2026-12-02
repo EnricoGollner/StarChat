@@ -6,6 +6,9 @@ namespace StarChat.Blazor.Data.Entity
     public class ChatMessage
     {
         public long Id { get; set; }
+        public long ConversationId { get; set; } = ConversationDTO.GeneralId;
+        public DateTime? PinnedAt { get; set; }
+        public List<string> MentionedUserIds { get; set; } = [];
 
         [MaxLength(1000)]
         public string? Text { get; set; }

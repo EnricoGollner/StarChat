@@ -60,6 +60,88 @@ namespace StarChat.Tests.Services
             new FormFile(new MemoryStream(content), 0, content.Length, "file", name) { Headers = new HeaderDictionary(), ContentType = type };
 
         [Fact]
+        public async Task Sala_restrita_isola_busca_citacoes_e_anexos_ao_remover_participante()
+        {
+            _context.Users.AddRange(new ApplicationUser { Id = "u2", DisplayName = "Bia Lima" },
+                new ApplicationUser { Id = "u3", DisplayName = "Caio" });
+            await _context.SaveChangesAsync();
+            var conversations = new ConversationService(_context);
+            long room = (await conversations.CreateRoom("u1", new("Equipe", true, ["u2"]), default))!.Value;
+
+            Assert.True(await conversations.CanAccess(room, "u2", default));
+            Assert.False(await conversations.CanAccess(room, "u3", default));
+            var privateMessage = await _service.SaveMessage("u1", "Plano", [File("privado.txt", "text/plain", [65])],
+                default, conversationId: room);
+            Assert.True(privateMessage.Success);
+            var original = privateMessage.Data!;
+            Assert.Empty((await _service.SearchMessages(new() { Text = "Plano" }, default)).Messages);
+            Assert.Single((await _service.SearchMessages(new() { Text = "Plano" }, default, room)).Messages);
+            Assert.Null(await _service.GetMessageById(original.Id, default));
+            Assert.False((await _service.SaveMessage("u1", "Citação", [], default, replyToMessageId: original.Id)).Success);
+            string key = Assert.Single(original.Attachments).StorageKey;
+            Assert.False((await _service.GetPressignedURL(key, default)).Success);
+            Assert.True((await _service.GetPressignedURL(key, default, room)).Success);
+
+            Assert.False(await conversations.ModifyMember(room, "u2", new("u3", true), default));
+            Assert.True(await conversations.ModifyMember(room, "u1", new("u2", false), default));
+            Assert.False(await conversations.MarkRead(room, "u2", original.Id, default));
+            Assert.False(await conversations.CanAccess(room, "u2", default));
+            await _service.DeleteAllMessages(default);
+            Assert.NotNull(await _service.GetMessageById(original.Id, default, room));
+        }
+
+        [Fact]
+        public async Task Conversa_direta_reutiliza_o_par_e_mantem_cursor_e_mencoes_por_pessoa()
+        {
+            _context.Users.AddRange(new ApplicationUser { Id = "u2", DisplayName = "Bia Lima" },
+                new ApplicationUser { Id = "u3", DisplayName = "Caio" });
+            await _context.SaveChangesAsync();
+            var conversations = new ConversationService(_context);
+            long id = (await conversations.StartDirect("u1", "u2", default))!.Value;
+            Assert.Equal(id, await conversations.StartDirect("u2", "u1", default));
+
+            var first = (await _service.SaveMessage("u1", "Oi @[Bia Lima] e @Caio", [], default, conversationId: id)).Data!;
+            var second = (await _service.SaveMessage("u1", "Anexo em breve", [], default, conversationId: id)).Data!;
+            Assert.Equal("u2", Assert.Single(first.MentionedUserIds));
+            var unread = Assert.Single(await conversations.List("u2", false, default), c => c.Id == id);
+            Assert.Equal(2, unread.UnreadCount);
+            Assert.Equal(1, unread.MentionCount);
+            Assert.Equal(first.Id, unread.FirstUnreadMessageId);
+            Assert.Equal(first.Id, unread.FirstMentionMessageId);
+            Assert.DoesNotContain(await conversations.List("u3", true, default), c => c.Id == id);
+
+            Assert.True(await conversations.MarkRead(id, "u2", second.Id, default));
+            Assert.True(await conversations.MarkRead(id, "u2", first.Id, default));
+            Assert.False(await conversations.MarkRead(ConversationDTO.GeneralId, "u2", second.Id, default));
+            var read = Assert.Single(await conversations.List("u2", false, default), c => c.Id == id);
+            Assert.Equal(0, read.UnreadCount);
+            Assert.Equal(second.Id, read.LastReadMessageId);
+        }
+
+        [Fact]
+        public async Task Fixadas_e_galeria_respeitam_conversa_e_tipo_de_conteudo()
+        {
+            _context.Users.Add(new ApplicationUser { Id = "u2", DisplayName = "Bia Lima" });
+            await _context.SaveChangesAsync();
+            var conversations = new ConversationService(_context);
+            long room = (await conversations.CreateRoom("u1", new("Equipe", false, null), default))!.Value;
+            var sent = await _service.SaveMessage("u1", "Veja https://example.com/guia.", [File("guia.txt", "text/plain", [65])],
+                default, conversationId: room);
+            Assert.True(sent.Success);
+            long messageId = sent.Data!.Id;
+            Assert.Equal(0, await _service.SetPin(room, messageId, "u2", false, true, default));
+            Assert.Equal(1, await _service.SetPin(room, messageId, "u1", false, true, default));
+            Assert.NotNull(Assert.Single(await _service.GetPins(room, null, default)).PinnedAt);
+            Assert.Empty(await _service.GetPins(ConversationDTO.GeneralId, null, default));
+            var links = await _service.GetGallery(room, ConversationGalleryKind.Links, null, default);
+            Assert.Equal("https://example.com/guia", Assert.Single(Assert.Single(links.Entries).Links));
+            var files = await _service.GetGallery(room, ConversationGalleryKind.Files, null, default);
+            Assert.Equal("guia.txt", Assert.Single(Assert.Single(files.Entries).Attachments).Name);
+            Assert.Empty((await _service.GetGallery(room, ConversationGalleryKind.Media, null, default)).Entries);
+            Assert.Empty((await _service.GetGallery(ConversationDTO.GeneralId, ConversationGalleryKind.Files, null, default)).Entries);
+        }
+
+        [Fact]
         public async Task SearchMessages_combina_filtros_e_pagina_sem_repetir_resultados()
         {
             DateTime sentAt = DateTime.UtcNow;

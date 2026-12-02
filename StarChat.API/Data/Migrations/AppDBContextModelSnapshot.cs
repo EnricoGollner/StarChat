@@ -154,6 +154,64 @@ namespace StarChat.API.Migrations
                     b.ToTable("AspNetUserTokens", (string)null);
                 });
 
+            modelBuilder.Entity("StarChat.API.Data.Entities.Chat.ChatConversation", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("DirectKey")
+                        .HasColumnType("text");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<string>("OwnerId")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DirectKey")
+                        .IsUnique();
+
+                    b.HasIndex("OwnerId");
+
+                    b.ToTable("ChatConversations");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1L,
+                            Kind = 0,
+                            Name = "Geral"
+                        });
+                });
+
+            modelBuilder.Entity("StarChat.API.Data.Entities.Chat.ChatConversationMember", b =>
+                {
+                    b.Property<long>("ConversationId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("UserId")
+                        .HasColumnType("text");
+
+                    b.Property<long>("LastReadMessageId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("ConversationId", "UserId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("ChatConversationMembers");
+                });
+
             modelBuilder.Entity("StarChat.API.Data.Entities.Chat.ChatMessage", b =>
                 {
                     b.Property<long>("Id")
@@ -166,11 +224,19 @@ namespace StarChat.API.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
 
+                    b.Property<long>("ConversationId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(1L);
+
                     b.Property<DateTime?>("EditedAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<bool>("IsSticker")
                         .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("PinnedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<long?>("ReplyToMessageId")
                         .HasColumnType("bigint");
@@ -191,6 +257,8 @@ namespace StarChat.API.Migrations
                     b.HasIndex("SentAt");
 
                     b.HasIndex("UserId");
+
+                    b.HasIndex("ConversationId", "Id");
 
                     b.ToTable("ChatMessages", (string)null);
                 });
@@ -239,6 +307,21 @@ namespace StarChat.API.Migrations
                     b.HasIndex("ChatMessageId");
 
                     b.ToTable("ChatAttachments", (string)null);
+                });
+
+            modelBuilder.Entity("StarChat.API.Data.Entities.Chat.ChatMessageMention", b =>
+                {
+                    b.Property<long>("MessageId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("UserId")
+                        .HasColumnType("text");
+
+                    b.HasKey("MessageId", "UserId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("ChatMessageMentions");
                 });
 
             modelBuilder.Entity("StarChat.API.Data.Entities.Chat.ChatMessageReaction", b =>
@@ -516,8 +599,39 @@ namespace StarChat.API.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("StarChat.API.Data.Entities.Chat.ChatConversation", b =>
+                {
+                    b.HasOne("StarChat.Data.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerId")
+                        .OnDelete(DeleteBehavior.SetNull);
+                });
+
+            modelBuilder.Entity("StarChat.API.Data.Entities.Chat.ChatConversationMember", b =>
+                {
+                    b.HasOne("StarChat.API.Data.Entities.Chat.ChatConversation", null)
+                        .WithMany("Members")
+                        .HasForeignKey("ConversationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("StarChat.Data.ApplicationUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("StarChat.API.Data.Entities.Chat.ChatMessage", b =>
                 {
+                    b.HasOne("StarChat.API.Data.Entities.Chat.ChatConversation", "Conversation")
+                        .WithMany("Messages")
+                        .HasForeignKey("ConversationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
                     b.HasOne("StarChat.API.Data.Entities.Chat.ChatMessage", "ReplyToMessage")
                         .WithMany()
                         .HasForeignKey("ReplyToMessageId")
@@ -527,6 +641,8 @@ namespace StarChat.API.Migrations
                         .WithMany("Messages")
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Conversation");
 
                     b.Navigation("ReplyToMessage");
 
@@ -542,6 +658,21 @@ namespace StarChat.API.Migrations
                         .IsRequired();
 
                     b.Navigation("ChatMessage");
+                });
+
+            modelBuilder.Entity("StarChat.API.Data.Entities.Chat.ChatMessageMention", b =>
+                {
+                    b.HasOne("StarChat.API.Data.Entities.Chat.ChatMessage", null)
+                        .WithMany("Mentions")
+                        .HasForeignKey("MessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("StarChat.Data.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("StarChat.API.Data.Entities.Chat.ChatMessageReaction", b =>
@@ -592,9 +723,18 @@ namespace StarChat.API.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("StarChat.API.Data.Entities.Chat.ChatConversation", b =>
+                {
+                    b.Navigation("Members");
+
+                    b.Navigation("Messages");
+                });
+
             modelBuilder.Entity("StarChat.API.Data.Entities.Chat.ChatMessage", b =>
                 {
                     b.Navigation("Attachments");
+
+                    b.Navigation("Mentions");
 
                     b.Navigation("Reactions");
                 });

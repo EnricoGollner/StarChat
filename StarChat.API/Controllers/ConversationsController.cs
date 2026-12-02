@@ -1,0 +1,80 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using StarChat.API.Services;
+using StarChat.API.Services.Interfaces;
+using StarChat.Core;
+using StarChat.Core.Data.DTOs;
+using StarChat.Core.Data.DTOs.Chat;
+using System.Security.Claims;
+
+namespace StarChat.API.Controllers;
+
+[Authorize]
+[ApiController]
+[Route("api/v1/conversations")]
+public sealed class ConversationsController(ConversationService conversations, IChatService chat) : ControllerBase
+{
+    private string UserId => User.FindFirstValue(ClaimTypes.NameIdentifier)!;
+    private bool IsAdmin => User.IsInRole(AppRoles.Admin);
+
+    [HttpGet]
+    public async Task<ActionResult<APIResponse<List<ConversationDTO>>>> List(CancellationToken cancellationToken) =>
+        APIResponse<List<ConversationDTO>>.Success(await conversations.List(UserId, IsAdmin, cancellationToken));
+
+    [HttpGet("people")]
+    public async Task<ActionResult<APIResponse<List<ConversationUserDTO>>>> People(CancellationToken cancellationToken) =>
+        APIResponse<List<ConversationUserDTO>>.Success(await conversations.Directory(UserId, null, cancellationToken));
+
+    [HttpGet("{id:long:min(1)}/people")]
+    public async Task<ActionResult<APIResponse<List<ConversationUserDTO>>>> PeopleInConversation(long id, CancellationToken cancellationToken)
+    {
+        if (!await conversations.CanAccess(id, UserId, cancellationToken))
+            return NotFound();
+        return APIResponse<List<ConversationUserDTO>>.Success(await conversations.Directory(UserId, id, cancellationToken));
+    }
+
+    [HttpPost("rooms")]
+    public async Task<ActionResult<APIResponse<long>>> CreateRoom(CreateRoomDTO request, CancellationToken cancellationToken)
+    {
+        var id = await conversations.CreateRoom(UserId, request, cancellationToken);
+        return id is { } room ? StatusCode(StatusCodes.Status201Created, APIResponse<long>.Success(room))
+            : BadRequest(APIResponse<object>.Fail("Confira o nome da sala e os participantes selecionados."));
+    }
+
+    [HttpPost("direct")]
+    public async Task<ActionResult<APIResponse<long>>> StartDirect(StartDirectDTO request, CancellationToken cancellationToken)
+    {
+        var id = await conversations.StartDirect(UserId, request.UserId, cancellationToken);
+        return id is { } conversation ? Ok(APIResponse<long>.Success(conversation))
+            : BadRequest(APIResponse<object>.Fail("Não foi possível iniciar a conversa com esta pessoa."));
+    }
+
+    [HttpPut("{id:long:min(1)}/members")]
+    public async Task<IActionResult> SetMember(long id, UpdateRoomMemberDTO request, CancellationToken cancellationToken) =>
+        await conversations.ModifyMember(id, UserId, request, cancellationToken) ? NoContent() : NotFound();
+
+    [HttpPut("{id:long:min(1)}/read")]
+    public async Task<IActionResult> MarkRead(long id, ReadConversationDTO request, CancellationToken cancellationToken) =>
+        await conversations.MarkRead(id, UserId, request.MessageId, cancellationToken) ? NoContent() : NotFound();
+
+    [HttpGet("{id:long:min(1)}/pins")]
+    public async Task<ActionResult<APIResponse<List<ChatMessageResponseDTO>>>> Pins(long id, [FromQuery] long? before, CancellationToken cancellationToken)
+    {
+        if (!await conversations.CanAccess(id, UserId, cancellationToken))
+            return NotFound();
+        return APIResponse<List<ChatMessageResponseDTO>>.Success(await chat.GetPins(id, before, cancellationToken));
+    }
+
+    [HttpPut("{id:long:min(1)}/pins/{messageId:long:min(1)}")]
+    public async Task<IActionResult> SetPin(long id, long messageId, SetPinDTO request, CancellationToken cancellationToken) =>
+        await chat.SetPin(id, messageId, UserId, IsAdmin, request.Pinned, cancellationToken) > 0 ? NoContent() : NotFound();
+
+    [HttpGet("{id:long:min(1)}/gallery")]
+    public async Task<ActionResult<APIResponse<ConversationGalleryPageDTO>>> Gallery(long id, [FromQuery] ConversationGalleryKind kind,
+        [FromQuery] long? before, CancellationToken cancellationToken)
+    {
+        if (!await conversations.CanAccess(id, UserId, cancellationToken))
+            return NotFound();
+        return APIResponse<ConversationGalleryPageDTO>.Success(await chat.GetGallery(id, kind, before, cancellationToken));
+    }
+}

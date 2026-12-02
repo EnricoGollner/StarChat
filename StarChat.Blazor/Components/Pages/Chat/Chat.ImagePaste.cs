@@ -143,7 +143,8 @@ namespace StarChat.Blazor.Components.Pages.Chat
 
         private async Task ReleaseRemovedImagePreviewsAsync()
         {
-            var removed = _pastedImagePreviews.Keys.Where(file => !selectedFiles.Contains(file)).ToArray();
+            var retainedFiles = selectedFiles.Concat(_conversationDrafts.Values.SelectMany(draft => draft.Files)).ToHashSet();
+            var removed = _pastedImagePreviews.Keys.Where(file => !retainedFiles.Contains(file)).ToArray();
             if (removed.Length == 0) return;
 
             string[] previews = removed.Select(file => _pastedImagePreviews[file]).ToArray();

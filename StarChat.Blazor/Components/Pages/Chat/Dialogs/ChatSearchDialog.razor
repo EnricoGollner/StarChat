@@ -76,6 +76,8 @@
 
     [Parameter]
     public TimeZoneInfo? UserTimeZone { get; set; }
+    [Parameter]
+    public long ConversationId { get; set; } = ConversationDTO.GeneralId;
 
     private static readonly System.Globalization.CultureInfo PtBr = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
     private string? _text;
@@ -121,7 +123,7 @@
         _error = null;
         try
         {
-            var result = await ChatService.SearchMessagesAsync(_query);
+            var result = await ChatService.SearchMessagesAsync(_query, ConversationId);
             if (!result.Success)
             {
                 _error = result.Errors[0];

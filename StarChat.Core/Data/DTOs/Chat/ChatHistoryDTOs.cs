@@ -23,6 +23,9 @@ namespace StarChat.Core.Data.DTOs.Chat
     public sealed record EditChatMessageDTO([Required, StringLength(1000)] string Text);
     public sealed record SetChatReactionDTO([Required] string Emoji, bool Active);
     public sealed record ChatReactionDTO(string Emoji, string UserId);
-    public sealed record ChatMessageUpdateDTO(long Id, string? Text, DateTime? EditedAt, long Revision, List<ChatReactionDTO> Reactions);
+    public sealed record ChatMessageUpdateDTO(long Id, string? Text, DateTime? EditedAt, long Revision, List<ChatReactionDTO> Reactions)
+    {
+        public List<string> MentionedUserIds { get; init; } = [];
+    }
 
 }

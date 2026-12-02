@@ -1,0 +1,141 @@
+@using StarChat.Blazor.Data.Entity
+@using StarChat.Core.Data.DTOs.Chat
+@inject StarChat.Blazor.Services.ChatService ChatService
+
+<MudDialog>
+    <DialogContent>
+        @if (!Pins)
+        {
+            <div class="d-flex flex-wrap gap-2 mb-3" role="group" aria-label="Tipo de conteúdo">
+                @foreach (var filter in Filters)
+                {
+                    <MudButton Size="Size.Small" OnClick="() => SelectAsync(filter.Kind)" Disabled="_loading"
+                               Variant="@(_kind == filter.Kind ? Variant.Filled : Variant.Outlined)"
+                               Color="Color.Primary" aria-pressed="@(_kind == filter.Kind ? "true" : "false")">@filter.Label</MudButton>
+                }
+            </div>
+        }
+        @if (_error != null)
+        {
+            <MudAlert Severity="Severity.Error">@_error</MudAlert>
+        }
+        @if (_loading)
+        {
+            <MudProgressLinear Indeterminate="true" aria-label="Carregando conteúdo" />
+        }
+        else if (_error == null && _pins.Count == 0 && _entries.Count == 0)
+        {
+            <MudText Typo="Typo.body2">@(Pins ? "Nenhuma mensagem fixada." : "Nada compartilhado nesta categoria.")</MudText>
+        }
+        @foreach (var message in _pins)
+        {
+            <div class="conversation-entry" @key="message.Id">
+                <strong>@message.DisplayName</strong>
+                <span class="conversation-entry-text">@(message.Text ?? (message.IsSticker ? "Figurinha" : "Mensagem com anexo"))</span>
+                <div class="d-flex flex-wrap gap-2">
+                    <MudButton Size="Size.Small" OnClick="() => OpenMessage(message.Id)">Ver mensagem</MudButton>
+                    @if (CanPin)
+                    {
+                        <MudButton Size="Size.Small" Disabled="_loading" OnClick="() => UnpinAsync(message.Id)">Desafixar</MudButton>
+                    }
+                </div>
+            </div>
+        }
+        @foreach (var entry in _entries)
+        {
+            <div class="conversation-entry" @key="entry.MessageId">
+                <strong>@entry.DisplayName</strong>
+                <div class="conversation-gallery-items">
+                    @foreach (var file in entry.Attachments)
+                    {
+                        var attachment = ChatService.ToChatAttachment(file, ConversationId);
+                        <button class="conversation-gallery-file" type="button" @onclick="() => OpenAttachment.InvokeAsync(attachment)">
+                            @if (file.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+                            {
+                                <img src="@attachment.PresignedURL.URL" alt="" loading="lazy" />
+                            }
+                            <span>@file.Name</span>
+                        </button>
+                    }
+                    @foreach (var link in entry.Links)
+                    {
+                        <a href="@link" target="_blank" rel="noopener noreferrer">@link</a>
+                    }
+                </div>
+                <MudButton Size="Size.Small" OnClick="() => OpenMessage(entry.MessageId)">Ver mensagem</MudButton>
+            </div>
+        }
+        @if (_nextBefore != null || _error != null)
+        {
+            <MudButton Size="Size.Small" Disabled="_loading" OnClick="LoadAsync">@(_error != null ? "Tentar novamente" : "Carregar mais")</MudButton>
+        }
+    </DialogContent>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = null!;
+    [Parameter] public long ConversationId { get; set; }
+    [Parameter] public bool Pins { get; set; }
+    [Parameter] public bool CanPin { get; set; }
+    [Parameter] public EventCallback<ChatMessageAttachment> OpenAttachment { get; set; }
+
+    private static readonly (ConversationGalleryKind Kind, string Label)[] Filters =
+        [(ConversationGalleryKind.Media, "Mídias"), (ConversationGalleryKind.Files, "Arquivos"), (ConversationGalleryKind.Links, "Links")];
+    private readonly List<ChatMessage> _pins = [];
+    private readonly List<ConversationGalleryEntryDTO> _entries = [];
+    private ConversationGalleryKind _kind;
+    private long? _nextBefore;
+    private bool _loading;
+    private string? _error;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+    private void OpenMessage(long id) => Dialog.Close(DialogResult.Ok(id));
+
+    private async Task SelectAsync(ConversationGalleryKind kind)
+    {
+        if (_kind == kind || _loading) return;
+        _kind = kind;
+        _entries.Clear();
+        _nextBefore = null;
+        await LoadAsync();
+    }
+
+    private async Task UnpinAsync(long id)
+    {
+        _loading = true;
+        try
+        {
+            var result = await ChatService.SetPinAsync(ConversationId, id, false);
+            if (result.Success)
+                _pins.RemoveAll(message => message.Id == id);
+            else
+                _error = result.Errors[0];
+        }
+        finally { _loading = false; }
+    }
+
+    private async Task LoadAsync()
+    {
+        if (_loading) return;
+        _loading = true;
+        _error = null;
+        try
+        {
+            if (Pins)
+            {
+                var result = await ChatService.GetPinsAsync(ConversationId, _nextBefore);
+                if (!result.Success) { _error = result.Errors[0]; return; }
+                var page = result.Data!;
+                _pins.AddRange(page);
+                _nextBefore = page.Count == 25 ? page[^1].Id : null;
+                return;
+            }
+
+            var gallery = await ChatService.GetGalleryAsync(ConversationId, _kind, _nextBefore);
+            if (!gallery.Success) { _error = gallery.Errors[0]; return; }
+            _entries.AddRange(gallery.Data!.Entries);
+            _nextBefore = gallery.Data.NextBefore;
+        }
+        finally { _loading = false; }
+    }
+}

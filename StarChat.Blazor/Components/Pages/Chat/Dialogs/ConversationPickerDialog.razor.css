@@ -1,0 +1,18 @@
+.conversation-people {
+    max-height: 42vh;
+    overflow-y: auto;
+    margin-top: .5rem;
+}
+
+.conversation-person {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem;
+    padding: .4rem 0;
+    border-bottom: 1px solid var(--mud-palette-divider);
+}
+
+.conversation-person span {
+    overflow-wrap: anywhere;
+}

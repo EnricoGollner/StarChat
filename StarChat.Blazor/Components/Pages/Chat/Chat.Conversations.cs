@@ -1,0 +1,299 @@
+using Microsoft.AspNetCore.Components;
+using Microsoft.JSInterop;
+using MudBlazor;
+using StarChat.Blazor.Components.Pages.Chat.Dialogs;
+using StarChat.Blazor.Data.Entity;
+using StarChat.Core.Data.DTOs.Chat;
+
+namespace StarChat.Blazor.Components.Pages.Chat;
+
+public partial class Chat
+{
+    private long _activeConversationId = ConversationDTO.GeneralId;
+    private List<ConversationDTO> _conversations = [];
+    private readonly Dictionary<long, ConversationDraft> _conversationDrafts = [];
+    private readonly HashSet<long> _pendingHistoryRefresh = [];
+    private readonly HashSet<IDialogReference> _conversationDialogs = [];
+    private bool _conversationRefreshPending;
+    private bool _refreshingConversations;
+    private bool _switchingConversation;
+    private bool _conversationListFailed;
+    private bool _focusComposerAfterRender;
+    private long? _firstUnread;
+    private long? _firstMention;
+    private bool _tabVisible;
+    private DotNetObjectReference<Chat>? _visibilityRef;
+    private long _readInFlight;
+    private readonly Dictionary<long, long> _lastRead = [];
+
+    private sealed record ConversationDraft(string Text, List<UploadAttachment> Files, ChatMessage? ReplyTo);
+    private ConversationDTO? ActiveConversation => _conversations.Find(c => c.Id == _activeConversationId);
+    private bool CanSwitchConversation => !_switchingConversation && !_loading && !_recordingAudio && !_pastingImages && !_editingAttachments;
+    private bool CanPinMessage => ActiveConversation?.CanPin ?? (_activeConversationId == ConversationDTO.GeneralId && IsAdmin);
+
+    private void OnConversationChanged(long id, bool reload) => _ = InvokeAsync(async () =>
+    {
+        if (reload) _pendingHistoryRefresh.Add(id);
+        await RefreshConversationsAsync();
+    });
+
+    private void OnConversationRead() => _ = InvokeAsync(RefreshConversationsAsync);
+
+    private async Task RefreshConversationsAsync()
+    {
+        if (!_historyReady || _disposed) return;
+        _conversationRefreshPending = true;
+        if (_refreshingConversations) return;
+
+        _refreshingConversations = true;
+        try
+        {
+            while (_conversationRefreshPending && !_disposed)
+            {
+                _conversationRefreshPending = false;
+                long selected = _activeConversationId;
+                bool reload = _pendingHistoryRefresh.Remove(selected);
+                _pendingHistoryRefresh.Clear();
+                var result = await ChatService.GetConversationsAsync();
+                _conversationListFailed = !result.Success;
+                if (!result.Success)
+                {
+                    if (reload)
+                        await SynchronizeHistoryAsync();
+                    continue;
+                }
+
+                _conversations = result.Data!;
+                foreach (var conversation in _conversations)
+                    _lastRead[conversation.Id] = Math.Max(_lastRead.GetValueOrDefault(conversation.Id), conversation.LastReadMessageId);
+
+                var allowed = _conversations.Select(c => c.Id).ToHashSet();
+                var removed = _conversationDrafts.Keys.Concat(_lastRead.Keys).Where(id => !allowed.Contains(id)).Distinct().ToArray();
+                foreach (long id in removed)
+                {
+                    _conversationDrafts.Remove(id);
+                    _lastRead.Remove(id);
+                }
+                if (removed.Length > 0)
+                    await ReleaseRemovedImagePreviewsAsync();
+
+                if (!allowed.Contains(_activeConversationId) && _activeConversationId != ConversationDTO.GeneralId)
+                {
+                    await SwitchConversationAsync(ConversationDTO.GeneralId, accessRevoked: true);
+                    continue;
+                }
+
+                if (ActiveConversation is { } active)
+                {
+                    _firstUnread ??= active.FirstUnreadMessageId;
+                    _firstMention ??= active.FirstMentionMessageId;
+                }
+                if (reload && selected == _activeConversationId)
+                {
+                    if (_switchingConversation)
+                        _pendingHistoryRefresh.Add(selected);
+                    else
+                        await SynchronizeHistoryAsync();
+                }
+            }
+        }
+        finally
+        {
+            _refreshingConversations = false;
+            if (!_disposed) StateHasChanged();
+        }
+    }
+
+    private async Task SwitchConversationAsync(long id, bool accessRevoked = false)
+    {
+        if (id == _activeConversationId || (!accessRevoked && !CanSwitchConversation))
+            return;
+
+        _switchingConversation = true;
+        long previous = _activeConversationId;
+        int generation = ++_historyGeneration;
+        foreach (var dialog in _conversationDialogs.ToArray())
+            dialog.Close(DialogResult.Cancel());
+
+        if (accessRevoked)
+        {
+            _conversationDrafts.Remove(previous);
+            _lastRead.Remove(previous);
+            Snackbar.Add("Você perdeu o acesso à conversa.", Severity.Info);
+        }
+        else
+            _conversationDrafts[previous] = new(messageInput, selectedFiles, _replyTarget);
+
+        _activeConversationId = id;
+        _firstUnread = ActiveConversation?.FirstUnreadMessageId;
+        _firstMention = ActiveConversation?.FirstMentionMessageId;
+        _conversationDrafts.Remove(id, out var draft);
+        messageInput = draft?.Text ?? string.Empty;
+        selectedFiles = draft?.Files ?? [];
+        _replyTarget = draft?.ReplyTo;
+        Messages = [];
+        _historicalMessages = null;
+        _focusMessageId = _highlightedMessageId = null;
+        _historySyncFailed = false;
+        _historyLowerBound = null;
+        hasMoreMessages = false;
+        BuildChatGroups();
+        StateHasChanged();
+
+        try
+        {
+            await ReleaseRemovedImagePreviewsAsync();
+            var result = await ChatService.GetMessages(await AuthService.GetValidTokenAsync(), conversationId: id);
+            if (generation != _historyGeneration)
+                return;
+
+            if (result.Success)
+            {
+                MergeRecentMessages(result.Data!);
+                SetOlderHistoryCursor(result.Data!, StarChat.Blazor.Services.ChatService.PageSize);
+            }
+            else
+            {
+                _historySyncFailed = true;
+                Snackbar.Add(result.Errors[0], Severity.Error);
+            }
+            BuildChatGroups();
+            await ScrollToBottom();
+        }
+        finally
+        {
+            if (_activeConversationId == id) _switchingConversation = false;
+        }
+        await MarkActiveReadAsync();
+        if (_pendingHistoryRefresh.Contains(id))
+            await RefreshConversationsAsync();
+    }
+
+    private async Task MarkActiveReadAsync()
+    {
+        if (!_historyReady || !_tabVisible || _disposed || _switchingConversation || _historicalMessages != null || Messages.Count == 0)
+            return;
+
+        long conversationId = _activeConversationId;
+        long messageId = Messages.Max(m => m.Id);
+        if (_readInFlight == conversationId || messageId <= _lastRead.GetValueOrDefault(conversationId))
+            return;
+
+        _readInFlight = conversationId;
+        try
+        {
+            var result = await ChatService.MarkConversationReadAsync(conversationId, messageId);
+            if (result.Success)
+                _lastRead[conversationId] = Math.Max(_lastRead.GetValueOrDefault(conversationId), messageId);
+        }
+        finally
+        {
+            if (_readInFlight == conversationId) _readInFlight = 0;
+        }
+        if (conversationId == _activeConversationId && Messages.Any(m => m.Id > messageId))
+            await MarkActiveReadAsync();
+    }
+
+    private async Task WatchConversationVisibilityAsync()
+    {
+        _visibilityRef = DotNetObjectReference.Create(this);
+        try
+        {
+            _tabVisible = await JSRuntime.InvokeAsync<bool>("starChatHistory.watchVisibility", _visibilityRef);
+            await MarkActiveReadAsync();
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or OperationCanceledException) { }
+    }
+
+    [JSInvokable]
+    public Task ConversationVisibilityChanged(bool visible) => InvokeAsync(async () =>
+    {
+        _tabVisible = visible;
+        if (visible) await MarkActiveReadAsync();
+    });
+
+    private async ValueTask DisposeConversationVisibilityAsync()
+    {
+        if (_visibilityRef == null) return;
+        try { await JSRuntime.InvokeVoidAsync("starChatHistory.unwatchVisibility"); }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or OperationCanceledException) { }
+        _visibilityRef.Dispose();
+    }
+
+    private async Task<DialogResult?> TrackConversationDialogAsync(IDialogReference dialog)
+    {
+        _conversationDialogs.Add(dialog);
+        try { return await dialog.Result; }
+        finally { _conversationDialogs.Remove(dialog); }
+    }
+
+    private async Task ShowConversationPickerAsync(ConversationPickerDialog.Purpose purpose)
+    {
+        long current = _activeConversationId;
+        string title = purpose switch
+        {
+            ConversationPickerDialog.Purpose.Room => "Criar sala",
+            ConversationPickerDialog.Purpose.Direct => "Nova conversa direta",
+            ConversationPickerDialog.Purpose.Members => "Participantes da sala",
+            _ => "Mencionar alguém"
+        };
+        var dialog = await DialogService.ShowAsync<ConversationPickerDialog>(title, new DialogParameters
+        {
+            [nameof(ConversationPickerDialog.Mode)] = purpose,
+            [nameof(ConversationPickerDialog.ConversationId)] = current
+        }, new DialogOptions { CloseOnEscapeKey = true, CloseButton = true, FullWidth = true, MaxWidth = MaxWidth.Small });
+
+        var result = await TrackConversationDialogAsync(dialog);
+        if (result is { Canceled: false, Data: long id })
+        {
+            await RefreshConversationsAsync();
+            await SwitchConversationAsync(id);
+        }
+        else if (result is { Canceled: false, Data: string name } && current == _activeConversationId)
+        {
+            string mention = ConversationText.Mention(name);
+            string draft = messageInput.TrimEnd();
+            string updated = draft.EndsWith('@') ? draft[..^1] + mention + " " :
+                (draft.Length == 0 ? "" : draft + " ") + mention + " ";
+            if (updated.Length > MaxMessageLength)
+                Snackbar.Add("A menção excede o limite da mensagem.", Severity.Warning);
+            else
+            {
+                messageInput = updated;
+                _focusComposerAfterRender = true;
+            }
+        }
+    }
+
+    private async Task ShowConversationContentAsync(bool pins)
+    {
+        long id = _activeConversationId;
+        var dialog = await DialogService.ShowAsync<ConversationContentDialog>(pins ? "Mensagens fixadas" : "Galeria da conversa",
+            new DialogParameters
+            {
+                [nameof(ConversationContentDialog.ConversationId)] = id,
+                [nameof(ConversationContentDialog.Pins)] = pins,
+                [nameof(ConversationContentDialog.CanPin)] = CanPinMessage,
+                [nameof(ConversationContentDialog.OpenAttachment)] = EventCallback.Factory.Create<ChatMessageAttachment>(this, OpenGalleryAttachmentAsync)
+            }, new DialogOptions { CloseOnEscapeKey = true, CloseButton = true, FullWidth = true, MaxWidth = MaxWidth.Medium });
+
+        if (await TrackConversationDialogAsync(dialog) is { Canceled: false, Data: long messageId } && id == _activeConversationId)
+            await OpenMessageAsync(messageId);
+    }
+
+    private Task OpenGalleryAttachmentAsync(ChatMessageAttachment attachment) => OpenFile(attachment);
+
+    private async Task TogglePinAsync(ChatMessage message)
+    {
+        var result = await ChatService.SetPinAsync(message.ConversationId, message.Id, message.PinnedAt == null);
+        if (!result.Success)
+            Snackbar.Add(result.Errors[0], Severity.Error);
+    }
+
+    private async Task OpenUnreadAsync(long id, bool mention)
+    {
+        await OpenMessageAsync(id);
+        if (mention && _firstMention == id) _firstMention = null;
+        if (_firstUnread == id) _firstUnread = null;
+    }
+}

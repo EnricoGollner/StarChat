@@ -47,10 +47,10 @@ else if (_roleBanner == RoleBanner.Demoted)
     </div>
 }
 
-<MudContainer Class="d-flex flex-column justify-center" Style="height: 100vh">
+<MudContainer Class="d-flex flex-column justify-center py-3" Style="min-height: 100vh" MaxWidth="MaxWidth.ExtraLarge">
     <MudContainer Class="d-flex flex-wrap align-center gap-2 mb-4 anim-fade-down">
         <MudImage Src="images/star_chat_logo_0_9_1.png" Height="50" Alt="StarChat" Class="anim-float" />
-        <MudText Typo="Typo.h6" Class="pa-3 border-bottom">Chat Público</MudText>
+        <MudText Typo="Typo.h6" Class="pa-3 border-bottom">StarChat</MudText>
         <MudSpacer />
         <MudButton Variant="Variant.Outlined" Size="Size.Small" StartIcon="@Icons.Material.Filled.Search"
                    OnClick="ShowHistorySearchAsync" Disabled="@(!_historyReady || _openingMessage)">Buscar</MudButton>
@@ -58,14 +58,79 @@ else if (_roleBanner == RoleBanner.Demoted)
         {
             <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" StartIcon="@Icons.Material.Filled.ManageAccounts"
                        OnClick="ShowManageUsersDialog" Class="align-self-center">Usuários</MudButton>
-            <MudButton Variant="Variant.Outlined" Color="Color.Error" Size="Size.Small" StartIcon="@Icons.Material.Filled.DeleteSweep"
-                       OnClick="ClearChat" Class="align-self-center">Apagar chat</MudButton>
+            @if (_activeConversationId == ConversationDTO.GeneralId)
+            {
+                <MudButton Variant="Variant.Outlined" Color="Color.Error" Size="Size.Small" StartIcon="@Icons.Material.Filled.DeleteSweep"
+                           OnClick="ClearChat" Class="align-self-center">Apagar Geral</MudButton>
+            }
         }
     </MudContainer>
 
     <MudGrid>
-        <MudItem xs="12" md="8">
+        <MudItem xs="12" md="3">
+            <nav class="conversation-sidebar" aria-label="Conversas">
+                <MudText Typo="Typo.h6">Conversas</MudText>
+                <div class="d-flex gap-1 flex-wrap">
+                    <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.Add" Disabled="@(!CanSwitchConversation || !IsConnected)"
+                               OnClick="() => ShowConversationPickerAsync(ConversationPickerDialog.Purpose.Room)">Sala</MudButton>
+                    <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.Chat" Disabled="@(!CanSwitchConversation || !IsConnected)"
+                               OnClick="() => ShowConversationPickerAsync(ConversationPickerDialog.Purpose.Direct)">Direta</MudButton>
+                </div>
+                @if (_conversationListFailed)
+                {
+                    <MudButton Size="Size.Small" OnClick="RefreshConversationsAsync">Recarregar conversas</MudButton>
+                }
+                <ul class="conversation-list">
+                    @foreach (var conversation in _conversations)
+                    {
+                        <li @key="conversation.Id">
+                            <button type="button" class="conversation-choice"
+                                    aria-current="@(conversation.Id == _activeConversationId ? "true" : null)"
+                                    disabled="@(!CanSwitchConversation)"
+                                    @onclick="() => SwitchConversationAsync(conversation.Id)">
+                                <MudIcon Size="Size.Small" aria-label="@(conversation.Kind == ConversationKind.Direct ? "Direta" : conversation.Kind == ConversationKind.Restricted ? "Restrita" : "Pública")"
+                                         Icon="@(conversation.Kind == ConversationKind.Direct ? Icons.Material.Filled.Person : conversation.Kind == ConversationKind.Restricted ? Icons.Material.Filled.Lock : Icons.Material.Filled.Tag)" />
+                                <span class="conversation-name">@conversation.Name</span>
+                                @if (conversation.MentionCount > 0)
+                                {
+                                    <span class="conversation-count mention" aria-label="@($"{conversation.MentionCount} {(conversation.MentionCount == 1 ? "menção não lida" : "menções não lidas")}")">@@@conversation.MentionCount</span>
+                                }
+                                @if (conversation.UnreadCount > 0)
+                                {
+                                    <span class="conversation-count" aria-label="@($"{conversation.UnreadCount} {(conversation.UnreadCount == 1 ? "mensagem não lida" : "mensagens não lidas")}")">@conversation.UnreadCount</span>
+                                }
+                            </button>
+                        </li>
+                    }
+                </ul>
+            </nav>
+        </MudItem>
+        <MudItem xs="12" md="6">
+            <div class="conversation-toolbar">
+                <MudText Typo="Typo.h6" Class="conversation-heading">@(ActiveConversation?.Name ?? "Geral")</MudText>
+                <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.PushPin" Disabled="@(_switchingConversation || !IsConnected)"
+                           OnClick="() => ShowConversationContentAsync(true)">Fixadas</MudButton>
+                <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.PermMedia" Disabled="@(_switchingConversation || !IsConnected)"
+                           OnClick="() => ShowConversationContentAsync(false)">Galeria</MudButton>
+                @if (ActiveConversation?.CanManageMembers == true)
+                {
+                    <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.People" Disabled="@_switchingConversation"
+                               OnClick="() => ShowConversationPickerAsync(ConversationPickerDialog.Purpose.Members)">Participantes</MudButton>
+                }
+                @if (_firstUnread is { } firstUnread && _historicalMessages == null)
+                {
+                    <MudButton Size="Size.Small" Disabled="@_openingMessage" OnClick="() => OpenUnreadAsync(firstUnread, false)">Ir para não lidas</MudButton>
+                }
+                @if (_firstMention is { } firstMention && _historicalMessages == null)
+                {
+                    <MudButton Size="Size.Small" Disabled="@_openingMessage" OnClick="() => OpenUnreadAsync(firstMention, true)">Ir para menção</MudButton>
+                }
+            </div>
             <div>
+                @if (_switchingConversation)
+                {
+                    <MudProgressLinear Indeterminate="true" aria-label="Carregando conversa" />
+                }
                 @if (_synchronizingHistory)
                 {
                     <MudText Typo="Typo.caption" role="status">Sincronizando mensagens…</MudText>
@@ -125,6 +190,14 @@ else if (_roleBanner == RoleBanner.Demoted)
                                 <MudChatBubble @key="message.Id" Class="@($"{(message.IsSticker ? "chat-sticker-bubble" : "chat-bubble")} {(isMine ? "anim-msg-mine" : "anim-msg-theirs")}")">
                                     <div class="chat-content @(message.Id == _highlightedMessageId ? "chat-content-highlight" : null)"
                                          id="@MessageElementId(message.Id)" tabindex="-1">
+                                        @if (message.PinnedAt != null)
+                                        {
+                                            <span class="conversation-message-label">Fixada</span>
+                                        }
+                                        @if (message.MentionedUserIds.Contains(currentUser.Id))
+                                        {
+                                            <span class="conversation-message-label">Mencionou você</span>
+                                        }
                                         @if (message.ReplyTo is { } reference)
                                         {
                                             <button type="button" class="chat-reply-quote chat-reply-link" title="Ir para a mensagem citada"
@@ -274,7 +347,7 @@ else if (_roleBanner == RoleBanner.Demoted)
                                         @if (!string.IsNullOrWhiteSpace(message.Text))
                                         {
                                             <div class="chat-text">
-                                                @message.Text
+                                                @ConversationText.DisplayText(message.Text)
                                             </div>
                                         }
 
@@ -326,7 +399,15 @@ else if (_roleBanner == RoleBanner.Demoted)
                                                 {
                                                     <ClipboardButton Image="@messageImages[0]" OnImageError="RenewAttachmentURL" Size="Size.Small" />
                                                 }
-                                                @if (isMine || IsAdmin)
+                                            @if (CanPinMessage)
+                                            {
+                                                <MudIconButton Icon="@Icons.Material.Filled.PushPin" Size="Size.Small"
+                                                               Color="@(message.PinnedAt == null ? Color.Default : Color.Primary)"
+                                                               aria-label="@(message.PinnedAt == null ? "Fixar mensagem" : "Desafixar mensagem")"
+                                                               title="@(message.PinnedAt == null ? "Fixar mensagem" : "Desafixar mensagem")"
+                                                               OnClick="() => TogglePinAsync(message)" />
+                                            }
+                                            @if (isMine || (IsAdmin && ActiveConversation?.Kind != ConversationKind.Direct))
                                                 {
                                                     <MudIconButton Icon="@Icons.Material.Filled.DeleteOutline"
                                                                    Size="Size.Small"
@@ -398,7 +479,7 @@ else if (_roleBanner == RoleBanner.Demoted)
                                       Underline="false"
                                       Margin="Margin.None"
                                       Class="chat-input"
-                                      Disabled="@_recordingAudio"
+                                      Disabled="@(_recordingAudio || _switchingConversation)"
                                       Immediate="true"
                                       OnKeyDown="HandleKeyDown"
                                       MaxLength="@MaxMessageLength" />
@@ -415,7 +496,11 @@ else if (_roleBanner == RoleBanner.Demoted)
                                    Disabled="@(!CanEditAttachments)"
                                    OnClick="ShowUploadAttachmentsDialog" />
 
-                    <AudioRecorderButton Disabled="@(_loading || _pastingImages || _editingAttachments)" CurrentFileCount="@selectedFiles.Count"
+                    <MudIconButton Icon="@Icons.Material.Filled.AlternateEmail" aria-label="Mencionar pessoa" title="Mencionar pessoa"
+                                   Class="composer-btn composer-btn-ghost" Disabled="@(!CanEditAttachments || !IsConnected)"
+                                   OnClick="() => ShowConversationPickerAsync(ConversationPickerDialog.Purpose.Mention)" />
+
+                    <AudioRecorderButton Disabled="@(_switchingConversation || _loading || _pastingImages || _editingAttachments)" CurrentFileCount="@selectedFiles.Count"
                                          OnRecordingChanged="SetRecordingAudio" OnRecorded="OnAudioRecorded" />
 
                     <MudIconButton Icon="@(_loading ? null : Icons.Material.Filled.Send)"
@@ -432,7 +517,7 @@ else if (_roleBanner == RoleBanner.Demoted)
             </div>
         </MudItem>
 
-        <MudItem xs="12" md="4">
+        <MudItem xs="12" md="3">
             <MudPaper Class="pa-3 anim-fade-up anim-delay-1" Elevation="2">
                 <MudText Typo="Typo.h6" Class="mb-3">Usuários Conectados</MudText>
                 @if (ChatService.ConnectedUsers.Any())
