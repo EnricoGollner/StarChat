@@ -49,7 +49,7 @@ else if (_roleBanner == RoleBanner.Demoted)
 
 <MudContainer Class="d-flex flex-column justify-center" Style="height: 100vh">
     <MudContainer Class="d-flex flex-wrap align-center gap-2 mb-4 anim-fade-down">
-        <MudImage Src="images/star_chat_icon.png" Height="50" Alt="Logo" Class="anim-float" />
+        <MudImage Src="images/star_chat_logo_0_9_1.png" Height="50" Alt="StarChat" Class="anim-float" />
         <MudText Typo="Typo.h6" Class="pa-3 border-bottom">Chat Público</MudText>
         <MudSpacer />
         <MudButton Variant="Variant.Outlined" Size="Size.Small" StartIcon="@Icons.Material.Filled.Search"
@@ -293,49 +293,47 @@ else if (_roleBanner == RoleBanner.Demoted)
                                                 }
                                             </div>
                                         }
-                                        <div class="chat-time">
-                                            @FormatTime(message.SentAt)
-                                            @if (message.EditedAt is { } editedAt)
-                                            {
-                                                <span title="@($"Editada às {FormatTime(editedAt)}")">editada</span>
-                                            }
-                                            <MudMenu Icon="@Icons.Material.Filled.AddReaction" Size="Size.Small" Dense="true"
-                                                     title="Reagir" AriaLabel="Reagir à mensagem"
-                                                     Disabled="@(!IsConnected || _changingReactions.Contains(message.Id))">
-                                                @foreach (string emoji in ChatReactions.Options)
+                                        <div class="chat-message-footer">
+                                            <div class="chat-time">
+                                                @FormatTime(message.SentAt)
+                                                @if (message.EditedAt is { } editedAt)
                                                 {
-                                                    <MudMenuItem OnClick="() => ToggleReactionAsync(message, emoji)">
-                                                        @emoji @(HasReacted(message, emoji) ? "Remover reação" : "Reagir")
-                                                    </MudMenuItem>
+                                                    <span title="@($"Editada às {FormatTime(editedAt)}")">editada</span>
                                                 }
-                                            </MudMenu>
-                                            <MudIconButton Icon="@Icons.Material.Filled.Reply"
-                                                           Size="Size.Small"
-                                                           aria-label="Responder a esta mensagem"
-                                                           title="Responder"
-                                                           Disabled="@(!CanChangeReply)"
-                                                           OnClick="() => StartReplyAsync(message)" />
-                                            @if (!string.IsNullOrWhiteSpace(message.Text))
-                                            {
-                                                <ClipboardButton Text="@message.Text" Size="Size.Small" />
-                                                @if (isMine && !message.IsSticker)
-                                                {
-                                                    <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small"
-                                                                   title="Editar mensagem" aria-label="Editar mensagem"
-                                                                   OnClick="() => OpenEditMessageAsync(message)" />
-                                                }
-                                            }
-                                            @if (messageImages.Count == 1)
-                                            {
-                                                <ClipboardButton Image="@messageImages[0]" OnImageError="RenewAttachmentURL" Size="Size.Small" />
-                                            }
-                                            @if (isMine || IsAdmin)
-                                            {
-                                                <MudIconButton Icon="@Icons.Material.Filled.DeleteOutline"
+                                            </div>
+                                            <div class="chat-message-actions" role="group" aria-label="Ações da mensagem">
+                                                <MudIconButton Icon="@Icons.Material.Filled.AddReaction" Size="Size.Small"
+                                                               title="Reagir" aria-label="Reagir à mensagem"
+                                                               Disabled="@(!IsConnected || _changingReactions.Contains(message.Id))"
+                                                               OnClick="() => ChooseReactionAsync(message)" />
+                                                <MudIconButton Icon="@Icons.Material.Filled.Reply"
                                                                Size="Size.Small"
-                                                               aria-label="Excluir mensagem"
-                                                               OnClick="() => DeleteMessage(message)" />
-                                            }
+                                                               aria-label="Responder a esta mensagem"
+                                                               title="Responder"
+                                                               Disabled="@(!CanChangeReply)"
+                                                               OnClick="() => StartReplyAsync(message)" />
+                                                @if (!string.IsNullOrWhiteSpace(message.Text))
+                                                {
+                                                    <ClipboardButton Text="@message.Text" Size="Size.Small" />
+                                                    @if (isMine && !message.IsSticker)
+                                                    {
+                                                        <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small"
+                                                                       title="Editar mensagem" aria-label="Editar mensagem"
+                                                                       OnClick="() => OpenEditMessageAsync(message)" />
+                                                    }
+                                                }
+                                                @if (messageImages.Count == 1)
+                                                {
+                                                    <ClipboardButton Image="@messageImages[0]" OnImageError="RenewAttachmentURL" Size="Size.Small" />
+                                                }
+                                                @if (isMine || IsAdmin)
+                                                {
+                                                    <MudIconButton Icon="@Icons.Material.Filled.DeleteOutline"
+                                                                   Size="Size.Small"
+                                                                   aria-label="Excluir mensagem"
+                                                                   OnClick="() => DeleteMessage(message)" />
+                                                }
+                                            </div>
                                         </div>
 
                                     </div>

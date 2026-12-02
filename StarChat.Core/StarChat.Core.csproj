@@ -6,4 +6,7 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="Emojis\catalog.json;Emojis\UNICODE-LICENSE.txt" />
+  </ItemGroup>
 </Project>

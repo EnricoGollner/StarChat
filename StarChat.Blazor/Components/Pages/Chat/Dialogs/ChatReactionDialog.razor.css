@@ -1,0 +1,29 @@
+.reaction-picker { min-width: 0; }
+.reaction-filters { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .75rem; }
+.reaction-filters input,
+.reaction-filters select {
+    flex: 1 1 10rem;
+    min-width: 0;
+    width: 100%;
+    padding: .625rem;
+    border: 1px solid var(--mud-palette-lines-default);
+    border-radius: 6px;
+    background: var(--mud-palette-background);
+    color: var(--mud-palette-text-primary);
+    font: inherit;
+}
+.reaction-results { height: min(22rem, 45dvh); overflow-y: auto; overscroll-behavior: contain; }
+.reaction-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 2px; }
+.reaction-grid button {
+    display: grid;
+    place-items: center;
+    min-height: 44px;
+    border-radius: 6px;
+    font-size: 1.5rem;
+    cursor: pointer;
+}
+.reaction-grid button:hover,
+.reaction-grid button[aria-pressed="true"] { background: var(--mud-palette-primary-hover); }
+.reaction-grid button:focus-visible,
+.reaction-filters input:focus-visible,
+.reaction-filters select:focus-visible { outline: 2px solid var(--mud-palette-primary); outline-offset: -2px; }

@@ -65,6 +65,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
         private bool _loading = false;
         private bool _loadingMore = false;
         private bool hasMoreMessages = false;
+        private bool _scrollAfterRender;
         public bool IsConnected => ChatService.IsConnected;
 
         #endregion
@@ -128,12 +129,12 @@ namespace StarChat.Blazor.Components.Pages.Chat
 
             BuildChatGroups();
             _historyReady = true;
+            await ScrollToBottom();
 
             try
             {
                 await BlockEnterNewLineAsync();
                 await SendMessageTextField.FocusAsync();
-                await ScrollToBottom();
             }
             catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException)
             {
@@ -145,6 +146,19 @@ namespace StarChat.Blazor.Components.Pages.Chat
         {
             if (firstRender)
                 await Task.WhenAll(LoadUserTimeZoneAsync(), InitializeImagePasteAsync());
+
+            if (_scrollAfterRender && _historicalMessages == null)
+            {
+                _scrollAfterRender = false;
+                try
+                {
+                    await JSRuntime.InvokeVoidAsync("starChatHistory.scrollToBottom");
+                }
+                catch (Exception ex) when (ex is JSDisconnectedException or OperationCanceledException)
+                {
+                    // A próxima atualização pode tentar novamente quando o circuito voltar.
+                }
+            }
 
             if (_focusMessageId is { } id)
             {
@@ -595,23 +609,14 @@ namespace StarChat.Blazor.Components.Pages.Chat
             }
         }
 
-        private async Task ScrollToBottom()
+        private Task ScrollToBottom()
         {
             if (_historicalMessages != null)
-                return;
+                return Task.CompletedTask;
 
-            try
-            {
-                await JSRuntime.InvokeVoidAsync("eval",
-                @"setTimeout(() => { 
-                    const el = document.querySelector('.chat-messages'); 
-                    if(el) el.scrollTop = el.scrollHeight; 
-                }, 50)");
-            }
-            catch (Exception ex) when (ex is JSDisconnectedException or OperationCanceledException)
-            {
-                // O histórico continuará sendo atualizado durante a desconexão.
-            }
+            _scrollAfterRender = true;
+            StateHasChanged();
+            return Task.CompletedTask;
         }
 
         public string GetUserChipClass(string userId)
@@ -1025,6 +1030,14 @@ namespace StarChat.Blazor.Components.Pages.Chat
 
             // O ChatService pertence ao circuito (o contêiner o descarta); a tela só sai do chat.
             ChatService.LeaveChat();
+            try
+            {
+                await JSRuntime.InvokeVoidAsync("starChatHistory.stopFollowing");
+            }
+            catch (Exception ex) when (ex is JSException or JSDisconnectedException or OperationCanceledException)
+            {
+                // O navegador pode já ter encerrado o circuito.
+            }
             await DisposeImagePasteAsync();
         }
     }

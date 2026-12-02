@@ -165,8 +165,8 @@
 
 .thumbnail-active {
     opacity: 1;
-    border-color: #00a884;
-    box-shadow: 0 0 8px rgba(0, 168, 132, 0.5);
+    border-color: var(--mud-palette-primary);
+    box-shadow: 0 0 8px rgba(var(--mud-palette-primary-rgb), 0.5);
 }
 
 ::deep .thumbnail-image {
@@ -181,7 +181,7 @@
     left: 0;
     right: 0;
     height: 3px;
-    background-color: #00a884;
+    background-color: var(--mud-palette-primary);
 }
 
 ::deep .thumbnails-container::-webkit-scrollbar {

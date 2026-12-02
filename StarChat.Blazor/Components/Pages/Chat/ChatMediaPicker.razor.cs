@@ -2,7 +2,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.JSInterop;
 using MudBlazor;
-using StarChat.Blazor.Data.Emojis;
+using StarChat.Core.Emojis;
 using StarChat.Blazor.Data.Entity;
 using StarChat.Blazor.Services;
 using StarChat.Core;

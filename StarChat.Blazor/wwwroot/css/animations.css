@@ -90,7 +90,7 @@
 }
 
 .online-user:hover {
-    background-color: rgba(126, 111, 255, 0.12);
+    background-color: var(--mud-palette-primary-hover);
     padding-left: 10px;
 }
 

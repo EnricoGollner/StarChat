@@ -32,6 +32,7 @@ namespace StarChat.API.Data
             modelBuilder.Entity<ChatMessageReaction>(reaction =>
             {
                 reaction.HasKey(r => new { r.MessageId, r.UserId, r.Emoji });
+                reaction.HasIndex(r => new { r.MessageId, r.UserId }).IsUnique();
                 reaction.Property(r => r.Emoji).HasMaxLength(16);
                 reaction.HasOne<ChatMessage>().WithMany(m => m.Reactions).HasForeignKey(r => r.MessageId);
                 reaction.HasOne<ApplicationUser>().WithMany().HasForeignKey(r => r.UserId);

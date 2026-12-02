@@ -1,16 +1,16 @@
 using System.Text.Json;
 
-namespace StarChat.Blazor.Data.Emojis
+namespace StarChat.Core.Emojis
 {
-    internal sealed record EmojiEntry(string Symbol, string Name, string Keywords);
-    internal sealed record EmojiGroup(string Name, EmojiEntry[] Emojis);
+    public sealed record EmojiEntry(string Symbol, string Name, string Keywords);
+    public sealed record EmojiGroup(string Name, EmojiEntry[] Emojis);
 
-    internal static class EmojiCatalog
+    public static class EmojiCatalog
     {
         private static readonly Lazy<EmojiGroup[]> Catalog = new(() =>
         {
             using Stream stream = typeof(EmojiCatalog).Assembly.GetManifestResourceStream(
-                "StarChat.Blazor.Data.Emojis.catalog.json")!;
+                "StarChat.Core.Emojis.catalog.json")!;
             return JsonSerializer.Deserialize<EmojiGroup[]>(stream, new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
         });
 

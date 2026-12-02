@@ -24,6 +24,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
         private long? _focusMessageId;
         private long? _highlightedMessageId;
         private readonly HashSet<long> _changingReactions = [];
+        private bool _choosingReaction;
 
         private IEnumerable<ChatMessage> LoadedMessages =>
             _historicalMessages == null ? Messages : Messages.Concat(_historicalMessages);
@@ -208,6 +209,21 @@ namespace StarChat.Blazor.Components.Pages.Chat
 
         private bool HasReacted(ChatMessage message, string emoji) =>
             message.Reactions.Any(reaction => reaction.UserId == currentUser.Id && reaction.Emoji == emoji);
+
+        private async Task ChooseReactionAsync(ChatMessage message)
+        {
+            if (_choosingReaction || !IsConnected) return;
+            _choosingReaction = true;
+            try
+            {
+                var dialog = await DialogService.ShowAsync<ChatReactionDialog>("Reagir à mensagem",
+                    new DialogParameters { [nameof(ChatReactionDialog.CurrentEmoji)] = message.Reactions.FirstOrDefault(r => r.UserId == currentUser.Id)?.Emoji },
+                    new DialogOptions { CloseOnEscapeKey = true, CloseButton = true, MaxWidth = MaxWidth.Small, FullWidth = true });
+                if (await dialog.Result is { Canceled: false, Data: string emoji })
+                    await ToggleReactionAsync(message, emoji);
+            }
+            finally { _choosingReaction = false; }
+        }
 
         private async Task ToggleReactionAsync(ChatMessage message, string emoji)
         {

@@ -1,0 +1,77 @@
+@using StarChat.Core.Emojis
+@using System.Globalization
+
+<MudDialog>
+    <DialogContent>
+        <div class="reaction-picker">
+            <div class="reaction-filters">
+                <input type="search" aria-label="Buscar emojis" placeholder="Buscar emojis" maxlength="60"
+                       @bind="_query" @bind:event="oninput" @bind:after="ResetPage" />
+                <select aria-label="Categoria de emojis" @bind="_group" @bind:after="ResetPage">
+                    <option value="-1">Todos os emojis</option>
+                    @for (int index = 0; index < EmojiCatalog.Groups.Count; index++)
+                    {
+                        <option value="@index">@EmojiCatalog.Groups[index].Name</option>
+                    }
+                </select>
+            </div>
+            <div class="reaction-results" @key="_pageKey">
+                @{
+                    var results = FindEmojis().Take(_limit + 1).ToArray();
+                }
+                @if (results.Length == 0)
+                {
+                    <p role="status">Nenhum emoji encontrado.</p>
+                }
+                <div class="reaction-grid" aria-label="Emojis disponíveis">
+                    @foreach (var emoji in results.Take(_limit))
+                    {
+                        <button type="button" @key="emoji.Symbol" title="@emoji.Name" aria-label="@emoji.Name"
+                                aria-pressed="@(emoji.Symbol == CurrentEmoji ? "true" : "false")"
+                                @onclick="() => Select(emoji.Symbol)">@emoji.Symbol</button>
+                    }
+                </div>
+                @if (results.Length > _limit)
+                {
+                    <MudButton FullWidth="true" OnClick="ShowMore">Mostrar mais</MudButton>
+                }
+            </div>
+        </div>
+    </DialogContent>
+    <DialogActions>
+        @if (CurrentEmoji != null)
+        {
+            <MudButton OnClick="() => Select(CurrentEmoji)">Remover minha reação</MudButton>
+        }
+        <MudButton OnClick="() => Dialog.Cancel()">Cancelar</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = null!;
+    [Parameter] public string? CurrentEmoji { get; set; }
+
+    private const int PageSize = 120;
+    private static readonly CompareInfo Comparison = CultureInfo.GetCultureInfo("pt-BR").CompareInfo;
+    private string _query = string.Empty;
+    private int _group = -1;
+    private int _limit = PageSize;
+    private int _pageKey;
+
+    private IEnumerable<EmojiEntry> FindEmojis()
+    {
+        IEnumerable<EmojiEntry> entries = _group < 0
+            ? EmojiCatalog.Groups.SelectMany(group => group.Emojis)
+            : EmojiCatalog.Groups[_group].Emojis;
+        string query = _query.Trim();
+        if (query.Length == 0) return entries;
+        string[] words = query.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return entries.Where(emoji => emoji.Symbol.Contains(query, StringComparison.Ordinal)
+            || words.All(word => Comparison.IndexOf(emoji.Name, word, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0
+                || Comparison.IndexOf(emoji.Keywords, word, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0));
+    }
+
+    private void ResetPage() { _limit = PageSize; _pageKey++; }
+    private void ShowMore() => _limit += PageSize;
+    private void Select(string emoji) => Dialog.Close(DialogResult.Ok(emoji));
+}

@@ -80,10 +80,17 @@ namespace StarChat.API.Services
             var reaction = context.ChatReactions.Where(r => r.MessageId == id && r.UserId == userId && r.Emoji == request.Emoji);
             if (!request.Active)
                 await reaction.ExecuteDeleteAsync(cancellationToken);
-            else if (!await reaction.AnyAsync(cancellationToken))
+            else
             {
-                context.ChatReactions.Add(new ChatMessageReaction { MessageId = id, UserId = userId, Emoji = request.Emoji });
-                await context.SaveChangesAsync(cancellationToken);
+                await context.ChatReactions.Where(r => r.MessageId == id && r.UserId == userId && r.Emoji != request.Emoji)
+                    .ExecuteDeleteAsync(cancellationToken);
+                if (!await reaction.AnyAsync(cancellationToken))
+                {
+                    var added = new ChatMessageReaction { MessageId = id, UserId = userId, Emoji = request.Emoji };
+                    context.ChatReactions.Add(added);
+                    await context.SaveChangesAsync(cancellationToken);
+                    context.Entry(added).State = EntityState.Detached;
+                }
             }
 
             var update = await ReadMessageUpdate(context.ChatMessages.Where(m => m.Id == id), cancellationToken);

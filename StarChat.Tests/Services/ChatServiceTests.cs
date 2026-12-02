@@ -124,13 +124,14 @@ namespace StarChat.Tests.Services
         {
             Seed(1);
             long id = await _context.ChatMessages.Select(message => message.Id).SingleAsync();
-            string like = ChatReactions.Options[0];
-            string heart = ChatReactions.Options[1];
+            string like = "👍";
+            string heart = "❤️";
 
             await _service.SetReaction(id, "u1", new(like, true), default);
             var repeated = Assert.IsType<ChatMessageUpdateDTO>(await _service.SetReaction(id, "u1", new(like, true), default));
             Assert.Single(repeated.Reactions);
-            await _service.SetReaction(id, "u1", new(heart, true), default);
+            var replaced = Assert.IsType<ChatMessageUpdateDTO>(await _service.SetReaction(id, "u1", new(heart, true), default));
+            Assert.Equal(heart, Assert.Single(replaced.Reactions).Emoji);
             var removed = Assert.IsType<ChatMessageUpdateDTO>(await _service.SetReaction(id, "u1", new(like, false), default));
             Assert.Equal(heart, Assert.Single(removed.Reactions).Emoji);
             Assert.True(removed.Revision > repeated.Revision);
@@ -139,6 +140,47 @@ namespace StarChat.Tests.Services
             Assert.Equal(heart, Assert.Single(restored.Reactions).Emoji);
             Assert.Equal(removed.Revision, restored.Revision);
             Assert.Null(await _service.SetReaction(id + 1, "u1", new(like, true), default));
+        }
+
+        [Fact]
+        public async Task SetReaction_substitui_sem_afetar_outros_usuarios_e_permite_remover_e_reagir_novamente()
+        {
+            Seed(1);
+            _context.Users.Add(new ApplicationUser { Id = "u2", UserName = "bia", DisplayName = "bia" });
+            await _context.SaveChangesAsync();
+            long id = await _context.ChatMessages.Select(message => message.Id).SingleAsync();
+            await _service.SetReaction(id, "u2", new("👍", true), default);
+            foreach (string emoji in new[] { "👍", "👩🏽‍🚀", "🏳️‍🌈", "👍" })
+            {
+                var update = Assert.IsType<ChatMessageUpdateDTO>(await _service.SetReaction(id, "u1", new(emoji, true), default));
+                Assert.Equal(emoji, Assert.Single(update.Reactions, r => r.UserId == "u1").Emoji);
+                Assert.Equal("👍", Assert.Single(update.Reactions, r => r.UserId == "u2").Emoji);
+            }
+            var removed = Assert.IsType<ChatMessageUpdateDTO>(await _service.SetReaction(id, "u1", new("👍", false), default));
+            Assert.Equal("u2", Assert.Single(removed.Reactions).UserId);
+            var added = Assert.IsType<ChatMessageUpdateDTO>(await _service.SetReaction(id, "u1", new("👍", true), default));
+            Assert.Equal(2, added.Reactions.Count);
+        }
+
+        [Fact]
+        public async Task Banco_impede_duas_reacoes_do_mesmo_usuario_na_mesma_mensagem()
+        {
+            Seed(1);
+            long id = await _context.ChatMessages.Select(message => message.Id).SingleAsync();
+            await _service.SetReaction(id, "u1", new("👍", true), default);
+            _context.ChatReactions.Add(new ChatMessageReaction { MessageId = id, UserId = "u1", Emoji = "❤️" });
+            await Assert.ThrowsAsync<DbUpdateException>(() => _context.SaveChangesAsync());
+        }
+
+        [Fact]
+        public void Catalogo_de_reacoes_inclui_emojis_compostos_e_rejeita_texto_livre()
+        {
+            var catalog = StarChat.Core.Emojis.EmojiCatalog.BySymbol;
+            Assert.True(catalog.Count > 3900);
+            Assert.Contains("👩🏽‍🚀", catalog.Keys);
+            Assert.Contains("🏳️‍🌈", catalog.Keys);
+            Assert.DoesNotContain("texto", catalog.Keys);
+            Assert.All(catalog.Keys, emoji => Assert.InRange(emoji.Length, 1, 16));
         }
 
         private static byte[] CreatePng(int width, int height)

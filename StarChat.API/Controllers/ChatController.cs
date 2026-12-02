@@ -197,7 +197,7 @@ namespace StarChat.API.Controllers
             string? userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
             if (string.IsNullOrEmpty(userId))
                 return Unauthorized();
-            if (!ChatReactions.Options.Contains(request.Emoji))
+            if (!StarChat.Core.Emojis.EmojiCatalog.BySymbol.ContainsKey(request.Emoji))
                 return BadRequest(APIResponse<object>.Fail("Reação inválida."));
 
             var update = await chatService.SetReaction(id, userId, request, cancellationToken);

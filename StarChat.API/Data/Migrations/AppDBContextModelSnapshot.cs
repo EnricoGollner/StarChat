@@ -257,6 +257,9 @@ namespace StarChat.API.Migrations
 
                     b.HasIndex("UserId");
 
+                    b.HasIndex("MessageId", "UserId")
+                        .IsUnique();
+
                     b.ToTable("ChatReactions");
                 });
 

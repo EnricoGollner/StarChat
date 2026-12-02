@@ -25,9 +25,4 @@ namespace StarChat.Core.Data.DTOs.Chat
     public sealed record ChatReactionDTO(string Emoji, string UserId);
     public sealed record ChatMessageUpdateDTO(long Id, string? Text, DateTime? EditedAt, long Revision, List<ChatReactionDTO> Reactions);
 
-    public static class ChatReactions
-    {
-        public static IReadOnlyList<string> Options { get; } =
-            Array.AsReadOnly<string>(["👍", "❤️", "😂", "😮", "😢", "🎉"]);
-    }
 }
