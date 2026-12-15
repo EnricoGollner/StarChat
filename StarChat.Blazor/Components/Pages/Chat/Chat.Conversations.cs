@@ -326,7 +326,9 @@ public partial class Chat
         {
             [nameof(EditRoomDialog.ConversationId)] = room.Id,
             [nameof(EditRoomDialog.CurrentName)] = room.Name,
-            [nameof(EditRoomDialog.CurrentDescription)] = room.Description
+            [nameof(EditRoomDialog.CurrentDescription)] = room.Description,
+            [nameof(EditRoomDialog.CurrentIcon)] = room.Icon,
+            [nameof(EditRoomDialog.CurrentColor)] = room.Color
         }, new DialogOptions { CloseOnEscapeKey = true, CloseButton = true, FullWidth = true, MaxWidth = MaxWidth.Small });
 
         if (await TrackConversationDialogAsync(dialog) is { Canceled: false })

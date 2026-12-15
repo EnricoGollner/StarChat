@@ -60,7 +60,7 @@ public sealed class ConversationsController(ConversationService conversations, I
     {
         if (string.IsNullOrWhiteSpace(request.Name))
             return BadRequest(APIResponse<object>.Fail("Informe o nome da sala."));
-        return await conversations.UpdateRoom(id, UserId, IsAdmin, request.Name, request.Description, cancellationToken)
+        return await conversations.UpdateRoom(id, UserId, IsAdmin, request.Name, request.Description, cancellationToken, request.Icon, request.Color)
             ? NoContent() : NotFound();
     }
 

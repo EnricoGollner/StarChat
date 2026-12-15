@@ -39,7 +39,7 @@ public sealed class ConversationService(AppDBContext context, IAvatarService? av
                 ? conversation.Members.Where(m => m.UserId != userId).Select(m => m.UserId).FirstOrDefault() : null
             select new
             {
-                conversation.Id, conversation.Name, conversation.Description, conversation.Kind, conversation.OwnerId, ReadId = readId,
+                conversation.Id, conversation.Name, conversation.Description, conversation.Icon, conversation.Color, conversation.Kind, conversation.OwnerId, ReadId = readId,
                 OtherId = otherId,
                 Muted = conversation.Members.Where(m => m.UserId == userId).Select(m => m.Muted).FirstOrDefault(),
                 // Até onde a outra pessoa leu (só nas diretas): base do "visto" para quem enviou.
@@ -60,7 +60,8 @@ public sealed class ConversationService(AppDBContext context, IAvatarService? av
                 c.Id != ConversationDTO.GeneralId && c.Kind != ConversationKind.Direct && (c.OwnerId == userId || admin),
                 c.Kind == ConversationKind.Restricted && c.OwnerId != userId,
                 c.BlockedByMe || c.BlockedMe, c.BlockedByMe, c.Kind == ConversationKind.Direct ? null : c.Description,
-                c.Kind == ConversationKind.Direct ? c.OtherId : null, c.Muted, c.PeerRead)).ToList();
+                c.Kind == ConversationKind.Direct ? c.OtherId : null, c.Muted, c.PeerRead,
+                c.Kind == ConversationKind.Direct ? null : c.Icon, c.Kind == ConversationKind.Direct ? null : c.Color)).ToList();
     }
 
     public async Task<List<ConversationUserDTO>> Directory(string userId, long? conversationId, CancellationToken cancellationToken)
@@ -168,16 +169,20 @@ public sealed class ConversationService(AppDBContext context, IAvatarService? av
         return true;
     }
 
-    /// <summary>Troca o nome e a descrição da sala. Descrição vazia apaga a atual.</summary>
-    public async Task<bool> UpdateRoom(long id, string userId, bool admin, string name, string? description, CancellationToken cancellationToken)
+    /// <summary>Troca nome, descrição, ícone e cor da sala. Descrição, ícone ou cor vazios/inválidos voltam ao padrão.</summary>
+    public async Task<bool> UpdateRoom(long id, string userId, bool admin, string name, string? description, CancellationToken cancellationToken,
+        string? icon = null, string? color = null)
     {
         name = name.Trim();
+        icon = RoomAppearance.NormalizeIcon(icon);
+        color = RoomAppearance.NormalizeColor(color);
         description = ConversationDTO.NormalizeDescription(description);
         if (name.Length is 0 or > 80 || description?.Length > ConversationDTO.MaxDescriptionLength)
             return false;
 
         return await context.ChatConversations.Where(c => c.Id == id).Where(ManagedBy(userId, admin))
-            .ExecuteUpdateAsync(setters => setters.SetProperty(c => c.Name, name).SetProperty(c => c.Description, description),
+            .ExecuteUpdateAsync(setters => setters.SetProperty(c => c.Name, name).SetProperty(c => c.Description, description)
+                .SetProperty(c => c.Icon, icon).SetProperty(c => c.Color, color),
                 cancellationToken) > 0;
     }
 

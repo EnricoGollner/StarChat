@@ -13,7 +13,7 @@ Contexto: StarChat é um chat em grupo na LAN (Blazor Server + API .NET + Postgr
 | 1 | Sons enviáveis (lista fixa, tocam ao chegar) | Feito (commit `c481592`) |
 | 1 | Banner e cor de destaque do perfil + cartão de perfil | Feito (commit `c481592`) |
 | 1 | Tema por usuário (claro/escuro e cor de destaque) | **Falta** (fatia 3) |
-| 1 | Ícone e cor das salas | **Falta** (fatia 4) |
+| 1 | Ícone e cor das salas | Feito (fatia 4) |
 | 2 | Chat estilo Discord | Parcialmente existente por outras frentes (ver abaixo) |
 | 3 | Chamada de voz 1:1 | Não iniciado |
 | 4 | Tela e câmera | Não iniciado |
@@ -58,10 +58,10 @@ Importante antes de continuar: há alterações de outra frente de trabalho no m
 - Ponto de partida: localizar o `MudThemeProvider` no layout do Blazor e o tema atual.
 - Decidir: salvar no servidor (vale em qualquer dispositivo) ou só no navegador.
 
-### Fatia 4: ícone e cor das salas
-- Campos novos em `ChatConversation` (ícone e cor) e no diálogo `EditRoomDialog`.
-- Mostrar na lista de conversas e no cabeçalho da sala.
-- Atenção: `ChatConversation` e `ConversationDTOs` estão sendo alterados por outra frente; conferir o estado antes de editar.
+### Fatia 4: ícone e cor das salas (feita em 2026-12-15, não testada no navegador)
+- `ChatConversation.Icon` (chave de uma lista fixa, `RoomAppearance.Icons`) e `Color` (#RRGGBB); migração `AddRoomIconAndColor`. `PUT conversations/{id}` aceita `Icon` e `Color`; valores inválidos voltam ao padrão. Conversas diretas nunca têm.
+- `EditRoomDialog` ganhou seletor de ícone e cor; a lista de conversas e o cabeçalho da sala usam `RoomIcons`.
+- Testes: `RoomAppearanceTests.cs` (407 passando).
 
 ### Melhorias menores
 Feitas (2026-12-15, não testadas no navegador; build e 399 testes passando):

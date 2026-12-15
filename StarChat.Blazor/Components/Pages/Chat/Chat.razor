@@ -111,7 +111,7 @@ else if (_roleBanner == RoleBanner.Demoted)
                                 else
                                 {
                                     <MudIcon Size="Size.Small" aria-label="@(conversation.Kind == ConversationKind.Direct ? "Direta" : conversation.Kind == ConversationKind.Restricted ? "Restrita" : "Pública")"
-                                             Icon="@(conversation.Kind == ConversationKind.Direct ? Icons.Material.Filled.Person : conversation.Kind == ConversationKind.Restricted ? Icons.Material.Filled.Lock : Icons.Material.Filled.Tag)" />
+                                             Icon="@RoomIcons.For(conversation)" Style="@(conversation.Color != null ? $"color:{conversation.Color}" : null)" />
                                 }
                                 <span class="conversation-name">@conversation.Name</span>
                                 @if (conversation.Muted)
@@ -140,6 +140,10 @@ else if (_roleBanner == RoleBanner.Demoted)
         <MudItem xs="12" md="6">
             <div class="conversation-toolbar">
                 <MudText Typo="Typo.h6" Class="conversation-heading">
+                    @if (ActiveConversation is { Kind: not ConversationKind.Direct } room && (room.Icon != null || room.Color != null))
+                    {
+                        <MudIcon Icon="@RoomIcons.For(room)" Size="Size.Small" Class="me-1" Style="@(room.Color != null ? $"color:{room.Color}" : null)" />
+                    }
                     @(ActiveConversation?.Name ?? "Geral")
                     @if (ActiveConversation is { Kind: ConversationKind.Direct, DirectUserId: { } peerId })
                     {

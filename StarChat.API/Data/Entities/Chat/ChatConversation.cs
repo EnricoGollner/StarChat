@@ -9,6 +9,10 @@ public sealed class ChatConversation
     public string Name { get; set; } = string.Empty;
     /// <summary>Descrição ou tópico da sala, exibido no topo da conversa. Conversas diretas não têm.</summary>
     public string? Description { get; set; }
+    /// <summary>Chave do ícone da sala (ver <see cref="RoomAppearance.Icons"/>); null usa o ícone padrão do tipo.</summary>
+    public string? Icon { get; set; }
+    /// <summary>Cor de destaque da sala (#RRGGBB); null usa a cor padrão.</summary>
+    public string? Color { get; set; }
     public ConversationKind Kind { get; set; }
     public string? OwnerId { get; set; }
     public string? DirectKey { get; set; }

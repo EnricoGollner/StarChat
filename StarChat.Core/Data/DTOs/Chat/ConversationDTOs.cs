@@ -10,7 +10,7 @@ public sealed record ConversationUserDTO(string Id, string DisplayName, StarChat
 public sealed record ConversationDTO(long Id, string Name, ConversationKind Kind, bool CanPin, bool CanManageMembers,
     long LastReadMessageId, int UnreadCount, int MentionCount, long? FirstUnreadMessageId, long? FirstMentionMessageId,
     bool CanManageRoom = false, bool CanLeave = false, bool Blocked = false, bool BlockedByMe = false, string? Description = null,
-    string? DirectUserId = null, bool Muted = false, long PeerLastReadMessageId = 0)
+    string? DirectUserId = null, bool Muted = false, long PeerLastReadMessageId = 0, string? Icon = null, string? Color = null)
 {
     public const long GeneralId = 1;
     public const int MaxDescriptionLength = 300;
@@ -20,11 +20,28 @@ public sealed record ConversationDTO(long Id, string Name, ConversationKind Kind
         string.IsNullOrWhiteSpace(description) ? null : description.Trim();
 }
 
+/// <summary>Ícones e cores permitidos para uma sala. Valores fora daqui são descartados.</summary>
+public static partial class RoomAppearance
+{
+    public static readonly IReadOnlyList<string> Icons =
+        ["tag", "star", "favorite", "code", "work", "school", "games", "music", "coffee", "bug", "idea", "campaign"];
+
+    /// <summary>Chave de ícone válida, ou null (ícone padrão).</summary>
+    public static string? NormalizeIcon(string? icon) => icon != null && Icons.Contains(icon) ? icon : null;
+
+    /// <summary>Cor #RRGGBB em minúsculas, ou null (cor padrão).</summary>
+    public static string? NormalizeColor(string? color) =>
+        color != null && HexColor().IsMatch(color) ? color.ToLowerInvariant() : null;
+
+    [GeneratedRegex("^#[0-9a-fA-F]{6}$")]
+    private static partial Regex HexColor();
+}
+
 public sealed record CreateRoomDTO([Required, StringLength(80)] string Name, bool Restricted, List<string>? MemberIds,
     [StringLength(ConversationDTO.MaxDescriptionLength)] string? Description = null);
 public sealed record StartDirectDTO([Required] string UserId);
 public sealed record UpdateRoomDTO([Required, StringLength(80)] string Name,
-    [StringLength(ConversationDTO.MaxDescriptionLength)] string? Description);
+    [StringLength(ConversationDTO.MaxDescriptionLength)] string? Description, string? Icon = null, string? Color = null);
 public sealed record TransferRoomDTO([Required] string UserId);
 public sealed record SetBlockDTO(bool Blocked);
 public sealed record SetMuteDTO(bool Muted);
