@@ -106,8 +106,7 @@ else if (_roleBanner == RoleBanner.Demoted)
                                     @onclick="() => SwitchConversationAsync(conversation.Id)">
                                 @if (conversation is { Kind: ConversationKind.Direct, DirectUserId: { } directUserId })
                                 {
-                                    <span class="online-dot @PresenceClass(directUserId)" title="@PresenceText(directUserId)"></span>
-                                    <UserAvatar UserId="@directUserId" DisplayName="@conversation.Name" Size="Size.Small" Class="conversation-avatar" />
+                                    <UserAvatar UserId="@directUserId" DisplayName="@conversation.Name" Size="Size.Small" Class="conversation-avatar" StatusClass="@PresenceClass(directUserId)" StatusTitle="@PresenceText(directUserId)" />
                                 }
                                 else
                                 {
@@ -697,8 +696,7 @@ else if (_roleBanner == RoleBanner.Demoted)
                     {
                         <div class="d-flex align-center mb-2 online-user" @key="user.Id" role="button" tabindex="0" title="Ver perfil"
                              @onclick="() => ShowProfileCardAsync(user)" @onkeydown="e => HandleProfileKeyDown(e, user)">
-                            <span class="online-dot @StatusClass(user.Status)" title="@StatusLabel(user.Status)"></span>
-                            <UserAvatar UserId="@user.Id" DisplayName="@user.DisplayName" Size="Size.Small" Class="me-2" />
+                            <UserAvatar UserId="@user.Id" DisplayName="@user.DisplayName" Size="Size.Small" Class="me-2" StatusClass="@StatusClass(user.Status)" StatusTitle="@StatusLabel(user.Status)" />
                             <MudText Typo="Typo.body2" Class="@(GetUserChipClass(user.Id))">
                                 @user.DisplayName @(user.Id == currentUser!.Id ? "(Você)" : "")
                             </MudText>

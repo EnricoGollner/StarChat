@@ -33,6 +33,14 @@ namespace StarChat.Blazor.Components.Pages.Chat
         [Parameter]
         public EventCallback OnClick { get; set; }
 
+        /// <summary>Classe de status (ex.: <c>status-away</c>); quando informada, mostra o ponto de presença sobre o avatar.</summary>
+        [Parameter]
+        public string? StatusClass { get; set; }
+
+        /// <summary>Texto do ponto de presença (dica ao passar o mouse).</summary>
+        [Parameter]
+        public string? StatusTitle { get; set; }
+
         private string? CssClass => OnClick.HasDelegate ? $"{Class} user-avatar-clickable" : Class;
 
         private string? _url;

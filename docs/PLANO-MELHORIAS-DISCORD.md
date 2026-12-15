@@ -68,8 +68,9 @@ Feitas (2026-12-15, não testadas no navegador; build e 399 testes passando):
 - Abrir o cartão de perfil ao clicar no avatar nas mensagens (`UserAvatar.OnClick`, `ShowProfileCardAsync(userId, nome)`). Como o cartão carrega por id, isso também mostra capa e cor de quem está offline.
 - Cor padrão do seletor alinhada à do app (`#F4775A`).
 
-Faltam:
-- Colocar o ponto de status dentro do `UserAvatar` (hoje só aparece na lista de conectados; exige envolver o avatar sem quebrar o layout das mensagens).
+- Ponto de status sobre o avatar (`UserAvatar.StatusClass`/`StatusTitle`), usado na lista de conectados e nas conversas diretas. Nos avatares das mensagens não foi aplicado, para não quebrar o layout do `MudChat`.
+
+Faltam: nenhum item menor.
 
 ### Fase 2: chat estilo Discord
 Já existem (feitos por outras frentes, conferir no código): reações, editar/apagar, fixadas, respostas, threads, encaminhar, silenciar conversa, notificações, busca. Verificar o que ainda falta de: menções com destaque e notificação, marcação de não lidas com contador, pré-visualização de links (cuidado com SSRF), busca full-text no Postgres.

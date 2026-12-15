@@ -1,17 +1,41 @@
 @implements IDisposable
 
-<MudAvatar Size="Size" Variant="Variant.Filled" Color="@(UserId == null ? Color.Default : Color.Primary)" Class="@CssClass" @onclick="OnClick">
-    @if (UserId == null)
-    {
-        <MudIcon Icon="@Icons.Material.Filled.Person" />
-    }
-    else if (_url != null)
-    {
-        <img class="user-avatar-image" src="@_url" alt="@DisplayName" @onerror="HandleImageError" />
-    }
-    else
-    {
-        <span aria-hidden="true">@Initials(DisplayName)</span>
-        <span class="visually-hidden">@DisplayName</span>
-    }
-</MudAvatar>
+@if (StatusClass != null)
+{
+    <span class="user-avatar-wrap">
+        <MudAvatar Size="Size" Variant="Variant.Filled" Color="@(UserId == null ? Color.Default : Color.Primary)" Class="@CssClass" @onclick="OnClick">
+        @if (UserId == null)
+        {
+            <MudIcon Icon="@Icons.Material.Filled.Person" />
+        }
+        else if (_url != null)
+        {
+            <img class="user-avatar-image" src="@_url" alt="@DisplayName" @onerror="HandleImageError" />
+        }
+        else
+        {
+            <span aria-hidden="true">@Initials(DisplayName)</span>
+            <span class="visually-hidden">@DisplayName</span>
+        }
+    </MudAvatar>
+        <span class="online-dot user-avatar-status @StatusClass" title="@StatusTitle"></span>
+    </span>
+}
+else
+{
+    <MudAvatar Size="Size" Variant="Variant.Filled" Color="@(UserId == null ? Color.Default : Color.Primary)" Class="@CssClass" @onclick="OnClick">
+        @if (UserId == null)
+        {
+            <MudIcon Icon="@Icons.Material.Filled.Person" />
+        }
+        else if (_url != null)
+        {
+            <img class="user-avatar-image" src="@_url" alt="@DisplayName" @onerror="HandleImageError" />
+        }
+        else
+        {
+            <span aria-hidden="true">@Initials(DisplayName)</span>
+            <span class="visually-hidden">@DisplayName</span>
+        }
+    </MudAvatar>
+}
