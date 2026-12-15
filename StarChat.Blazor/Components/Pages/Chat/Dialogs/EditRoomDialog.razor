@@ -8,22 +8,7 @@
         <MudTextField T="string" @bind-Value="_description" Label="Descrição (opcional)" Immediate="true" Lines="3"
                       Counter="ConversationDTO.MaxDescriptionLength" MaxLength="ConversationDTO.MaxDescriptionLength" Disabled="_saving"
                       HelperText="Aparece no topo da conversa. Deixe em branco para não mostrar nada." Class="mt-3" />
-        <MudText Typo="Typo.subtitle2" Class="mt-4">Ícone</MudText>
-        <div class="room-icon-picker" role="radiogroup" aria-label="Ícone da sala">
-            @foreach (string key in RoomAppearance.Icons)
-            {
-                string selected = key;
-                <MudIconButton Icon="@StarChat.Blazor.Components.Pages.Chat.RoomIcons.Resolve(key)" Size="Size.Medium" Disabled="_saving" title="@StarChat.Blazor.Components.Pages.Chat.RoomIcons.Label(key)"
-                               aria-label="@StarChat.Blazor.Components.Pages.Chat.RoomIcons.Label(key)" role="radio" aria-checked="@((_icon == key).ToString().ToLowerInvariant())"
-                               Color="@(_icon == key ? Color.Primary : Color.Default)" Variant="@(_icon == key ? Variant.Filled : Variant.Text)"
-                               OnClick="() => _icon = _icon == selected ? null : selected" />
-            }
-        </div>
-        <MudText Typo="Typo.subtitle2" Class="mt-3">Cor</MudText>
-        <div class="d-flex align-center gap-3">
-            <input type="color" value="@(_color ?? "#F4775A")" @onchange="e => _color = e.Value?.ToString()" disabled="@_saving" aria-label="Cor da sala" />
-            <MudButton Size="Size.Small" Disabled="@(_saving || _color == null)" OnClick="() => _color = null">Usar cor padrão</MudButton>
-        </div>
+        <RoomAppearancePicker @bind-IconKey="_icon" @bind-AccentColor="_color" Disabled="_saving" />
         @if (_error != null)
         {
             <MudAlert Severity="Severity.Error" Class="mt-3">@_error</MudAlert>

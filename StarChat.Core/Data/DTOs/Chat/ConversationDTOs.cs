@@ -38,7 +38,7 @@ public static partial class RoomAppearance
 }
 
 public sealed record CreateRoomDTO([Required, StringLength(80)] string Name, bool Restricted, List<string>? MemberIds,
-    [StringLength(ConversationDTO.MaxDescriptionLength)] string? Description = null);
+    [StringLength(ConversationDTO.MaxDescriptionLength)] string? Description = null, string? Icon = null, string? Color = null);
 public sealed record StartDirectDTO([Required] string UserId);
 public sealed record UpdateRoomDTO([Required, StringLength(80)] string Name,
     [StringLength(ConversationDTO.MaxDescriptionLength)] string? Description, string? Icon = null, string? Color = null);

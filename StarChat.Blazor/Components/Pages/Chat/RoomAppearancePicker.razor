@@ -1,0 +1,29 @@
+@using StarChat.Core.Data.DTOs.Chat
+
+<MudText Typo="Typo.subtitle2" Class="mt-4">Ícone</MudText>
+<div class="d-flex flex-wrap" role="radiogroup" aria-label="Ícone da sala">
+    @foreach (string key in RoomAppearance.Icons)
+    {
+        string selected = key;
+        <MudIconButton Icon="@RoomIcons.Resolve(key)" Size="Size.Medium" Disabled="Disabled" title="@RoomIcons.Label(key)"
+                       aria-label="@RoomIcons.Label(key)" role="radio" aria-checked="@((IconKey == key).ToString().ToLowerInvariant())"
+                       Color="@(IconKey == key ? Color.Primary : Color.Default)" Variant="@(IconKey == key ? Variant.Filled : Variant.Text)"
+                       OnClick="() => SetIcon(IconKey == selected ? null : selected)" />
+    }
+</div>
+<MudText Typo="Typo.subtitle2" Class="mt-3">Cor</MudText>
+<div class="d-flex align-center gap-3">
+    <input type="color" value="@(AccentColor ?? "#F4775A")" @onchange="e => SetColor(e.Value?.ToString())" disabled="@Disabled" aria-label="Cor da sala" />
+    <MudButton Size="Size.Small" Disabled="@(Disabled || AccentColor == null)" OnClick="() => SetColor(null)">Usar cor padrão</MudButton>
+</div>
+
+@code {
+    [Parameter] public string? IconKey { get; set; }
+    [Parameter] public EventCallback<string?> IconKeyChanged { get; set; }
+    [Parameter] public string? AccentColor { get; set; }
+    [Parameter] public EventCallback<string?> AccentColorChanged { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+
+    private Task SetIcon(string? value) => IconKeyChanged.InvokeAsync(value);
+    private Task SetColor(string? value) => AccentColorChanged.InvokeAsync(value);
+}

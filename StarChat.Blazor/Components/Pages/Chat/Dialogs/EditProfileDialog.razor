@@ -73,6 +73,16 @@
             {
                 <MudAlert Severity="Severity.Error" Dense="true" Class="mt-2 anim-shake">@_bannerError</MudAlert>
             }
+            <div class="profile-banner-actions mt-2">
+                <label class="profile-accent-picker">
+                    <span>Cor do app (só neste navegador)</span>
+                    <input type="color" value="@(ThemeState.Accent ?? StarChat.Blazor.Services.AppThemeState.DefaultAccent)" @onchange="e => ThemeState.SetAccentAsync(e.Value as string)" aria-label="Cor do app" />
+                </label>
+                @if (ThemeState.Accent != null)
+                {
+                    <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="() => ThemeState.SetAccentAsync(null)">Cor padrão</MudButton>
+                }
+            </div>
         </section>
         <MudText Typo="Typo.body2" Class="mb-3">
             O nome de usuário é o que você digita para entrar. O nome de exibição é o que aparece para os outros no chat.

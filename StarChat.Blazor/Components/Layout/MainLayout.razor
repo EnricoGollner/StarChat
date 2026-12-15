@@ -1,4 +1,6 @@
 ﻿@inherits LayoutComponentBase
+@implements IDisposable
+@inject StarChat.Blazor.Services.AppThemeState ThemeState
 
 <MudThemeProvider Theme="@_theme"/>
 <MudPopoverProvider />
@@ -21,9 +23,25 @@
 @code {
     private MudTheme? _theme = null;
 
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+            await ThemeState.LoadAsync();
+    }
+
+    public void Dispose() => ThemeState.Changed -= OnThemeChanged;
+
+    private void OnThemeChanged()
+    {
+        _darkPalette.Primary = ThemeState.Accent ?? StarChat.Blazor.Services.AppThemeState.DefaultAccent;
+        _theme = new() { PaletteLight = _darkPalette, LayoutProperties = new LayoutProperties() };
+        _ = InvokeAsync(StateHasChanged);
+    }
+
     protected override void OnInitialized()
     {
         base.OnInitialized();
+        ThemeState.Changed += OnThemeChanged;
 
         _theme = new()
         {

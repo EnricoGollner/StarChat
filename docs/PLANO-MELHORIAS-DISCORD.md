@@ -12,7 +12,7 @@ Contexto: StarChat é um chat em grupo na LAN (Blazor Server + API .NET + Postgr
 | 1 | Status e presença (Online, Ausente, Não perturbe, Invisível, texto de status) | Feito (commit `c481592`) |
 | 1 | Sons enviáveis (lista fixa, tocam ao chegar) | Feito (commit `c481592`) |
 | 1 | Banner e cor de destaque do perfil + cartão de perfil | Feito (commit `c481592`) |
-| 1 | Tema por usuário (claro/escuro e cor de destaque) | **Falta** (fatia 3) |
+| 1 | Tema por usuário (claro/escuro e cor de destaque) | Cor de destaque feita (fatia 3); claro/escuro **falta** |
 | 1 | Ícone e cor das salas | Feito (fatia 4) |
 | 2 | Chat estilo Discord | Parcialmente existente por outras frentes (ver abaixo) |
 | 3 | Chamada de voz 1:1 | Não iniciado |
@@ -53,14 +53,15 @@ Importante antes de continuar: há alterações de outra frente de trabalho no m
 
 ## O que falta fazer
 
-### Fatia 3: tema por usuário
-- Claro/escuro e cor de destaque por usuário, guardados no perfil (ou no `localStorage`, se preferir não mudar o banco) e aplicados no `MudThemeProvider`.
-- Ponto de partida: localizar o `MudThemeProvider` no layout do Blazor e o tema atual.
-- Decidir: salvar no servidor (vale em qualquer dispositivo) ou só no navegador.
+### Fatia 3: tema por usuário (parcial, feita em 2026-12-15, não testada no navegador)
+- Feita: cor de destaque do app por usuário, guardada no `localStorage` (vale só naquele navegador). `AppThemeState` (escopo do circuito) + `wwwroot/js/appTheme.js`; o `MainLayout` reaplica a cor primária do `MudThemeProvider`; o seletor fica em `EditProfileDialog` ("Cor do app").
+- Falta: tema claro/escuro. O app só tem tema escuro e CSS próprio com cores fixas; um tema claro exige revisar o CSS. Se quiser a cor valendo em qualquer dispositivo, guardar no perfil (banco).
+- Detalhe: a cor é lida só depois da primeira renderização, então pode haver um breve flash da cor padrão ao abrir.
 
 ### Fatia 4: ícone e cor das salas (feita em 2026-12-15, não testada no navegador)
 - `ChatConversation.Icon` (chave de uma lista fixa, `RoomAppearance.Icons`) e `Color` (#RRGGBB); migração `AddRoomIconAndColor`. `PUT conversations/{id}` aceita `Icon` e `Color`; valores inválidos voltam ao padrão. Conversas diretas nunca têm.
 - `EditRoomDialog` ganhou seletor de ícone e cor; a lista de conversas e o cabeçalho da sala usam `RoomIcons`.
+- Também no diálogo de criar sala (`CreateRoomDTO.Icon/Color`), com o componente compartilhado `RoomAppearancePicker`.
 - Testes: `RoomAppearanceTests.cs` (407 passando).
 
 ### Melhorias menores

@@ -100,6 +100,8 @@ public sealed class ConversationService(AppDBContext context, IAvatarService? av
         {
             Name = name,
             Description = description,
+            Icon = RoomAppearance.NormalizeIcon(request.Icon),
+            Color = RoomAppearance.NormalizeColor(request.Color),
             Kind = request.Restricted ? ConversationKind.Restricted : ConversationKind.Public,
             OwnerId = userId,
             Members = [new() { UserId = userId }]

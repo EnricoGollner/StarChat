@@ -20,6 +20,9 @@ namespace StarChat.Blazor.Components.Pages.Chat.Dialogs
         ChatService ChatService { get; set; } = null!;
 
         [Inject]
+        AppThemeState ThemeState { get; set; } = null!;
+
+        [Inject]
         ISnackbar Snackbar { get; set; } = null!;
 
         [Parameter]

@@ -10,6 +10,7 @@
             <MudTextField @bind-Value="_name" Label="Nome da sala" Immediate="true" MaxLength="80" Disabled="_saving" />
             <MudTextField @bind-Value="_description" Label="Descrição (opcional)" Immediate="true" Lines="2"
                           MaxLength="ConversationDTO.MaxDescriptionLength" Counter="ConversationDTO.MaxDescriptionLength" Disabled="_saving" />
+            <RoomAppearancePicker @bind-IconKey="_icon" @bind-AccentColor="_roomColor" Disabled="_saving" />
             <MudSwitch T="bool" @bind-Value="_restricted" Label="Sala restrita" Color="Color.Primary" Disabled="_saving" />
             <MudText Typo="Typo.body2" Class="mb-3">
                 @(_restricted ? "Apenas as pessoas selecionadas terão acesso." : "Qualquer pessoa com conta pode abrir esta sala.")
@@ -101,6 +102,8 @@
 
     private string _name = "";
     private string? _description;
+    private string? _icon;
+    private string? _roomColor;
     private string? _filter;
     private bool _restricted;
     private bool _saving;
@@ -181,7 +184,7 @@
         if (_saving || string.IsNullOrWhiteSpace(_name)) return;
         _saving = true;
         _error = null;
-        try { Complete(await ChatService.CreateRoomAsync(new(_name.Trim(), _restricted, _restricted ? [.. _selected] : null, ConversationDTO.NormalizeDescription(_description)))); }
+        try { Complete(await ChatService.CreateRoomAsync(new(_name.Trim(), _restricted, _restricted ? [.. _selected] : null, ConversationDTO.NormalizeDescription(_description), _icon, _roomColor))); }
         finally { _saving = false; }
     }
 

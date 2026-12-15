@@ -62,6 +62,7 @@ builder.Services.AddSingleton<ChatEventBus>();
 builder.Services.AddScoped<ClientInfo>();
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<AvatarCache>();
+builder.Services.AddScoped<AppThemeState>();
 builder.Services.AddScoped<ChatService>();
 builder.Services.AddScoped<ChatCircuitConnection>();
 builder.Services.AddScoped<CircuitHandler>(services => services.GetRequiredService<ChatCircuitConnection>());
