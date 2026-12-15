@@ -79,6 +79,7 @@ namespace StarChat.Blazor.Services
             _eventBus.AccountRemoved += HandleAccountRemoved;
             _eventBus.SessionsDisconnected += HandleSessionsDisconnected;
             _eventBus.UserConnectionChanged += HandleUserConnectionChanged;
+            _eventBus.TypingChanged += HandleTypingChanged;
             _subscribed = true;
 
             return Task.CompletedTask;
@@ -102,6 +103,7 @@ namespace StarChat.Blazor.Services
             _eventBus.AccountRemoved -= HandleAccountRemoved;
             _eventBus.SessionsDisconnected -= HandleSessionsDisconnected;
             _eventBus.UserConnectionChanged -= HandleUserConnectionChanged;
+            _eventBus.TypingChanged -= HandleTypingChanged;
             _subscribed = false;
         }
 

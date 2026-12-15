@@ -90,6 +90,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
             ChatService.OnUserDeleted += OnUserDeleted;
             ChatService.OnAccountRemoved += OnAccountRemoved;
             ChatService.OnSessionsDisconnected += OnSessionsDisconnected;
+            ChatService.OnTypingChanged += OnTypingChanged;
 
             authState = await AuthStateProvider.GetAuthenticationStateAsync();
             _isAdmin = authState.User.IsInRole(StarChat.Core.AppRoles.Admin);
@@ -129,6 +130,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
             var resultJoin = await ChatService.JoinChatAsync();
             if (!resultJoin.Success)
                 Snackbar.Add(string.Join("\n", resultJoin.Errors), Severity.Error);
+            await LoadNotificationPreferenceAsync();
 
             BuildChatGroups();
             _historyReady = true;
@@ -285,6 +287,10 @@ namespace StarChat.Blazor.Components.Pages.Chat
 
         public void OnMessageReceived(ChatMessage message) => InvokeAsync(async () =>
         {
+            if (message.UserId != null)
+                _typing.Update(message.ConversationId, message.UserId, message.DisplayName, false, DateTime.UtcNow);
+            await NotifyGeneralMessageAsync(message);
+
             // A mensagem pode já ter vindo na carga inicial, feita depois da inscrição nos eventos.
             if (_activeConversationId != message.ConversationId || Messages.Any(m => m.Id == message.Id)) return;
 
@@ -880,7 +886,8 @@ namespace StarChat.Blazor.Components.Pages.Chat
         #endregion
 
         private bool CanEditAttachments => !_switchingConversation && !_loading && !_recordingAudio && !_pastingImages && !_editingAttachments && !_banned && !_deleted;
-        private bool CanSend => CanEditAttachments && (!string.IsNullOrWhiteSpace(messageInput) || selectedFiles.Count > 0);
+        private bool CanSend => CanEditAttachments && ActiveConversation?.Blocked != true
+            && (!string.IsNullOrWhiteSpace(messageInput) || selectedFiles.Count > 0);
 
         private void SetRecordingAudio(bool recording) => _recordingAudio = recording;
 
@@ -920,6 +927,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
                 }
 
                 // Limpa o valor do componente (e não só o campo ligado): no Enter o MudTextField mantinha o texto antigo.
+                StopTyping();
                 _replyTarget = null;
                 messageInput = string.Empty;
                 selectedFiles = [];
@@ -1055,6 +1063,9 @@ namespace StarChat.Blazor.Components.Pages.Chat
             ChatService.OnUserDeleted -= OnUserDeleted;
             ChatService.OnAccountRemoved -= OnAccountRemoved;
             ChatService.OnSessionsDisconnected -= OnSessionsDisconnected;
+            ChatService.OnTypingChanged -= OnTypingChanged;
+            DisposeTypingTimer();
+            StopTyping();
 
             // O ChatService pertence ao circuito (o contêiner o descarta); a tela só sai do chat.
             ChatService.LeaveChat();

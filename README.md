@@ -145,6 +145,12 @@ Alternativa na máquina do Docker: `docker compose cp starchat.proxy:/data/caddy
   o chat por `http://` na rede local vê a mensagem "Use o endereço https:// para gravar áudio".
 - **Excluir:** cada pessoa exclui só as próprias mensagens (ícone de lixeira), e os anexos são removidos junto.
 - **Online:** o chat avisa quando alguém entra ou sai.
+- **Digitando:** acima do campo de mensagem aparece quem está digitando na conversa aberta, e a lista de conversas
+  mostra "digitando…" nas outras. O aviso some sozinho alguns segundos depois que a pessoa para de digitar, e só quem participa da conversa o vê.
+- **Notificações:** use o sino no topo da tela para escolher entre **Todas as mensagens**, **Só menções e diretas** ou
+  **Desativadas**. O navegador pede permissão na primeira vez. As notificações aparecem só com o chat em segundo plano, e um
+  clique abre a conversa. Requerem HTTPS, e a escolha fica salva no navegador, por conta. Para salas e conversas diretas,
+  a notificação avisa que há mensagens novas, sem mostrar o texto.
 - **Sessão:** o login dura 8 horas e é renovado sozinho enquanto você usa o chat.
 
 ## Administrador

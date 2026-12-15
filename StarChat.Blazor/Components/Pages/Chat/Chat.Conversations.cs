@@ -68,8 +68,10 @@ public partial class Chat
                 _conversations = result.Data!;
                 foreach (var conversation in _conversations)
                     _lastRead[conversation.Id] = Math.Max(_lastRead.GetValueOrDefault(conversation.Id), conversation.LastReadMessageId);
+                await NotifyConversationsAsync();
 
                 var allowed = _conversations.Select(c => c.Id).ToHashSet();
+                _typing.Retain(new HashSet<long>(allowed) { ConversationDTO.GeneralId });
                 var removed = _conversationDrafts.Keys.Concat(_lastRead.Keys).Where(id => !allowed.Contains(id)).Distinct().ToArray();
                 foreach (long id in removed)
                 {
@@ -112,6 +114,7 @@ public partial class Chat
             return;
 
         _switchingConversation = true;
+        StopTyping();
         long previous = _activeConversationId;
         int generation = ++_historyGeneration;
         foreach (var dialog in _conversationDialogs.ToArray())
@@ -304,6 +307,38 @@ public partial class Chat
 
         if (await TrackConversationDialogAsync(dialog) is { Canceled: false })
             Snackbar.Add("Sala renomeada.", Severity.Success);
+    }
+
+    private async Task TransferRoomAsync(ConversationDTO room)
+    {
+        var dialog = await DialogService.ShowAsync<ConversationPickerDialog>("Transferir posse da sala", new DialogParameters
+        {
+            [nameof(ConversationPickerDialog.Mode)] = ConversationPickerDialog.Purpose.Owner,
+            [nameof(ConversationPickerDialog.ConversationId)] = room.Id
+        }, new DialogOptions { CloseOnEscapeKey = true, CloseButton = true, FullWidth = true, MaxWidth = MaxWidth.Small });
+
+        if (await TrackConversationDialogAsync(dialog) is not { Canceled: false, Data: ConversationUserDTO heir })
+            return;
+        if (await DialogService.ShowMessageBox("Transferir posse",
+            $"A posse de \"{room.Name}\" passará para {heir.DisplayName}, que poderá renomear, excluir e gerenciar os participantes. Deseja continuar?",
+            yesText: "Transferir", cancelText: "Cancelar") != true)
+            return;
+
+        var result = await ChatService.TransferRoomAsync(room.Id, heir.Id);
+        Snackbar.Add(result.Success ? $"A posse de \"{room.Name}\" passou para {heir.DisplayName}." : result.Errors[0],
+            result.Success ? Severity.Success : Severity.Error);
+    }
+
+    private async Task SetBlockAsync(ConversationDTO conversation, bool blocked)
+    {
+        if (blocked && await DialogService.ShowMessageBox("Bloquear",
+            $"Você e {conversation.Name} não poderão trocar mensagens nesta conversa enquanto o bloqueio durar. O histórico continua visível. Deseja continuar?",
+            yesText: "Bloquear", cancelText: "Cancelar") != true)
+            return;
+
+        var result = await ChatService.SetBlockAsync(conversation.Id, blocked);
+        Snackbar.Add(result.Success ? (blocked ? $"Bloqueio ativado para {conversation.Name}." : $"Bloqueio removido para {conversation.Name}.") : result.Errors[0],
+            result.Success ? Severity.Success : Severity.Error);
     }
 
     private Task LeaveRoomAsync(ConversationDTO room) => RemoveRoomAsync(room,

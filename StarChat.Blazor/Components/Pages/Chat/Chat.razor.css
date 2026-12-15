@@ -65,6 +65,12 @@
     overflow-wrap: anywhere;
 }
 
+.conversation-typing {
+    font-size: .75rem;
+    font-style: italic;
+    color: var(--mud-palette-primary);
+}
+
 .conversation-count {
     border-radius: .7rem;
     padding: .1rem .4rem;
@@ -257,6 +263,17 @@
 }
 
 .chat-draft-attachment span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.chat-typing {
+    min-height: 1.5rem;
+    padding: .25rem 1rem 0;
+    font-size: .8rem;
+    font-style: italic;
+    color: var(--mud-palette-text-secondary);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

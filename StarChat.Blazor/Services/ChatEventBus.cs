@@ -45,6 +45,8 @@ namespace StarChat.Blazor.Services
         public event Action<string, long>? SessionsDisconnected;
         /// <summary>Usuário entrou no chat (primeira sessão) ou saiu (última sessão): nome de exibição e se entrou.</summary>
         public event Action<string, bool>? UserConnectionChanged;
+        /// <summary>Usuário começou ou parou de digitar em uma conversa: id da conversa, id e nome do usuário e se está digitando.</summary>
+        public event Action<long, string, string, bool>? TypingChanged;
 
         #region Publicação
 
@@ -64,6 +66,20 @@ namespace StarChat.Blazor.Services
 
         /// <summary>Avisa o usuário (em todas as abas) de que os papéis dele mudaram. Não carrega dado nenhum: o destino confirma na API.</summary>
         public void PublishRolesChanged(string userId) => Raise(RolesChanged, h => h(userId), nameof(RolesChanged));
+
+        /// <summary>
+        /// Avisa que o usuário da sessão está (ou deixou de estar) digitando. A identidade vem da presença (confirmada na API),
+        /// nunca de quem chama; sessão fora do chat não publica nada. Quem recebe só exibe conversas da própria lista.
+        /// </summary>
+        public void PublishTyping(Guid sessionId, long conversationId, bool typing)
+        {
+            UserDTO? user;
+            lock (_presenceLock)
+                _sessions.TryGetValue(sessionId, out user);
+
+            if (user != null)
+                Raise(TypingChanged, h => h(conversationId, user.Id, user.DisplayName, typing), nameof(TypingChanged));
+        }
 
         public void PublishSessionsDisconnected(string userId, long sessionVersion)
         {

@@ -54,6 +54,17 @@ else if (_roleBanner == RoleBanner.Demoted)
         <MudSpacer />
         <MudButton Variant="Variant.Outlined" Size="Size.Small" StartIcon="@Icons.Material.Filled.Search"
                    OnClick="ShowHistorySearchAsync" Disabled="@(!_historyReady || _openingMessage)">Buscar</MudButton>
+        <MudTooltip Text="@NotificationLabel">
+            <MudMenu Icon="@NotificationIcon" Size="Size.Small" Dense="true" AriaLabel="@NotificationLabel"
+                     AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight" Disabled="@(string.IsNullOrEmpty(currentUser.Id))">
+                <MudMenuItem Icon="@(_notifications.Mode == NotificationMode.All ? Icons.Material.Filled.Check : null)"
+                             OnClick="() => SetNotificationModeAsync(NotificationMode.All)">Todas as mensagens</MudMenuItem>
+                <MudMenuItem Icon="@(_notifications.Mode == NotificationMode.Important ? Icons.Material.Filled.Check : null)"
+                             OnClick="() => SetNotificationModeAsync(NotificationMode.Important)">Só menções e diretas</MudMenuItem>
+                <MudMenuItem Icon="@(_notifications.Mode == NotificationMode.Off ? Icons.Material.Filled.Check : null)"
+                             OnClick="() => SetNotificationModeAsync(NotificationMode.Off)">Desativadas</MudMenuItem>
+            </MudMenu>
+        </MudTooltip>
         @if (IsAdmin)
         {
             <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" StartIcon="@Icons.Material.Filled.ManageAccounts"
@@ -91,6 +102,10 @@ else if (_roleBanner == RoleBanner.Demoted)
                                 <MudIcon Size="Size.Small" aria-label="@(conversation.Kind == ConversationKind.Direct ? "Direta" : conversation.Kind == ConversationKind.Restricted ? "Restrita" : "Pública")"
                                          Icon="@(conversation.Kind == ConversationKind.Direct ? Icons.Material.Filled.Person : conversation.Kind == ConversationKind.Restricted ? Icons.Material.Filled.Lock : Icons.Material.Filled.Tag)" />
                                 <span class="conversation-name">@conversation.Name</span>
+                                @if (conversation.Id != _activeConversationId && IsSomeoneTyping(conversation.Id))
+                                {
+                                    <span class="conversation-typing">digitando…</span>
+                                }
                                 @if (conversation.MentionCount > 0)
                                 {
                                     <span class="conversation-count mention" aria-label="@($"{conversation.MentionCount} {(conversation.MentionCount == 1 ? "menção não lida" : "menções não lidas")}")">@@@conversation.MentionCount</span>
@@ -117,13 +132,21 @@ else if (_roleBanner == RoleBanner.Demoted)
                     <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.People" Disabled="@_switchingConversation"
                                OnClick="() => ShowConversationPickerAsync(ConversationPickerDialog.Purpose.Members)">Participantes</MudButton>
                 }
-                @if (ActiveConversation is { } room && (room.CanManageRoom || room.CanLeave))
+                @if (ActiveConversation is { } room && (room.CanManageRoom || room.CanLeave || room.Kind == ConversationKind.Direct))
                 {
-                    <MudMenu Icon="@Icons.Material.Filled.MoreVert" Size="Size.Small" Dense="true" AriaLabel="Opções da sala"
+                    <MudMenu Icon="@Icons.Material.Filled.MoreVert" Size="Size.Small" Dense="true"
+                             AriaLabel="@(room.Kind == ConversationKind.Direct ? "Opções da conversa" : "Opções da sala")"
                              AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight" Disabled="@(_switchingConversation || !IsConnected)">
                         @if (room.CanManageRoom)
                         {
                             <MudMenuItem Icon="@Icons.Material.Filled.Edit" OnClick="() => RenameRoomAsync(room)">Renomear sala</MudMenuItem>
+                            <MudMenuItem Icon="@Icons.Material.Filled.SwapHoriz" OnClick="() => TransferRoomAsync(room)">Transferir posse</MudMenuItem>
+                        }
+                        @if (room.Kind == ConversationKind.Direct)
+                        {
+                            <MudMenuItem Icon="@(room.BlockedByMe ? Icons.Material.Filled.LockOpen : Icons.Material.Filled.Block)"
+                                         IconColor="@(room.BlockedByMe ? Color.Default : Color.Error)"
+                                         OnClick="() => SetBlockAsync(room, !room.BlockedByMe)">@(room.BlockedByMe ? "Desbloquear" : "Bloquear")</MudMenuItem>
                         }
                         @if (room.CanLeave)
                         {
@@ -144,6 +167,12 @@ else if (_roleBanner == RoleBanner.Demoted)
                     <MudButton Size="Size.Small" Disabled="@_openingMessage" OnClick="() => OpenUnreadAsync(firstMention, true)">Ir para menção</MudButton>
                 }
             </div>
+            @if (ActiveConversation is { Blocked: true } blocked)
+            {
+                <MudAlert Severity="Severity.Info" Dense="true" Class="mb-2">
+                    @(blocked.BlockedByMe ? "Você bloqueou esta pessoa. Desbloqueie pelo menu ⋮ para voltar a conversar." : "Não é possível enviar mensagens nesta conversa.")
+                </MudAlert>
+            }
             <div>
                 @if (_switchingConversation)
                 {
@@ -467,7 +496,8 @@ else if (_roleBanner == RoleBanner.Demoted)
                 <MudText Class="mt-2" role="status">Adicionando imagens…</MudText>
             }
 
-            <div class="chat-composer-shell mt-2">
+            <div class="chat-typing" role="status" aria-live="polite">@TypingText</div>
+            <div class="chat-composer-shell">
                 @if (_replyTarget is { } target)
                 {
                     <div class="chat-reply-draft">
@@ -489,6 +519,7 @@ else if (_roleBanner == RoleBanner.Demoted)
                     <div id="@MessageInputId" class="chat-composer-input" @ref="_composerInput">
                         <MudTextField @ref="@SendMessageTextField"
                                       @bind-Value="messageInput"
+                                      @bind-Value:after="OnComposerTextChanged"
                                       Placeholder="Digite sua mensagem..."
                                       AutoGrow="true"
                                       Lines="1"

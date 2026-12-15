@@ -21,6 +21,7 @@
 <body>
     <Routes @rendermode="InteractiveServer" ClientIp="@(ClientInfo.FormatIp(HttpContext?.Connection.RemoteIpAddress))" />
     <script src=@Assets["js/chatTabNotifications.js"]></script>
+    <script src=@Assets["js/chatNotifications.js"]></script>
     <script src=@Assets["js/chatHistory.js"]></script>
     <script src="_framework/blazor.web.js"></script>
     <script src=@Assets["_content/MudBlazor/MudBlazor.min.js"]></script>
