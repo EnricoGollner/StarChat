@@ -5,6 +5,9 @@
 
 .env
 
+# Backups locais do StarChat (BACKUP_DIR padrão)
+/backups/
+
 # User-specific files
 *.rsuser
 *.suo

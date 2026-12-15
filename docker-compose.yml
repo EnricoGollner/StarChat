@@ -1,5 +1,25 @@
 name: StarChat
 
+# Configuração comum do backup e da restauração (mesma imagem, veja docker/starchat-backup/starchat-backup.sh).
+x-backup: &backup
+  image: starchatbackup
+  build:
+    context: ./docker/starchat-backup
+  environment:
+    PGHOST: starchat.db
+    PGUSER: ${POSTGRES_USER}
+    PGPASSWORD: ${POSTGRES_PASSWORD}
+    PGDATABASE: ${POSTGRES_DB}
+    TZ: ${BACKUP_TIMEZONE:-America/Sao_Paulo}
+    BACKUP_TIME: ${BACKUP_TIME:-03:00}
+    BACKUP_KEEP_DAILY: ${BACKUP_KEEP_DAILY:-7}
+    BACKUP_KEEP_WEEKLY: ${BACKUP_KEEP_WEEKLY:-4}
+  depends_on:
+    starchat.db:
+      condition: service_healthy
+  networks:
+    - starchat-network
+
 services:
   # Proxy reverso com TLS (certificado de uma CA interna do Caddy) para a LAN.
   starchat.proxy:
@@ -136,6 +156,34 @@ services:
       - pg_data:/var/lib/postgresql/data
     networks:
       - starchat-network
+
+  # Backup diário automático do banco, dos anexos, da CA do Caddy e das chaves do Data Protection (veja o README).
+  # Os volumes são montados só para leitura; os backups vão para BACKUP_DIR no host.
+  starchat.backup:
+    <<: *backup
+    command: schedule
+    volumes:
+      - ${BACKUP_DIR:-./backups}:/backups
+      - storage_data:/volumes/storage:ro
+      - caddy_data:/volumes/caddy:ro
+      - dp_keys:/volumes/dpkeys:ro
+    healthcheck:
+      test: ["CMD", "starchat-backup", "health"]
+      interval: 5m
+      timeout: 10s
+      start_period: 10s
+    restart: unless-stopped
+
+  # Restauração sob demanda (nunca sobe com "docker compose up"): use scripts/restore.ps1 ou scripts/restore.sh.
+  starchat.restore:
+    <<: *backup
+    profiles: ["restore"]
+    command: list
+    volumes:
+      - ${BACKUP_DIR:-./backups}:/backups
+      - storage_data:/volumes/storage
+      - caddy_data:/volumes/caddy
+      - dp_keys:/volumes/dpkeys
 
 volumes:
   pg_data:

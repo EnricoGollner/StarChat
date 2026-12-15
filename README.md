@@ -15,7 +15,8 @@ anexos (imagens, PDF, ZIP...), aviso de quem entra e sai e um perfil de administ
 - [Problemas comuns](#problemas-comuns)
 - [Segurança](#segurança)
 - [Desenvolvimento e testes](#desenvolvimento-e-testes)
-- [Backup e rotação de segredos](#backup-e-rotação-de-segredos)
+- [Backup e restauração](#backup-e-restauração)
+- [Rotação de segredos](#rotação-de-segredos)
 
 ## Como funciona
 
@@ -48,6 +49,7 @@ anexos (imagens, PDF, ZIP...), aviso de quem entra e sai e um perfil de administ
 | `starchat.api` | `StarChat.API` | Regras de negócio: Identity, JWT, mensagens, anexos, migrations |
 | `starchat.db` | `postgres:17-alpine` | Usuários e mensagens |
 | `starchat.storage` | `rustfs/rustfs` | Armazenamento de anexos compatível com S3 |
+| `starchat.backup` | `docker/starchat-backup` | Backup diário automático do banco, dos anexos, da CA do Caddy e das chaves de sessão |
 | — | `StarChat.Core` | DTOs e `Result<T>` compartilhados |
 | — | `StarChat.Tests` | Testes de unidade (xUnit) |
 
@@ -224,7 +226,8 @@ git pull && docker compose up -d --build   # atualizar para uma versão nova
 ```
 
 Os dados ficam em volumes do Docker: `pg_data` (banco), `storage_data` (anexos), `caddy_data` (a CA) e `dp_keys`
-(chaves de sessão do Blazor). **`docker compose down -v` apaga todos eles**, incluindo o histórico do chat.
+(chaves de sessão do Blazor). **`docker compose down -v` apaga todos eles**, incluindo o histórico do chat. Os backups automáticos
+(veja [Backup e restauração](#backup-e-restauração)) ficam fora desses volumes e não são apagados.
 
 ## Problemas comuns
 
@@ -288,16 +291,57 @@ Observações:
   opcionalmente, `Admin:UserName`/`Admin:Password`). Será preciso ter PostgreSQL e um storage S3 acessíveis.
 - Imagens são comprimidas com SkiaSharp (licença permissiva).
 
-## Backup e rotação de segredos
+## Backup e restauração
 
-**Backup** do banco e dos anexos:
+O serviço `starchat.backup` sobe junto com o chat e faz um backup por dia, às 03:00 (horário de Brasília) por padrão.
+Cada backup é uma pasta com:
+
+| Arquivo | Conteúdo | Sem ele... |
+|---|---|---|
+| `database.dump` | Banco inteiro (usuários, mensagens, conversas) | perde-se todo o histórico |
+| `storage.tar.gz` | Anexos, figurinhas e áudios | as mensagens ficam sem os arquivos |
+| `caddy.tar.gz` | CA interna e certificados do Caddy | todos os dispositivos precisam instalar o certificado de novo |
+| `dataprotection.tar.gz` | Chaves de sessão do Blazor | todos os usuários precisam entrar de novo |
+| `SHA256SUMS` | Somas de verificação | a restauração não tem como detectar um arquivo corrompido |
+
+Os backups ficam em `BACKUP_DIR` (padrão: pasta `backups/` do projeto), em `daily/` (os 7 mais recentes) e `weekly/`
+(um por semana, os 4 mais recentes). Configure no `.env` (veja o `.env.example`) e aplique com `docker compose up -d`:
+
+- **`BACKUP_DIR`**: aponte para **outro disco** (HD externo ou NAS, ex.: `D:/StarChatBackups`). Um backup no mesmo disco
+  não sobrevive a uma falha do disco.
+- **`BACKUP_TIME`** e **`BACKUP_TIMEZONE`**: horário diário (`HH:MM`) e fuso.
+- **`BACKUP_KEEP_DAILY`** e **`BACKUP_KEEP_WEEKLY`**: quantos manter (`0` desativa os semanais).
+
+> Os backups contêm todas as mensagens e anexos. Restrinja o acesso à pasta de destino.
+
+**Acompanhar:**
 
 ```bash
-docker compose exec starchat.db pg_dump -U <POSTGRES_USER> <POSTGRES_DB> > backup.sql
-docker run --rm -v starchat_storage_data:/data -v "$PWD:/backup" alpine tar czf /backup/storage.tgz -C /data .
+docker compose ps starchat.backup                                   # "unhealthy" = o último backup falhou ou tem mais de 26 h
+docker compose logs starchat.backup                                 # resultado de cada backup e horário do próximo
+docker compose exec starchat.backup starchat-backup list            # backups disponíveis
+docker compose exec starchat.backup starchat-backup run             # faz um backup agora
 ```
 
-**Rotação de segredos:** `./scripts/new-env.ps1 -HostName <ip> -Force` gera um `.env` novo. Como o Postgres só aplica
+**Restaurar** (o chat fica fora do ar durante o processo):
+
+```powershell
+./scripts/restore.ps1                                # lista os backups
+./scripts/restore.ps1 daily/2026-12-15_030000        # restaura (pede para digitar RESTAURAR)
+```
+
+No Linux/macOS: `./scripts/restore.sh` (com `--yes` para não pedir confirmação). O script para o chat, confere o
+`SHA256SUMS`, salva o estado atual em `pre-restore/` (para desfazer, restaure esse backup), substitui banco e arquivos
+e sobe tudo de novo. Se o backup for de uma versão anterior, a API aplica as migrations pendentes ao subir.
+Para levar o chat para outra máquina, copie a pasta do backup para o `BACKUP_DIR` da máquina nova, use o `.env` da
+máquina antiga (trocando só o `STARCHAT_HOST`, se o IP mudar) e restaure.
+
+**Teste a restauração de vez em quando.** Um backup que nunca foi restaurado não garante nada. Os anexos são copiados
+com o storage em funcionamento: um arquivo enviado exatamente durante a cópia pode ficar incompleto naquele backup.
+
+## Rotação de segredos
+
+`./scripts/new-env.ps1 -HostName <ip> -Force` gera um `.env` novo. Como o Postgres só aplica
 `POSTGRES_PASSWORD` ao criar o volume, em um banco existente troque a senha com `ALTER USER` (ou recrie o volume, o
 que apaga os dados). Trocar `JWT_SECRET_KEY` desloga todos os usuários.
 
