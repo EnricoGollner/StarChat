@@ -15,7 +15,12 @@ namespace StarChat.API.Data
         public DbSet<ChatConversation> ChatConversations { get; set; }
         public DbSet<ChatConversationMember> ChatConversationMembers { get; set; }
         public DbSet<UserBlock> UserBlocks { get; set; }
+        public DbSet<ChatRoomInvite> ChatRoomInvites { get; set; }
+        public DbSet<ChatThreadRead> ChatThreadReads { get; set; }
         public DbSet<ChatMessageMention> ChatMessageMentions { get; set; }
+        public DbSet<ChatPoll> ChatPolls { get; set; }
+        public DbSet<ChatPollOption> ChatPollOptions { get; set; }
+        public DbSet<ChatPollVote> ChatPollVotes { get; set; }
         public DbSet<UserSticker> UserStickers { get; set; }
         public DbSet<RefreshToken> RefreshTokens { get; set; }
         public DbSet<PasswordResetToken> PasswordResetTokens { get; set; }
@@ -31,10 +36,15 @@ namespace StarChat.API.Data
                 user.Property(u => u.NormalizedDisplayName).IsRequired().HasMaxLength(50);
                 user.HasIndex(u => u.NormalizedDisplayName).IsUnique();
                 user.Property(u => u.AvatarKey).HasMaxLength(300);
+                user.Property(u => u.BannerKey).HasMaxLength(300);
+                user.Property(u => u.AccentColor).HasMaxLength(7);
+                user.Property(u => u.StatusText).HasMaxLength(StarChat.Core.Data.DTOs.Authentication.UpdateStatusDTO.MaxTextLength);
             });
 
             ConfigureChatMessage(modelBuilder);
             ConfigureConversations(modelBuilder);
+            ConfigureRoomInvites(modelBuilder);
+            ConfigureThreads(modelBuilder);
             ConfigureChatAttachment(modelBuilder);
             modelBuilder.Entity<ChatMessageReaction>(reaction =>
             {
@@ -44,6 +54,7 @@ namespace StarChat.API.Data
                 reaction.HasOne<ChatMessage>().WithMany(m => m.Reactions).HasForeignKey(r => r.MessageId);
                 reaction.HasOne<ApplicationUser>().WithMany().HasForeignKey(r => r.UserId);
             });
+            ConfigurePoll(modelBuilder);
             ConfigureUserSticker(modelBuilder);
             ConfigureRefreshToken(modelBuilder);
             ConfigurePasswordResetToken(modelBuilder);
@@ -78,6 +89,52 @@ namespace StarChat.API.Data
             var mention = modelBuilder.Entity<ChatMessageMention>();
             mention.HasKey(m => new { m.MessageId, m.UserId });
             mention.HasOne<ApplicationUser>().WithMany().HasForeignKey(m => m.UserId);
+        }
+
+        private static void ConfigureThreads(ModelBuilder modelBuilder)
+        {
+            var message = modelBuilder.Entity<ChatMessage>();
+            message.HasIndex(m => m.ThreadRootId);
+            // Excluir a mensagem raiz leva junto as respostas do fio.
+            message.HasOne<ChatMessage>().WithMany().HasForeignKey(m => m.ThreadRootId).OnDelete(DeleteBehavior.Cascade);
+
+            var read = modelBuilder.Entity<ChatThreadRead>();
+            read.HasKey(r => new { r.UserId, r.RootMessageId });
+            read.HasOne<ApplicationUser>().WithMany().HasForeignKey(r => r.UserId).OnDelete(DeleteBehavior.Cascade);
+            read.HasOne<ChatMessage>().WithMany().HasForeignKey(r => r.RootMessageId).OnDelete(DeleteBehavior.Cascade);
+        }
+
+        private static void ConfigureRoomInvites(ModelBuilder modelBuilder)
+        {
+            var invite = modelBuilder.Entity<ChatRoomInvite>();
+            invite.Property(i => i.Code).IsRequired().HasMaxLength(StarChat.Core.Data.DTOs.Chat.RoomInviteRules.CodeLength);
+            invite.HasIndex(i => i.Code).IsUnique();
+            invite.HasIndex(i => i.ConversationId);
+            invite.HasOne<ChatConversation>().WithMany().HasForeignKey(i => i.ConversationId).OnDelete(DeleteBehavior.Cascade);
+            invite.HasOne<ApplicationUser>().WithMany().HasForeignKey(i => i.CreatedById).OnDelete(DeleteBehavior.SetNull);
+        }
+
+        private static void ConfigurePoll(ModelBuilder modelBuilder)
+        {
+            var poll = modelBuilder.Entity<ChatPoll>();
+            poll.ToTable("ChatPolls");
+            poll.HasKey(p => p.MessageId);
+            poll.Property(p => p.Question).IsRequired().HasMaxLength(PollDTO.MaxQuestionLength);
+            poll.HasOne<ChatMessage>().WithOne(m => m.Poll).HasForeignKey<ChatPoll>(p => p.MessageId).OnDelete(DeleteBehavior.Cascade);
+            poll.HasMany(p => p.Options).WithOne().HasForeignKey(o => o.PollMessageId).OnDelete(DeleteBehavior.Cascade);
+
+            var option = modelBuilder.Entity<ChatPollOption>();
+            option.ToTable("ChatPollOptions");
+            option.HasKey(o => o.Id);
+            option.Property(o => o.Text).IsRequired().HasMaxLength(PollDTO.MaxOptionLength);
+            option.HasIndex(o => o.PollMessageId);
+            option.HasMany(o => o.Votes).WithOne().HasForeignKey(v => v.OptionId).OnDelete(DeleteBehavior.Cascade);
+
+            var vote = modelBuilder.Entity<ChatPollVote>();
+            vote.ToTable("ChatPollVotes");
+            vote.HasKey(v => new { v.OptionId, v.UserId });
+            vote.HasIndex(v => v.UserId);
+            vote.HasOne<ApplicationUser>().WithMany().HasForeignKey(v => v.UserId).OnDelete(DeleteBehavior.Cascade);
         }
 
         private static void ConfigureRefreshToken(ModelBuilder modelBuilder)
@@ -171,6 +228,9 @@ namespace StarChat.API.Data
 
             entity.Property(e => e.StorageKey)
                   .IsRequired()
+                  .HasMaxLength(500);
+
+            entity.Property(e => e.ThumbnailKey)
                   .HasMaxLength(500);
 
             entity.Property(e => e.Size)

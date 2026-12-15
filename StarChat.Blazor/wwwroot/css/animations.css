@@ -89,6 +89,8 @@
     padding: 2px 6px;
 }
 
+.online-user { cursor: pointer; }
+
 .online-user:hover {
     background-color: var(--mud-palette-primary-hover);
     padding-left: 10px;
@@ -103,6 +105,13 @@
     flex-shrink: 0;
     animation: sc-pulse 2s infinite;
 }
+
+.online-dot.status-away { background-color: var(--mud-palette-warning); animation: none; }
+.online-dot.status-dnd { background-color: var(--mud-palette-error); animation: none; }
+.online-dot.status-invisible { background-color: var(--mud-palette-gray-default); animation: none; }
+.online-status-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.status-editor { display: flex; gap: 8px; align-items: center; }
+.status-editor .mud-input-control { flex: 1; min-width: 0; }
 
 /* Nome do usuário logado: pequeno destaque quando muda */
 .user-name { display: inline-block; animation: sc-pop 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) both; }

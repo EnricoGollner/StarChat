@@ -3,11 +3,13 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using StarChat.API.Extensions;
 using StarChat.API.Data;
+using StarChat.API.Observability;
 using StarChat.API.Utils;
 using StarChat.Core.Data.DTOs;
 using System.Threading.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.AddStructuredLogging("StarChat.API");
 
 builder.WebHost.ConfigureKestrel(options =>
 {
@@ -18,6 +20,7 @@ builder.WebHost.ConfigureKestrel(options =>
 builder.Services.AddInfrastructureAPI(builder.Configuration);
 builder.Services.AddInfrastructureJWT(builder.Configuration);
 builder.Services.AddInfrastructureSwagger();
+builder.Services.AddStarChatHealthChecks();
 
 // Dados inválidos respondem 400 no formato padrão da API (APIResponse com a lista de erros), não no ProblemDetails do [ApiController].
 // Ações que precisam de outro resultado usam [InvalidModelStateStatus].
@@ -43,11 +46,23 @@ builder.Services.AddRateLimiter(options =>
         QueueLimit = 0
     }));
     options.AddPolicy<string, ChatMessageRateLimitPolicy>(ChatMessageRateLimitPolicy.Name);
+    // Tentativas de entrar em sala por código: por usuário (ou por IP, sem sessão), contra adivinhação de códigos.
+    options.AddPolicy(RoomInviteRateLimit.Name, context => RateLimitPartition.GetFixedWindowLimiter(RoomInviteRateLimit.PartitionKey(context),
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = RoomInviteRateLimit.PermitLimit, Window = RoomInviteRateLimit.Window, QueueLimit = 0 }));
+    // Preview de links e troca de status: por usuário (ou por IP, sem sessão).
+    options.AddPolicy(LinkPreviewRateLimit.Name, context => RateLimitPartition.GetFixedWindowLimiter(RoomInviteRateLimit.PartitionKey(context),
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = LinkPreviewRateLimit.PermitLimit, Window = LinkPreviewRateLimit.Window, QueueLimit = 0 }));
+    options.AddPolicy(ChatActionRateLimit.Name, context => RateLimitPartition.GetFixedWindowLimiter(RoomInviteRateLimit.PartitionKey(context),
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = ChatActionRateLimit.PermitLimit, Window = ChatActionRateLimit.Window, QueueLimit = 0 }));
+    options.AddPolicy(ProfileStatusRateLimit.Name, context => RateLimitPartition.GetFixedWindowLimiter(RoomInviteRateLimit.PartitionKey(context),
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = ProfileStatusRateLimit.PermitLimit, Window = ProfileStatusRateLimit.Window, QueueLimit = 0 }));
 });
 
 builder.Services.AddEndpointsApiExplorer();
 
 var app = builder.Build();
+
+app.UseRequestObservability();
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
@@ -102,5 +117,6 @@ app.UseRateLimiter();
 app.UseAuthorization();
 
 app.MapControllers();
+app.MapStarChatHealthChecks();
 
 app.Run();

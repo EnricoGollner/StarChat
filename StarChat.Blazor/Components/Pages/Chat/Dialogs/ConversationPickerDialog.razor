@@ -16,9 +16,31 @@
             </MudText>
         }
 
+        @if (Mode == Purpose.Forward)
+        {
+            <MudText Typo="Typo.subtitle2" Class="mt-1">Conversas</MudText>
+            <div class="conversation-people">
+                @foreach (var conversation in VisibleConversations)
+                {
+                    <div class="conversation-person" @key="conversation.Id">
+                        <MudIcon Size="Size.Small" Icon="@(conversation.Kind == ConversationKind.Direct ? Icons.Material.Filled.Person : conversation.Kind == ConversationKind.Restricted ? Icons.Material.Filled.Lock : Icons.Material.Filled.Tag)" />
+                        <span class="conversation-person-name">@conversation.Name</span>
+                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Disabled="_saving"
+                                   aria-label="@($"Encaminhar para {conversation.Name}")"
+                                   OnClick="() => Dialog.Close(DialogResult.Ok(conversation.Id))">Encaminhar</MudButton>
+                    </div>
+                }
+                @if (!VisibleConversations.Any())
+                {
+                    <MudText Typo="Typo.body2" Class="py-3">Nenhuma conversa encontrada.</MudText>
+                }
+            </div>
+            <MudText Typo="Typo.subtitle2" Class="mt-2">Pessoas (inicia uma conversa direta)</MudText>
+        }
+
         @if (Mode != Purpose.Room || _restricted)
         {
-            <MudTextField @bind-Value="_filter" Label="Buscar pessoa" Immediate="true" Clearable="true"
+            <MudTextField @bind-Value="_filter" Label="@(Mode == Purpose.Forward ? "Buscar conversa ou pessoa" : "Buscar pessoa")" Immediate="true" Clearable="true"
                           Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" />
             <div class="conversation-people">
                 @foreach (var person in VisiblePeople)
@@ -35,8 +57,8 @@
                         }
                         else
                         {
-                            string action = Mode switch { Purpose.Direct => "Conversar", Purpose.Owner => "Escolher", _ => "Mencionar" };
-                            string label = Mode switch { Purpose.Direct => "Conversar com", Purpose.Owner => "Transferir a posse para", _ => "Mencionar" };
+                            string action = Mode switch { Purpose.Direct => "Conversar", Purpose.Forward => "Encaminhar", Purpose.Owner => "Escolher", _ => "Mencionar" };
+                            string label = Mode switch { Purpose.Direct => "Conversar com", Purpose.Forward => "Encaminhar para", Purpose.Owner => "Transferir a posse para", _ => "Mencionar" };
                             <MudButton Size="Size.Small" Variant="Variant.Outlined" Disabled="_saving"
                                        aria-label="@($"{label} {person.DisplayName}")"
                                        OnClick="() => SelectPersonAsync(person)">@action</MudButton>
@@ -69,11 +91,13 @@
 </MudDialog>
 
 @code {
-    public enum Purpose { Room, Direct, Members, Mention, Owner }
+    public enum Purpose { Room, Direct, Members, Mention, Owner, Forward }
 
     [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = null!;
     [Parameter] public Purpose Mode { get; set; }
     [Parameter] public long ConversationId { get; set; }
+    /// <summary>Conversas disponíveis como destino (só no modo <see cref="Purpose.Forward"/>); as bloqueadas não aparecem.</summary>
+    [Parameter] public List<ConversationDTO>? Conversations { get; set; }
 
     private string _name = "";
     private string? _description;
@@ -84,6 +108,8 @@
     private string? _error;
     private List<ConversationUserDTO> _people = [];
     private readonly HashSet<string> _selected = [];
+    private IEnumerable<ConversationDTO> VisibleConversations => (Conversations ?? []).Where(c => !c.Blocked
+        && (string.IsNullOrWhiteSpace(_filter) || c.Name.Contains(_filter.Trim(), StringComparison.OrdinalIgnoreCase)));
     private IEnumerable<ConversationUserDTO> VisiblePeople => _people.Where(p => string.IsNullOrWhiteSpace(_filter)
         || p.DisplayName.Contains(_filter.Trim(), StringComparison.OrdinalIgnoreCase));
 
@@ -136,7 +162,7 @@
         _error = null;
         try
         {
-            if (Mode == Purpose.Direct)
+            if (Mode is Purpose.Direct or Purpose.Forward)
             {
                 Complete(await ChatService.StartDirectAsync(person.Id));
                 return;

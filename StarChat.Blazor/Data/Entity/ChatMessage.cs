@@ -15,6 +15,9 @@ namespace StarChat.Blazor.Data.Entity
 
         public bool IsSticker { get; set; }
 
+        /// <summary>Mensagem encaminhada de outra conversa.</summary>
+        public bool Forwarded { get; set; }
+
         public ChatMessageReferenceDTO? ReplyTo { get; set; }
 
         public List<ChatMessageAttachment> Attachments { get; set; } = [];
@@ -24,6 +27,9 @@ namespace StarChat.Blazor.Data.Entity
         public DateTime? EditedAt { get; set; }
         public long Revision { get; set; }
         public List<ChatReactionDTO> Reactions { get; set; } = [];
+
+        /// <summary>Enquete, quando a mensagem é uma enquete (o texto traz a pergunta).</summary>
+        public PollDTO? Poll { get; set; }
 
         public string? UserId { get; set; }
 

@@ -1,0 +1,38 @@
+@using StarChat.Core.Data.DTOs.Chat
+@* Só emite elementos fixos; todo texto passa pelo escape do Razor (sem MarkupString). *@
+@foreach (var segment in ConversationText.Format(Text))
+{
+    var style = segment.Style;
+    if (segment.Url is not null)
+    {
+        <a class="chat-link" href="@segment.Url" target="_blank" rel="noopener noreferrer">@segment.Text</a>
+    }
+    else if (style.HasFlag(FormatStyle.Block))
+    {
+        <pre class="chat-codeblock"><code>@segment.Text</code></pre>
+    }
+    else if (style.HasFlag(FormatStyle.Code))
+    {
+        <code class="chat-code">@segment.Text</code>
+    }
+    else if (style.HasFlag(FormatStyle.Bold) && style.HasFlag(FormatStyle.Italic))
+    {
+        <strong><em>@segment.Text</em></strong>
+    }
+    else if (style.HasFlag(FormatStyle.Bold))
+    {
+        <strong>@segment.Text</strong>
+    }
+    else if (style.HasFlag(FormatStyle.Italic))
+    {
+        <em>@segment.Text</em>
+    }
+    else
+    {
+        @segment.Text
+    }
+}
+
+@code {
+    [Parameter] public string? Text { get; set; }
+}

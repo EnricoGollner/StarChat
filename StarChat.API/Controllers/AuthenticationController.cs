@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Authorization;
+﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.IdentityModel.Tokens;
@@ -150,7 +150,7 @@ namespace StarChat.API.Controllers
             if (user == null)
                 return Unauthorized();
 
-            return Ok(new APIResponse<UserDTO> { Message = "Sucesso", Data = new UserDTO { Id = user.Id, UserName = user.UserName!, DisplayName = user.DisplayName, Avatar = avatars.ToURL(user.AvatarKey) } });
+            return Ok(new APIResponse<UserDTO> { Message = "Sucesso", Data = new UserDTO { Id = user.Id, UserName = user.UserName!, DisplayName = user.DisplayName, Avatar = avatars.ToURL(user.AvatarKey), Status = user.Status, StatusText = user.StatusText } });
         }
 
         /// <summary>Troca o nome de usuário (login) e o nome de exibição do usuário autenticado e devolve um token novo já com os nomes atualizados.</summary>

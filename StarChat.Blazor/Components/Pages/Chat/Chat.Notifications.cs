@@ -1,4 +1,4 @@
-using Microsoft.JSInterop;
+﻿using Microsoft.JSInterop;
 using MudBlazor;
 using StarChat.Blazor.Data.Entity;
 using StarChat.Core.Data.DTOs.Chat;
@@ -94,7 +94,8 @@ public partial class Chat
             message.Attachments.Count, message.Attachments.FirstOrDefault()?.ContentType);
 
         return ShowNotificationAsync(_notifications.ForGeneralMessage(message.Id, message.UserId, message.DisplayName,
-            message.MentionedUserIds, preview, currentUser.Id, conversationName));
+            message.MentionedUserIds, preview, currentUser.Id, conversationName,
+            IsConversationMuted(ConversationDTO.GeneralId)));
     }
 
     private async Task NotifyConversationsAsync()
@@ -106,7 +107,8 @@ public partial class Chat
     /// <summary>O navegador só exibe com a aba em segundo plano; um clique abre a conversa.</summary>
     private async Task ShowNotificationAsync(ChatNotification? notification)
     {
-        if (notification == null) return;
+        // Não perturbe silencia as notificações do navegador.
+        if (notification == null || CurrentStatus == StarChat.Core.Data.DTOs.Authentication.UserStatus.DoNotDisturb) return;
 
         try
         {

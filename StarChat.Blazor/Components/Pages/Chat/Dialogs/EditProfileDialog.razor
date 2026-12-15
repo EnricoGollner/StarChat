@@ -1,4 +1,4 @@
-@using StarChat.Core
+﻿@using StarChat.Core
 @using StarChat.Core.Data.DTOs.Authentication
 @using StarChat.Blazor.Components.Pages.Chat
 
@@ -35,6 +35,44 @@
                     <MudAlert Severity="Severity.Error" Dense="true" Class="mt-2 anim-shake">@_photoError</MudAlert>
                 }
             </div>
+        </section>
+        <section class="profile-banner" aria-label="Capa e cor do perfil">
+            <MudText Typo="Typo.subtitle2">Capa e cor do perfil</MudText>
+            <div class="profile-banner-preview" style="--profile-accent: @(_accentColor ?? "var(--mud-palette-primary)")">
+                @if (_bannerUrl != null)
+                {
+                    <img src="@_bannerUrl" alt="Capa do perfil" />
+                }
+            </div>
+            <div class="d-flex flex-wrap align-center gap-2 mt-1">
+                <MudFileUpload T="IBrowserFile" @ref="_bannerUpload" Accept=".jpg,.jpeg,.jfif,.png" FilesChanged="UploadBanner" Disabled="_bannerBusy">
+                    <ActivatorContent>
+                        <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Primary" Disabled="_bannerBusy"
+                                   StartIcon="@Icons.Material.Filled.Image">@(_bannerUrl != null ? "Trocar capa" : "Escolher capa")</MudButton>
+                    </ActivatorContent>
+                </MudFileUpload>
+                @if (_bannerUrl != null)
+                {
+                    <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Error" Disabled="_bannerBusy"
+                               StartIcon="@Icons.Material.Filled.Delete" OnClick="RemoveBanner">Remover capa</MudButton>
+                }
+                <label class="profile-accent-picker">
+                    <span>Cor de destaque</span>
+                    <input type="color" value="@(_accentColor ?? "#7C4DFF")" @onchange="SetAccentColor" disabled="@_bannerBusy" aria-label="Cor de destaque" />
+                </label>
+                @if (_accentColor != null)
+                {
+                    <MudButton Variant="Variant.Text" Size="Size.Small" Disabled="_bannerBusy" OnClick="ClearAccentColor">Sem cor</MudButton>
+                }
+                @if (_bannerBusy)
+                {
+                    <MudProgressCircular Size="Size.Small" Indeterminate="true" aria-label="Salvando" />
+                }
+            </div>
+            @if (_bannerError != null)
+            {
+                <MudAlert Severity="Severity.Error" Dense="true" Class="mt-2 anim-shake">@_bannerError</MudAlert>
+            }
         </section>
         <MudText Typo="Typo.body2" Class="mb-3">
             O nome de usuário é o que você digita para entrar. O nome de exibição é o que aparece para os outros no chat.

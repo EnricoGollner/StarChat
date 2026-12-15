@@ -37,8 +37,16 @@
 # continua por HTTP, pois é por ele que os dispositivos baixam o certificado antes de confiar na CA.
 # O redirecionamento é temporário (302) para o navegador não guardá-lo caso o modo volte para "serve".
 (http_serve) {
+	# /health* é só para o Docker (direto no contêiner) e para o health check ativo do Caddy (upstream); de fora, 404.
+	handle /health* {
+		respond 404
+	}
+
 	handle {
-		reverse_proxy starchat.blazor:8080
+		reverse_proxy starchat.blazor:8080 {
+			health_uri /health
+			health_interval 10s
+		}
 	}
 }
 
@@ -87,8 +95,15 @@ https://{$STARCHAT_HOST}:443 {
 		file_server
 	}
 
+	handle /health* {
+		respond 404
+	}
+
 	handle {
-		reverse_proxy starchat.blazor:8080
+		reverse_proxy starchat.blazor:8080 {
+			health_uri /health
+			health_interval 10s
+		}
 	}
 }
 

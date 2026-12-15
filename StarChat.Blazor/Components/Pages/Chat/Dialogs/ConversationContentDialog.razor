@@ -52,7 +52,7 @@
                         <button class="conversation-gallery-file" type="button" @onclick="() => OpenAttachment.InvokeAsync(attachment)">
                             @if (file.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
                             {
-                                <img src="@attachment.PresignedURL.URL" alt="" loading="lazy" />
+                                <img src="@attachment.PreviewURL" alt="" loading="lazy" />
                             }
                             <span>@file.Name</span>
                         </button>

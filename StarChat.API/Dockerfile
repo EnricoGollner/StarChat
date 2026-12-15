@@ -28,4 +28,7 @@ RUN dotnet publish "./StarChat.API.csproj" -c $BUILD_CONFIGURATION -o /app/publi
 FROM base AS final
 WORKDIR /app
 COPY --from=publish /app/publish .
+# Readiness sem curl (não existe na imagem): HTTP simples pelo /dev/tcp do bash.
+HEALTHCHECK --interval=15s --timeout=5s --start-period=30s --retries=5 \
+  CMD bash -c 'exec 3<>/dev/tcp/127.0.0.1/5000; printf "GET /health/ready HTTP/1.0\r\n\r\n" >&3; head -n1 <&3 | grep -q 200' || exit 1
 ENTRYPOINT ["dotnet", "StarChat.API.dll"]

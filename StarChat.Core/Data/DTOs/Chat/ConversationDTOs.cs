@@ -10,7 +10,7 @@ public sealed record ConversationUserDTO(string Id, string DisplayName, StarChat
 public sealed record ConversationDTO(long Id, string Name, ConversationKind Kind, bool CanPin, bool CanManageMembers,
     long LastReadMessageId, int UnreadCount, int MentionCount, long? FirstUnreadMessageId, long? FirstMentionMessageId,
     bool CanManageRoom = false, bool CanLeave = false, bool Blocked = false, bool BlockedByMe = false, string? Description = null,
-    string? DirectUserId = null)
+    string? DirectUserId = null, bool Muted = false, long PeerLastReadMessageId = 0)
 {
     public const long GeneralId = 1;
     public const int MaxDescriptionLength = 300;
@@ -27,6 +27,7 @@ public sealed record UpdateRoomDTO([Required, StringLength(80)] string Name,
     [StringLength(ConversationDTO.MaxDescriptionLength)] string? Description);
 public sealed record TransferRoomDTO([Required] string UserId);
 public sealed record SetBlockDTO(bool Blocked);
+public sealed record SetMuteDTO(bool Muted);
 public sealed record UpdateRoomMemberDTO([Required] string UserId, bool Include);
 public sealed record ReadConversationDTO([Range(1, long.MaxValue)] long MessageId);
 public sealed record SetPinDTO(bool Pinned);

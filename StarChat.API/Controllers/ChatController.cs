@@ -36,7 +36,7 @@ namespace StarChat.API.Controllers
         public async Task<ActionResult<APIResponse<object>>> SaveMessage(
             [FromForm] string? textMessage, [FromForm] List<IFormFile> files, CancellationToken cancellationToken,
             [FromForm] bool isSticker = false, [FromForm] long? replyToMessageId = null,
-            [FromQuery] long conversationId = ConversationDTO.GeneralId)
+            [FromQuery] long conversationId = ConversationDTO.GeneralId, [FromForm] long? threadRootId = null)
         {
             var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
 
@@ -71,7 +71,7 @@ namespace StarChat.API.Controllers
             }
 
             var result = await chatService.SaveMessage(
-                userId, isSticker ? null : textMessage, files, cancellationToken, isSticker, replyToMessageId, conversationId);
+                userId, isSticker ? null : textMessage, files, cancellationToken, isSticker, replyToMessageId, conversationId, threadRootId);
 
             if (!result.Success)
                 return BadRequest(APIResponse<object>.Fail(result.Errors[0]));
@@ -145,6 +145,28 @@ namespace StarChat.API.Controllers
                     : BadRequest(APIResponse<object>.Fail(result.Errors[0]));
 
             return Ok(APIResponse<ChatMessageResponseDTO>.Success(result.Data!, message: "Mensagem salva com sucesso."));
+        }
+
+        /// <summary>Encaminha uma mensagem da conversa de origem (<c>conversationId</c>) para outra conversa que o usuário também enxerga.</summary>
+        [HttpPost("{id:long:min(1)}/forward")]
+        [EnableRateLimiting(ChatMessageRateLimitPolicy.Name)]
+        [ProducesResponseType<APIResponse<object>>(StatusCodes.Status429TooManyRequests)]
+        public async Task<ActionResult<APIResponse<object>>> Forward(long id, [FromBody] ForwardMessageDTO request, CancellationToken cancellationToken,
+            [FromQuery] long conversationId = ConversationDTO.GeneralId)
+        {
+            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrEmpty(userId))
+                return Unauthorized(APIResponse<object>.Fail("Usuário não autenticado."));
+
+            if (!await CanAccess(conversationId, cancellationToken) || !await CanAccess(request.ConversationId, cancellationToken))
+                return ConversationNotFound();
+            if (await conversations.IsBlocked(request.ConversationId, userId, cancellationToken))
+                return ConversationBlocked();
+
+            var result = await chatService.ForwardMessage(userId, conversationId, id, request.ConversationId, cancellationToken);
+            return result.Success
+                ? Ok(APIResponse<ChatMessageResponseDTO>.Success(result.Data!, message: "Mensagem encaminhada."))
+                : BadRequest(APIResponse<object>.Fail(result.Errors[0]));
         }
 
         /// <summary>Página de mensagens (mais recentes, anteriores a <paramref name="before"/> ou posteriores a <paramref name="after"/>), em ordem cronológica.</summary>

@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Components;
+﻿using Microsoft.AspNetCore.Components;
 using MudBlazor;
 using StarChat.Blazor.Components.Pages.Authentication.Token;
 using StarChat.Blazor.Data.Entity;
@@ -46,7 +46,8 @@ namespace StarChat.Blazor.Services
         public event Action<string>? OnUserDeleted;
         public event Action? OnSessionsDisconnected;
 
-        public ICollection<UserDTO> ConnectedUsers => [.. _eventBus.GetOnlineUsers()];
+        /// <summary>Usuários na lista de conectados: quem está invisível só aparece para si mesmo.</summary>
+        public ICollection<UserDTO> ConnectedUsers => [.. _eventBus.GetOnlineUsers().Where(u => u.Status != UserStatus.Invisible || u.Id == _joinedUserId)];
 
         /// <summary>O usuário entrou no chat neste circuito.</summary>
         public bool IsConnected => _joinedUserId != null;
@@ -71,18 +72,21 @@ namespace StarChat.Blazor.Services
 
             _eventBus.MessageReceived += HandleMessageReceived;
             _eventBus.MessageUpdated += HandleMessageUpdated;
+            _eventBus.PollUpdated += HandlePollUpdated;
             _eventBus.ConversationChanged += HandleConversationChanged;
             _eventBus.ConversationRead += HandleConversationRead;
             _eventBus.MessageDeleted += HandleMessageDeleted;
             _eventBus.ChatCleared += HandleChatCleared;
             _eventBus.RolesChanged += HandleRolesChanged;
-            _eventBus.AdminsChanged += HandleAdminsChanged;
             _eventBus.AvatarChanged += HandleAvatarChanged;
+            _eventBus.AdminsChanged += HandleAdminsChanged;
+            _eventBus.StatusChanged += HandleAdminsChanged;
             _eventBus.UserRenamed += HandleUserRenamed;
             _eventBus.AccountRemoved += HandleAccountRemoved;
             _eventBus.SessionsDisconnected += HandleSessionsDisconnected;
             _eventBus.UserConnectionChanged += HandleUserConnectionChanged;
             _eventBus.TypingChanged += HandleTypingChanged;
+            _eventBus.ThreadChanged += HandleThreadChanged;
             _subscribed = true;
 
             return Task.CompletedTask;
@@ -96,18 +100,21 @@ namespace StarChat.Blazor.Services
 
             _eventBus.MessageReceived -= HandleMessageReceived;
             _eventBus.MessageUpdated -= HandleMessageUpdated;
+            _eventBus.PollUpdated -= HandlePollUpdated;
             _eventBus.ConversationChanged -= HandleConversationChanged;
             _eventBus.ConversationRead -= HandleConversationRead;
             _eventBus.MessageDeleted -= HandleMessageDeleted;
             _eventBus.ChatCleared -= HandleChatCleared;
             _eventBus.RolesChanged -= HandleRolesChanged;
-            _eventBus.AdminsChanged -= HandleAdminsChanged;
-            _eventBus.UserRenamed -= HandleUserRenamed;
             _eventBus.AvatarChanged -= HandleAvatarChanged;
+            _eventBus.AdminsChanged -= HandleAdminsChanged;
+            _eventBus.StatusChanged -= HandleAdminsChanged;
+            _eventBus.UserRenamed -= HandleUserRenamed;
             _eventBus.AccountRemoved -= HandleAccountRemoved;
             _eventBus.SessionsDisconnected -= HandleSessionsDisconnected;
             _eventBus.UserConnectionChanged -= HandleUserConnectionChanged;
             _eventBus.TypingChanged -= HandleTypingChanged;
+            _eventBus.ThreadChanged -= HandleThreadChanged;
             _subscribed = false;
         }
 
@@ -426,12 +433,14 @@ namespace StarChat.Blazor.Services
             DisplayName = message.DisplayName,
             Text = message.Text,
             IsSticker = message.IsSticker,
+            Forwarded = message.Forwarded,
             ReplyTo = message.ReplyTo,
             Attachments = message.Attachments.Select(a => ToChatAttachment(a, message.ConversationId)).ToList(),
             SentAt = message.SentAt,
             EditedAt = message.EditedAt,
             Revision = message.Revision,
             Reactions = [.. message.Reactions],
+            Poll = message.Poll,
         };
 
         public ChatMessageAttachment ToChatAttachment(ChatMessageAttachmentResponseDTO attachment, long conversationId) => new()
@@ -444,7 +453,8 @@ namespace StarChat.Blazor.Services
             StorageKey = attachment.StorageKey,
             DurationMs = attachment.DurationMs,
             Waveform = attachment.Waveform,
-            PresignedURL = AdaptUrlToPageScheme(attachment.PresignedURL)
+            PresignedURL = AdaptUrlToPageScheme(attachment.PresignedURL),
+            ThumbnailURL = attachment.ThumbnailURL == null ? null : AdaptUrlToPageScheme(attachment.ThumbnailURL)
         };
 
         /// <summary>Gera um endereço assinado novo para o anexo. Em erro, usa a mensagem devolvida pela API quando houver (ex.: anexo não encontrado).</summary>

@@ -24,9 +24,9 @@ public sealed class ChatNotifications
 
     /// <summary>Notificação de uma mensagem da sala Geral, ou null quando ela não deve notificar (enviada pelo próprio usuário, sem menção no modo importante etc.).</summary>
     public ChatNotification? ForGeneralMessage(long messageId, string? authorId, string authorName, IReadOnlyCollection<string> mentionedUserIds,
-        string preview, string currentUserId, string conversationName)
+        string preview, string currentUserId, string conversationName, bool muted = false)
     {
-        if (Mode == NotificationMode.Off || currentUserId.Length == 0 || authorId == currentUserId)
+        if (muted || Mode == NotificationMode.Off || currentUserId.Length == 0 || authorId == currentUserId)
             return null;
 
         bool mentioned = mentionedUserIds.Contains(currentUserId);
@@ -52,7 +52,7 @@ public sealed class ChatNotifications
             bool known = _unread.TryGetValue(conversation.Id, out var previous);
             _unread[conversation.Id] = (conversation.UnreadCount, conversation.MentionCount);
 
-            if (baseline || conversation.Id == ConversationDTO.GeneralId || Mode == NotificationMode.Off
+            if (baseline || conversation.Id == ConversationDTO.GeneralId || Mode == NotificationMode.Off || conversation.Muted
                 || conversation.UnreadCount <= (known ? previous.Unread : 0))
                 continue;
 

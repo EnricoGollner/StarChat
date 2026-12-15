@@ -12,7 +12,13 @@
         public List<string> MentionedUserIds { get; set; } = [];
         public string? Text { get; set; }
         public bool IsSticker { get; set; }
+        /// <summary>Mensagem encaminhada de outra conversa.</summary>
+        public bool Forwarded { get; set; }
         public ChatMessageReferenceDTO? ReplyTo { get; set; }
+        /// <summary>Quando preenchido, a mensagem é resposta no fio dessa mensagem raiz e não aparece na linha do tempo da conversa.</summary>
+        public long? ThreadRootId { get; set; }
+        /// <summary>Enquete, quando a mensagem é uma enquete (o texto traz a pergunta).</summary>
+        public Chat.PollDTO? Poll { get; set; }
         public DateTime SentAt { get; set; }
         public DateTime? EditedAt { get; set; }
         public long Revision { get; set; }

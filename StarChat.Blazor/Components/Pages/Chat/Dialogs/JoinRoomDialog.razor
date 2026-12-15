@@ -1,0 +1,55 @@
+@using StarChat.Core.Data.DTOs.Chat
+@inject StarChat.Blazor.Services.ChatService ChatService
+
+<MudDialog>
+    <DialogContent>
+        <MudTextField T="string" @bind-Value="_code" Label="Código ou link do convite" Immediate="true" AutoFocus="true"
+                      MaxLength="RoomInviteRules.MaxInputLength" Disabled="_joining" OnKeyDown="OnKeyDown" />
+        @if (_error != null)
+        {
+            <MudAlert Severity="Severity.Error" Class="mt-3">@_error</MudAlert>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton Disabled="_joining" OnClick="Cancel">Cancelar</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="JoinAsync" Disabled="@(_joining || string.IsNullOrWhiteSpace(_code))">Entrar</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance Dialog { get; set; } = null!;
+
+    private string _code = string.Empty;
+    private string? _error;
+    private bool _joining;
+
+    private void Cancel() => Dialog.Cancel();
+
+    private async Task OnKeyDown(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter")
+            await JoinAsync();
+    }
+
+    private async Task JoinAsync()
+    {
+        if (_joining || string.IsNullOrWhiteSpace(_code))
+            return;
+
+        _joining = true;
+        _error = null;
+        try
+        {
+            var result = await ChatService.JoinRoomByInviteAsync(_code.Trim());
+            if (result.Success)
+                Dialog.Close(DialogResult.Ok(result.Data));
+            else
+                _error = result.Errors[0];
+        }
+        finally
+        {
+            _joining = false;
+        }
+    }
+}

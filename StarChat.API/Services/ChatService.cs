@@ -22,7 +22,8 @@ namespace StarChat.API.Services
             CancellationToken cancellationToken,
             bool isSticker = false,
             long? replyToMessageId = null,
-            long conversationId = ConversationDTO.GeneralId)
+            long conversationId = ConversationDTO.GeneralId,
+            long? threadRootId = null)
         {
             // Chaves que chegaram ao storage; preenchida pelos uploads em paralelo.
             var uploadedS3Keys = new ConcurrentQueue<string>();
@@ -44,6 +45,11 @@ namespace StarChat.API.Services
                     if (replyTo == null)
                         return Result<ChatMessageResponseDTO>.Fail("A mensagem original não está mais disponível.");
                 }
+
+                // O fio tem um nível só: a raiz precisa existir na conversa e não pode ser, ela mesma, uma resposta de fio.
+                if (threadRootId.HasValue && !await context.ChatMessages.AsNoTracking().AnyAsync(m =>
+                        m.Id == threadRootId && m.ConversationId == conversationId && m.ThreadRootId == null, cancellationToken))
+                    return Result<ChatMessageResponseDTO>.Fail("A mensagem do fio não está mais disponível.");
 
                 // Lido antes de qualquer efeito colateral, para não haver consulta ao banco depois da gravação.
                 var author = await context.Users
@@ -68,6 +74,7 @@ namespace StarChat.API.Services
                     Content = textMessage,
                     IsSticker = isSticker,
                     ReplyToMessageId = replyToMessageId,
+                    ThreadRootId = threadRootId,
                     SentAt = DateTime.UtcNow,
                     Attachments = attachments.ToList(),
                     Mentions = await ResolveMentions(textMessage, userId, conversationId, cancellationToken)
@@ -85,6 +92,7 @@ namespace StarChat.API.Services
                     Text = message.Content,
                     IsSticker = message.IsSticker,
                     ReplyTo = replyTo,
+                    ThreadRootId = threadRootId,
                     SentAt = message.SentAt,
                     UserId = message.UserId,
                     DisplayName = author.DisplayName,
@@ -98,7 +106,8 @@ namespace StarChat.API.Services
                         StorageKey = a.StorageKey,
                         DurationMs = a.DurationMs,
                         Waveform = a.Waveform,
-                        PresignedURL = s3Service.GeneratePreSignedURL(a.StorageKey)
+                        PresignedURL = s3Service.GeneratePreSignedURL(a.StorageKey),
+                        ThumbnailURL = a.ThumbnailKey == null ? null : s3Service.GeneratePreSignedURL(a.ThumbnailKey)
                     }).ToList()
                 };
 
@@ -117,7 +126,10 @@ namespace StarChat.API.Services
             finally
             {
                 foreach (PreparedUpload upload in prepared)
+                {
                     upload.Content.Dispose();
+                    upload.Thumbnail?.Dispose();
+                }
             }
         }
 
@@ -227,7 +239,7 @@ namespace StarChat.API.Services
         }
 
         /// <summary>Conteúdo pronto para o storage, com o nome e o tipo efetivamente armazenados (que mudam na conversão de áudio).</summary>
-        private sealed record PreparedUpload(MemoryStream Content, string FileName, string ContentType, int? DurationMs = null, string? Waveform = null);
+        private sealed record PreparedUpload(MemoryStream Content, string FileName, string ContentType, int? DurationMs = null, string? Waveform = null, MemoryStream? Thumbnail = null);
 
         /// <summary>
         /// Lê o arquivo para a memória, comprimindo-o quando for imagem ou convertendo-o para .m4a quando for áudio,
@@ -245,7 +257,10 @@ namespace StarChat.API.Services
             // GIF também não é recomprimido, para manter a animação.
             if (!isSticker && !contentType.Equals("image/gif", StringComparison.OrdinalIgnoreCase) &&
                 contentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
-                return new PreparedUpload(await Compressor.CompressImage(source, contentType), file.FileName, contentType);
+            {
+                MemoryStream image = await Compressor.CompressImage(source, contentType);
+                return new PreparedUpload(image, file.FileName, contentType, Thumbnail: Compressor.TryCreateThumbnail(image, contentType));
+            }
 
             if (AudioTranscoder.IsAudio(contentType))
             {
@@ -283,12 +298,28 @@ namespace StarChat.API.Services
 
             uploadedS3Keys.Enqueue(storageKey);
 
+            // A miniatura é opcional: se o envio dela falhar, o anexo segue só com o original.
+            string? thumbnailKey = null;
+            if (upload.Thumbnail != null)
+            {
+                try
+                {
+                    thumbnailKey = await s3Service.UploadFileAsync(upload.Thumbnail, "thumb_" + upload.FileName, upload.ContentType, cancellationToken);
+                    uploadedS3Keys.Enqueue(thumbnailKey);
+                }
+                catch (Exception exception) when (exception is not OperationCanceledException)
+                {
+                    logger.LogWarning(exception, "Falha ao enviar a miniatura de {FileName}; o original será usado.", upload.FileName);
+                }
+            }
+
             return new ChatMessageAttachment
             {
                 FileName = upload.FileName,
                 ContentType = upload.ContentType,
                 Size = size,
                 StorageKey = storageKey,
+                ThumbnailKey = thumbnailKey,
                 DurationMs = upload.DurationMs,
                 Waveform = upload.Waveform,
                 UploadedAt = DateTime.UtcNow
@@ -325,7 +356,7 @@ namespace StarChat.API.Services
             var page = await ToResponse(context
                 .ChatMessages
                 .AsNoTracking()
-                .Where(m => m.ConversationId == conversationId && (beforeId == null || m.Id < beforeId))
+                .Where(m => m.ConversationId == conversationId && m.ThreadRootId == null && (beforeId == null || m.Id < beforeId))
                 .OrderByDescending(m => m.Id)
                 .Take(limit))
                 .ToListAsync(cancellationToken);
@@ -343,7 +374,7 @@ namespace StarChat.API.Services
             return await ToResponse(context
                 .ChatMessages
                 .AsNoTracking()
-                .Where(m => m.ConversationId == conversationId && m.Id > afterId)
+                .Where(m => m.ConversationId == conversationId && m.ThreadRootId == null && m.Id > afterId)
                 .OrderBy(m => m.Id)
                 .Take(limit))
                 .ToListAsync(cancellationToken);
@@ -360,6 +391,8 @@ namespace StarChat.API.Services
                     MentionedUserIds = m.Mentions.Select(mention => mention.UserId).ToList(),
                     Text = m.Content,
                     IsSticker = m.IsSticker,
+                    Forwarded = m.Forwarded,
+                    ThreadRootId = m.ThreadRootId,
                     ReplyTo = m.ReplyToMessage == null ? null : new ChatMessageReferenceDTO(
                         m.ReplyToMessage.Id, m.ReplyToMessage.UserId,
                         m.ReplyToMessage.User!.DisplayName ?? ChatMessageResponseDTO.DeletedUserDisplayName,
@@ -370,6 +403,19 @@ namespace StarChat.API.Services
                     EditedAt = m.EditedAt,
                     Revision = m.Revision,
                     Reactions = m.Reactions.Select(r => new ChatReactionDTO(r.Emoji, r.UserId)).ToList(),
+                    Poll = m.Poll == null ? null : new PollDTO
+                    {
+                        Question = m.Poll.Question,
+                        AllowMultiple = m.Poll.AllowMultiple,
+                        ClosesAt = m.Poll.ClosesAt,
+                        ClosedAt = m.Poll.ClosedAt,
+                        Options = m.Poll.Options.OrderBy(o => o.Position).Select(o => new PollOptionDTO
+                        {
+                            Id = o.Id,
+                            Text = o.Text,
+                            VoterIds = o.Votes.Select(v => v.UserId).ToList()
+                        }).ToList()
+                    },
                     UserId = m.UserId,
                     DisplayName = m.User!.DisplayName ?? ChatMessageResponseDTO.DeletedUserDisplayName,
                     Avatar = AvatarURL(s3Service, m.User!.AvatarKey),
@@ -382,7 +428,8 @@ namespace StarChat.API.Services
                         StorageKey = a.StorageKey,
                         DurationMs = a.DurationMs,
                         Waveform = a.Waveform,
-                        PresignedURL = s3Service.GeneratePreSignedURL(a.StorageKey)
+                        PresignedURL = s3Service.GeneratePreSignedURL(a.StorageKey),
+                        ThumbnailURL = a.ThumbnailKey == null ? null : s3Service.GeneratePreSignedURL(a.ThumbnailKey)
                     }).ToList()
                 });
         }
@@ -440,7 +487,11 @@ namespace StarChat.API.Services
                     return;
                 }
 
-                var s3Keys = tracked.Attachments.Select(a => a.StorageKey).ToList();
+                var s3Keys = tracked.Attachments.SelectMany(a => new[] { a.StorageKey, a.ThumbnailKey }).OfType<string>().ToList();
+                // As respostas do fio saem em cascata junto com a raiz; seus arquivos também.
+                var threadFiles = await context.ChatAttachments.AsNoTracking().Where(a => a.ChatMessage.ThreadRootId == message.Id)
+                    .Select(a => new { a.StorageKey, a.ThumbnailKey }).ToListAsync(cancellationToken);
+                s3Keys.AddRange(threadFiles.SelectMany(a => new[] { a.StorageKey, a.ThumbnailKey }).OfType<string>());
 
                 context.ChatMessages.Remove(tracked);
                 await context.SaveChangesAsync(cancellationToken);
@@ -466,14 +517,14 @@ namespace StarChat.API.Services
                 var allS3Keys = await context.ChatAttachments
                     .AsNoTracking()
                     .Where(a => a.ChatMessage.ConversationId == ConversationDTO.GeneralId)
-                    .Select(a => a.StorageKey)
+                    .Select(a => new { a.StorageKey, a.ThumbnailKey })
                     .ToListAsync(cancellationToken);
 
                 await context.ChatMessages.Where(m => m.ConversationId == ConversationDTO.GeneralId).ExecuteDeleteAsync(cancellationToken);
 
                 await transaction.CommitAsync(cancellationToken);
 
-                await DeleteUploadedFiles(allS3Keys);
+                await DeleteUploadedFiles(allS3Keys.SelectMany(a => new[] { a.StorageKey, a.ThumbnailKey }).OfType<string>());
             }
             catch
             {

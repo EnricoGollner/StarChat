@@ -15,6 +15,9 @@ namespace StarChat.API.Data.Entities.Chat
 
         public string StorageKey { get; set; } = null!;
 
+        /// <summary>Chave da miniatura no storage; null em imagens menores que a miniatura e em anexos anteriores a ela (usa-se o original).</summary>
+        public string? ThumbnailKey { get; set; }
+
         /// <summary>Duração em milissegundos; só para áudio.</summary>
         public int? DurationMs { get; set; }
 

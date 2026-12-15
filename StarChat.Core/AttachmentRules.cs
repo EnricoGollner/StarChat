@@ -1,4 +1,4 @@
-namespace StarChat.Core
+﻿namespace StarChat.Core
 {
     public static class AttachmentRules
     {
@@ -15,6 +15,10 @@ namespace StarChat.Core
 
         /// <summary>Lado, em pixels, da foto de perfil quadrada gravada no storage.</summary>
         public const int AvatarSize = 256;
+
+        /// <summary>Largura e altura, em pixels, da capa de perfil gravada no storage (proporção 3:1).</summary>
+        public const int BannerWidth = 900;
+        public const int BannerHeight = 300;
 
         /// <summary>Largura e altura máximas da imagem original enviada como foto de perfil.</summary>
         public const int MaxAvatarSourceDimension = 8000;

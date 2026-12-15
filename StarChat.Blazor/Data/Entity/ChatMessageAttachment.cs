@@ -15,5 +15,9 @@ namespace StarChat.Blazor.Data.Entity
         public int? DurationMs { get; set; }
         public string? Waveform { get; set; }
         public PressignedURL PresignedURL { get; set; } = null!;
+        /// <summary>Miniatura da imagem; null usa o original.</summary>
+        public PressignedURL? ThumbnailURL { get; set; }
+        /// <summary>Endereço para exibir no histórico e na galeria: a miniatura, se houver, ou o original.</summary>
+        public string PreviewURL => ThumbnailURL?.URL ?? PresignedURL.URL;
     }
 }

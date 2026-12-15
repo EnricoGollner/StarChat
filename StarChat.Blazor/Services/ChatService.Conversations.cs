@@ -11,12 +11,16 @@ public partial class ChatService
 {
     public event Action<long, bool>? OnConversationChanged;
     public event Action? OnConversationRead;
+    /// <summary>Outra pessoa marcou uma conversa como lida (recebe o id dela); base do "visto" nas conversas diretas.</summary>
+    public event Action<string>? OnPeerConversationRead;
 
     private void HandleConversationChanged(long id, bool reload) => OnConversationChanged?.Invoke(id, reload);
     private void HandleConversationRead(string userId)
     {
         if (userId == _joinedUserId)
             OnConversationRead?.Invoke();
+        else
+            OnPeerConversationRead?.Invoke(userId);
     }
 
     private static string WithConversation(string url, long id) => id == ConversationDTO.GeneralId ? url :
@@ -27,6 +31,13 @@ public partial class ChatService
 
     private void PublishSavedMessage(ChatMessageResponseDTO message)
     {
+        // Resposta de fio não entra na linha do tempo: só avisa que o fio mudou (e a lista, para os contadores).
+        if (message.ThreadRootId is { } rootId)
+        {
+            _eventBus.PublishThreadChanged(message.ConversationId, rootId);
+            return;
+        }
+
         // Mensagens privadas nunca atravessam o barramento global. Cada circuito relê a API com seu próprio token.
         if (message.ConversationId == ConversationDTO.GeneralId)
             _eventBus.PublishMessageReceived(message);

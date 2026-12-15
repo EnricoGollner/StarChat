@@ -10,7 +10,7 @@ namespace StarChat.API.Services
         public async Task<ChatSearchPageDTO> SearchMessages(ChatSearchQueryDTO filter, CancellationToken cancellationToken, long conversationId = ConversationDTO.GeneralId)
         {
             const int pageSize = 25;
-            var query = context.ChatMessages.AsNoTracking().Where(m => m.ConversationId == conversationId && (filter.Before == null || m.Id < filter.Before));
+            var query = context.ChatMessages.AsNoTracking().Where(m => m.ConversationId == conversationId && m.ThreadRootId == null && (filter.Before == null || m.Id < filter.Before));
 
             if (!string.IsNullOrWhiteSpace(filter.Text))
             {
@@ -61,7 +61,7 @@ namespace StarChat.API.Services
             var message = context.ChatMessages.Where(m => m.Id == id && m.UserId == userId && m.ConversationId == conversationId);
             DateTime editedAt = DateTime.UtcNow;
             int changed = await message
-                .Where(m => !m.IsSticker && m.Content != null && m.Content != "" && m.Content != text)
+                .Where(m => !m.IsSticker && m.Poll == null && m.Content != null && m.Content != "" && m.Content != text)
                 .ExecuteUpdateAsync(setters => setters.SetProperty(m => m.Content, text)
                     .SetProperty(m => m.EditedAt, editedAt)
                     .SetProperty(m => m.Revision, m => m.Revision + 1), cancellationToken);

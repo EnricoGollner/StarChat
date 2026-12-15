@@ -1,0 +1,87 @@
+@inject StarChat.Blazor.Services.ChatService ChatService
+@using StarChat.Core.Data.DTOs.Chat
+
+<MudDialog>
+    <DialogContent>
+        <MudTextField T="string" @bind-Value="_question" Label="Pergunta" Immediate="true" AutoFocus="true"
+                      MaxLength="PollDTO.MaxQuestionLength" Counter="PollDTO.MaxQuestionLength" Disabled="_saving" />
+        @for (int i = 0; i < _options.Count; i++)
+        {
+            int index = i;
+            <div class="d-flex align-center gap-1">
+                <MudTextField T="string" Value="_options[index]" ValueChanged="value => _options[index] = value" Label="@($"Opção {index + 1}")"
+                              Immediate="true" MaxLength="PollDTO.MaxOptionLength" Disabled="_saving" />
+                <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" aria-label="@($"Remover a opção {index + 1}")"
+                               Disabled="@(_saving || _options.Count <= PollDTO.MinOptions)" OnClick="() => _options.RemoveAt(index)" />
+            </div>
+        }
+        <MudButton StartIcon="@Icons.Material.Filled.Add" Size="Size.Small" Disabled="@(_saving || _options.Count >= PollDTO.MaxOptions)"
+                   OnClick="() => _options.Add(string.Empty)">Adicionar opção</MudButton>
+        <MudSwitch T="bool" @bind-Value="_allowMultiple" Label="Permitir mais de uma opção" Color="Color.Primary" Disabled="_saving" />
+        <MudSwitch T="bool" @bind-Value="_hasDeadline" Label="Encerrar automaticamente" Color="Color.Primary" Disabled="_saving" />
+        @if (_hasDeadline)
+        {
+            <div class="d-flex gap-2">
+                <MudDatePicker T="DateTime?" @bind-Date="_closeDate" Label="Data" Disabled="_saving" />
+                <MudTimePicker T="TimeSpan?" @bind-Time="_closeTime" Label="Hora" Disabled="_saving" />
+            </div>
+        }
+        @if (_error != null)
+        {
+            <MudAlert Severity="Severity.Error" Class="mt-3">@_error</MudAlert>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton Disabled="_saving" OnClick="() => Dialog.Cancel()">Cancelar</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="@(_saving || !IsValid)">Criar enquete</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = null!;
+    [Parameter] public long ConversationId { get; set; } = ConversationDTO.GeneralId;
+
+    private string _question = string.Empty;
+    private readonly List<string> _options = ["", ""];
+    private bool _allowMultiple;
+    private bool _hasDeadline;
+    private DateTime? _closeDate = DateTime.Today.AddDays(1);
+    private TimeSpan? _closeTime = new(12, 0, 0);
+    private string? _error;
+    private bool _saving;
+
+    private List<string> FilledOptions => _options.Select(o => o.Trim()).Where(o => o.Length > 0).ToList();
+
+    private DateTime? CloseAtUtc => _hasDeadline && _closeDate is { } date && _closeTime is { } time
+        ? DateTime.SpecifyKind(date.Date + time, DateTimeKind.Local).ToUniversalTime() : null;
+
+    private bool IsValid => !string.IsNullOrWhiteSpace(_question) && FilledOptions.Count >= PollDTO.MinOptions
+        && FilledOptions.Select(o => o.ToLowerInvariant()).Distinct().Count() == FilledOptions.Count
+        && (!_hasDeadline || CloseAtUtc > DateTime.UtcNow);
+
+    private async Task SaveAsync()
+    {
+        if (_saving || !IsValid) return;
+
+        _saving = true;
+        _error = null;
+        try
+        {
+            var result = await ChatService.CreatePollAsync(new CreatePollDTO
+            {
+                Question = _question.Trim(),
+                Options = FilledOptions,
+                AllowMultiple = _allowMultiple,
+                ClosesAt = CloseAtUtc
+            }, ConversationId);
+            if (result.Success)
+                Dialog.Close(DialogResult.Ok(true));
+            else
+                _error = result.Errors[0];
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+}

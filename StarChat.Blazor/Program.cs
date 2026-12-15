@@ -8,9 +8,12 @@ using MudBlazor;
 using MudBlazor.Services;
 using StarChat.Blazor.Components;
 using StarChat.Blazor.Components.Pages.Authentication.Token;
+using StarChat.Blazor.Observability;
 using StarChat.Blazor.Services;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.AddStructuredLogging("StarChat.Blazor");
+builder.Services.AddStarChatHealthChecks();
 
 // Configure response compression to include "application/octet-stream"
 // Compresses the data sent between the server and client to make it faster
@@ -78,6 +81,7 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 var app = builder.Build();
 
 app.UseForwardedHeaders();
+app.UseRequestObservability();
 app.UseResponseCompression();
 
 // Configure the HTTP request pipeline.
@@ -96,6 +100,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapStaticAssets();
+app.MapStarChatHealthChecks();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 

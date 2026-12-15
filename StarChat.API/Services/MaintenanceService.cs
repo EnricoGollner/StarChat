@@ -74,8 +74,10 @@ namespace StarChat.API.Services
                 var referencedKeys = (await db.ChatAttachments
                     .AsNoTracking()
                     .Select(a => a.StorageKey)
+                    .Concat(db.ChatAttachments.AsNoTracking().Where(a => a.ThumbnailKey != null).Select(a => a.ThumbnailKey!))
                     .Concat(db.UserStickers.AsNoTracking().Select(s => s.StorageKey))
                     .Concat(db.Users.AsNoTracking().Where(u => u.AvatarKey != null).Select(u => u.AvatarKey!))
+                    .Concat(db.Users.AsNoTracking().Where(u => u.BannerKey != null).Select(u => u.BannerKey!))
                     .ToListAsync(cancellationToken))
                     .ToHashSet();
 

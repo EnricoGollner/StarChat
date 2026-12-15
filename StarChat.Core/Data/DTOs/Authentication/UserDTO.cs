@@ -14,5 +14,11 @@
 
         /// <summary>Foto de perfil, ou null quando o usuário usa as iniciais.</summary>
         public StarChat.Core.Entities.PressignedURL? Avatar { get; set; }
+
+        /// <summary>Status escolhido pelo usuário.</summary>
+        public UserStatus Status { get; set; }
+
+        /// <summary>Texto de status (até <see cref="UpdateStatusDTO.MaxTextLength"/> caracteres), ou null.</summary>
+        public string? StatusText { get; set; }
     }
 }

@@ -15,6 +15,18 @@ namespace StarChat.Data
         /// <summary>Chave no storage da foto de perfil, ou null quando o usuário usa as iniciais.</summary>
         public string? AvatarKey { get; set; }
 
+        /// <summary>Chave no storage da imagem de capa do perfil, ou null.</summary>
+        public string? BannerKey { get; set; }
+
+        /// <summary>Cor de destaque do perfil (#RRGGBB), ou null.</summary>
+        public string? AccentColor { get; set; }
+
+        /// <summary>Status de presença escolhido pelo usuário (o padrão é online).</summary>
+        public StarChat.Core.Data.DTOs.Authentication.UserStatus Status { get; set; }
+
+        /// <summary>Texto de status exibido ao lado do nome, ou null.</summary>
+        public string? StatusText { get; set; }
+
         /// <summary>
         /// Nome mostrado no chat. Único (sem diferenciar maiúsculas); o login é o <see cref="IdentityUser.UserName"/>.
         /// Ao ser alterado, atualiza também <see cref="NormalizedDisplayName"/>.

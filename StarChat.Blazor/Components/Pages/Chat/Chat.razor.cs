@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Components;
+﻿using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.AspNetCore.Components.Web;
@@ -79,8 +79,10 @@ namespace StarChat.Blazor.Components.Pages.Chat
 
             ChatService.OnMessageReceived += OnMessageReceived;
             ChatService.OnMessageUpdated += OnMessageUpdated;
+            ChatService.OnPollUpdated += OnPollUpdated;
             ChatService.OnConversationChanged += OnConversationChanged;
             ChatService.OnConversationRead += OnConversationRead;
+            ChatService.OnPeerConversationRead += OnPeerConversationRead;
             CircuitConnection.Reconnected += OnConnectionRestored;
             ChatService.OnStateChanged += OnStateChanged;
             ChatService.OnMessageDeleted += OnMessageDeleted;
@@ -91,6 +93,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
             ChatService.OnAccountRemoved += OnAccountRemoved;
             ChatService.OnSessionsDisconnected += OnSessionsDisconnected;
             ChatService.OnTypingChanged += OnTypingChanged;
+            InitializeThreads();
 
             authState = await AuthStateProvider.GetAuthenticationStateAsync();
             _isAdmin = authState.User.IsInRole(StarChat.Core.AppRoles.Admin);
@@ -131,10 +134,14 @@ namespace StarChat.Blazor.Components.Pages.Chat
             if (!resultJoin.Success)
                 Snackbar.Add(string.Join("\n", resultJoin.Errors), Severity.Error);
             await LoadNotificationPreferenceAsync();
+            await InitializeStatusAsync();
+            await LoadSoundPreferenceAsync();
 
             BuildChatGroups();
             _historyReady = true;
             await RefreshConversationsAsync();
+            await RefreshThreadSummariesAsync();
+            await ConsumeInviteLinkAsync();
             await ScrollToBottom();
             await MarkActiveReadAsync();
 
@@ -290,6 +297,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
             if (message.UserId != null)
                 _typing.Update(message.ConversationId, message.UserId, message.DisplayName, false, DateTime.UtcNow);
             await NotifyGeneralMessageAsync(message);
+            await PlayMessageSoundAsync(message);
 
             // A mensagem pode já ter vindo na carga inicial, feita depois da inscrição nos eventos.
             if (_activeConversationId != message.ConversationId || Messages.Any(m => m.Id == message.Id)) return;
@@ -763,6 +771,13 @@ namespace StarChat.Blazor.Components.Pages.Chat
         /// </summary>
         private async Task RenewAttachmentURL(ChatMessageAttachment attachment)
         {
+            // Miniatura que não carrega (ex.: expirou): volta ao original, que tem renovação própria se também falhar.
+            if (attachment.ThumbnailURL != null)
+            {
+                attachment.ThumbnailURL = null;
+                return;
+            }
+
             string failedURL = attachment.PresignedURL.URL;
             if (_renewedAttachmentURLs.TryGetValue(attachment.Id, out string? renewedURL) && renewedURL == failedURL
                 && attachment.PresignedURL.ExpirationDate > DateTime.UtcNow)
@@ -1043,8 +1058,10 @@ namespace StarChat.Blazor.Components.Pages.Chat
             CircuitConnection.Reconnected -= OnConnectionRestored;
             ChatService.OnMessageReceived -= OnMessageReceived;
             ChatService.OnMessageUpdated -= OnMessageUpdated;
+            ChatService.OnPollUpdated -= OnPollUpdated;
             ChatService.OnConversationChanged -= OnConversationChanged;
             ChatService.OnConversationRead -= OnConversationRead;
+            ChatService.OnPeerConversationRead -= OnPeerConversationRead;
             ChatService.OnStateChanged -= OnStateChanged;
             ChatService.OnMessageDeleted -= OnMessageDeleted;
             ChatService.OnChatCleared -= OnChatCleared;
@@ -1054,6 +1071,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
             ChatService.OnAccountRemoved -= OnAccountRemoved;
             ChatService.OnSessionsDisconnected -= OnSessionsDisconnected;
             ChatService.OnTypingChanged -= OnTypingChanged;
+            DisposeThreads();
             DisposeTypingTimer();
             StopTyping();
 
@@ -1069,6 +1087,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
                 // O navegador pode já ter encerrado o circuito.
             }
             await DisposeImagePasteAsync();
+            await DisposePresenceAsync();
         }
     }
 }

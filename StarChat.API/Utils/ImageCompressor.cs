@@ -66,6 +66,47 @@ namespace StarChat.API.Utils
         }
 
         /// <summary>
+        /// Gera a miniatura (lado maior de até <paramref name="maxSide"/>) de uma imagem JPEG/PNG já comprimida.
+        /// Devolve null quando a imagem já é pequena, não é JPEG/PNG ou não pôde ser lida: nesses casos vale o original.
+        /// </summary>
+        public static MemoryStream? TryCreateThumbnail(MemoryStream source, string contentType, int maxSide = 480, int quality = 70)
+        {
+            try
+            {
+                SKEncodedImageFormat format = contentType switch
+                {
+                    "image/jpeg" or "image/jpg" or "image/pjpeg" or "image/jfif" => SKEncodedImageFormat.Jpeg,
+                    "image/png" => SKEncodedImageFormat.Png,
+                    _ => SKEncodedImageFormat.Webp
+                };
+                if (format == SKEncodedImageFormat.Webp)
+                    return null;
+
+                using SKBitmap? bitmap = SKBitmap.Decode(source.ToArray());
+                if (bitmap == null || Math.Max(bitmap.Width, bitmap.Height) <= maxSide)
+                    return null;
+
+                double scale = maxSide / (double)Math.Max(bitmap.Width, bitmap.Height);
+                using SKBitmap resized = bitmap.Resize(
+                    new SKImageInfo(Math.Max(1, (int)Math.Round(bitmap.Width * scale)), Math.Max(1, (int)Math.Round(bitmap.Height * scale))),
+                    new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear))
+                    ?? throw new InvalidDataException("Falha ao redimensionar a imagem.");
+
+                using SKImage image = SKImage.FromBitmap(resized);
+                using SKData encoded = image.Encode(format, format == SKEncodedImageFormat.Jpeg ? quality : 100);
+                var output = new MemoryStream();
+                encoded.SaveTo(output);
+                output.Position = 0;
+                return output;
+            }
+            catch (Exception)
+            {
+                // A miniatura é uma otimização: qualquer falha cai no original.
+                return null;
+            }
+        }
+
+        /// <summary>
         /// Gera a foto de perfil: aplica a orientação EXIF, recorta o quadrado central e reduz para no máximo
         /// <paramref name="size"/>×<paramref name="size"/>. A saída é sempre JPEG; a transparência vira fundo branco.
         /// </summary>
@@ -86,6 +127,46 @@ namespace StarChat.API.Utils
             surface.Canvas.Clear(SKColors.White);
             using (SKImage sourceImage = SKImage.FromBitmap(bitmap))
                 surface.Canvas.DrawImage(sourceImage, crop, SKRect.Create(target, target),
+                    new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
+
+            using SKImage image = surface.Snapshot();
+            using SKData encoded = image.Encode(SKEncodedImageFormat.Jpeg, quality);
+            var output = new MemoryStream();
+            encoded.SaveTo(output);
+            output.Position = 0;
+            return output;
+        }
+
+        /// <summary>
+        /// Gera a capa de perfil: aplica a orientação EXIF, recorta a região central na proporção <paramref name="width"/>:<paramref name="height"/>
+        /// e reduz para no máximo essas dimensões. A saída é sempre JPEG; a transparência vira fundo branco.
+        /// </summary>
+        /// <exception cref="InvalidDataException">O conteúdo não é uma imagem legível.</exception>
+        public static MemoryStream CropCover(byte[] content, int width, int height, int quality = 85)
+        {
+            using SKData data = SKData.CreateCopy(content);
+            using SKCodec codec = SKCodec.Create(data) ?? throw new InvalidDataException("Não foi possível ler a imagem enviada.");
+            using SKBitmap source = SKBitmap.Decode(codec) ?? throw new InvalidDataException("Não foi possível ler a imagem enviada.");
+            using SKBitmap? oriented = ApplyOrigin(source, codec.EncodedOrigin);
+            SKBitmap bitmap = oriented ?? source;
+
+            // Maior região com a proporção pedida, centralizada.
+            float cropWidth = bitmap.Width, cropHeight = bitmap.Width * (float)height / width;
+            if (cropHeight > bitmap.Height)
+            {
+                cropHeight = bitmap.Height;
+                cropWidth = bitmap.Height * (float)width / height;
+            }
+
+            float scale = Math.Min(1f, width / cropWidth);
+            int targetWidth = Math.Max(1, (int)Math.Round(cropWidth * scale));
+            int targetHeight = Math.Max(1, (int)Math.Round(cropHeight * scale));
+            var crop = SKRect.Create((bitmap.Width - cropWidth) / 2f, (bitmap.Height - cropHeight) / 2f, cropWidth, cropHeight);
+
+            using var surface = SKSurface.Create(new SKImageInfo(targetWidth, targetHeight, SKColorType.Rgba8888, SKAlphaType.Premul));
+            surface.Canvas.Clear(SKColors.White);
+            using (SKImage sourceImage = SKImage.FromBitmap(bitmap))
+                surface.Canvas.DrawImage(sourceImage, crop, SKRect.Create(targetWidth, targetHeight),
                     new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
 
             using SKImage image = surface.Snapshot();

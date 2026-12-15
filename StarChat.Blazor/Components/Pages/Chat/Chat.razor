@@ -1,4 +1,4 @@
-@page "/chat"
+﻿@page "/chat"
 @attribute [Authorize]
 @using StarChat.Blazor.Data
 @using StarChat.Blazor.Components.Pages.Chat.Dialogs
@@ -7,6 +7,7 @@
 @using StarChat.Core.Data.DTOs
 @using StarChat.Core.Data.DTOs.Authentication
 @using StarChat.Core.Data.DTOs.Chat
+@using StarChat.Core.Sounds
 
 <PageTitle>StarChat</PageTitle>
 
@@ -88,6 +89,8 @@ else if (_roleBanner == RoleBanner.Demoted)
                                OnClick="() => ShowConversationPickerAsync(ConversationPickerDialog.Purpose.Room)">Sala</MudButton>
                     <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.Chat" Disabled="@(!CanSwitchConversation || !IsConnected)"
                                OnClick="() => ShowConversationPickerAsync(ConversationPickerDialog.Purpose.Direct)">Direta</MudButton>
+                    <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.VpnKey" Disabled="@(!CanSwitchConversation || !IsConnected)"
+                               OnClick="JoinRoomByCodeAsync">Código</MudButton>
                 </div>
                 @if (_conversationListFailed)
                 {
@@ -103,6 +106,7 @@ else if (_roleBanner == RoleBanner.Demoted)
                                     @onclick="() => SwitchConversationAsync(conversation.Id)">
                                 @if (conversation is { Kind: ConversationKind.Direct, DirectUserId: { } directUserId })
                                 {
+                                    <span class="online-dot @PresenceClass(directUserId)" title="@PresenceText(directUserId)"></span>
                                     <UserAvatar UserId="@directUserId" DisplayName="@conversation.Name" Size="Size.Small" Class="conversation-avatar" />
                                 }
                                 else
@@ -111,6 +115,11 @@ else if (_roleBanner == RoleBanner.Demoted)
                                              Icon="@(conversation.Kind == ConversationKind.Direct ? Icons.Material.Filled.Person : conversation.Kind == ConversationKind.Restricted ? Icons.Material.Filled.Lock : Icons.Material.Filled.Tag)" />
                                 }
                                 <span class="conversation-name">@conversation.Name</span>
+                                @if (conversation.Muted)
+                                {
+                                    <MudIcon Icon="@Icons.Material.Filled.NotificationsOff" Size="Size.Small" Class="conversation-muted-icon"
+                                             title="Conversa silenciada" aria-label="Conversa silenciada" />
+                                }
                                 @if (conversation.Id != _activeConversationId && IsSomeoneTyping(conversation.Id))
                                 {
                                     <span class="conversation-typing">digitando…</span>
@@ -121,7 +130,7 @@ else if (_roleBanner == RoleBanner.Demoted)
                                 }
                                 @if (conversation.UnreadCount > 0)
                                 {
-                                    <span class="conversation-count" aria-label="@($"{conversation.UnreadCount} {(conversation.UnreadCount == 1 ? "mensagem não lida" : "mensagens não lidas")}")">@conversation.UnreadCount</span>
+                                    <span class="@(conversation.Muted ? "conversation-count muted" : "conversation-count")" aria-label="@($"{conversation.UnreadCount} {(conversation.UnreadCount == 1 ? "mensagem não lida" : "mensagens não lidas")}")">@conversation.UnreadCount</span>
                                 }
                             </button>
                         </li>
@@ -133,6 +142,10 @@ else if (_roleBanner == RoleBanner.Demoted)
             <div class="conversation-toolbar">
                 <MudText Typo="Typo.h6" Class="conversation-heading">
                     @(ActiveConversation?.Name ?? "Geral")
+                    @if (ActiveConversation is { Kind: ConversationKind.Direct, DirectUserId: { } peerId })
+                    {
+                        <span class="text-muted ms-2" style="font-size:.75rem">@PresenceText(peerId)</span>
+                    }
                     @if (ActiveConversation?.Description != null)
                     {
                         <MudTooltip Text="@(DescriptionVisible ? "Ocultar informações da sala" : "Ver informações da sala")">
@@ -153,14 +166,20 @@ else if (_roleBanner == RoleBanner.Demoted)
                     <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.People" Disabled="@_switchingConversation"
                                OnClick="() => ShowConversationPickerAsync(ConversationPickerDialog.Purpose.Members)">Participantes</MudButton>
                 }
-                @if (ActiveConversation is { } room && (room.CanManageRoom || room.CanLeave || room.Kind == ConversationKind.Direct))
+                @if (ActiveConversation is { } room)
                 {
                     <MudMenu Icon="@Icons.Material.Filled.MoreVert" Size="Size.Small" Dense="true"
                              AriaLabel="@(room.Kind == ConversationKind.Direct ? "Opções da conversa" : "Opções da sala")"
                              AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight" Disabled="@(_switchingConversation || !IsConnected)">
+                        <MudMenuItem Icon="@(room.Muted ? Icons.Material.Filled.NotificationsActive : Icons.Material.Filled.NotificationsOff)"
+                                     OnClick="() => ToggleMutedAsync(room)">@(room.Muted ? "Reativar notificações" : "Silenciar conversa")</MudMenuItem>
                         @if (room.CanManageRoom)
                         {
                             <MudMenuItem Icon="@Icons.Material.Filled.Edit" OnClick="() => EditRoomAsync(room)">Editar sala</MudMenuItem>
+                            @if (room.Kind == ConversationKind.Restricted)
+                            {
+                                <MudMenuItem Icon="@Icons.Material.Filled.Link" OnClick="() => ManageInvitesAsync(room)">Convites</MudMenuItem>
+                            }
                             <MudMenuItem Icon="@Icons.Material.Filled.SwapHoriz" OnClick="() => TransferRoomAsync(room)">Transferir posse</MudMenuItem>
                         }
                         @if (room.Kind == ConversationKind.Direct)
@@ -295,6 +314,10 @@ else if (_roleBanner == RoleBanner.Demoted)
                                         {
                                             <span class="conversation-message-label">Fixada</span>
                                         }
+                                        @if (message.Forwarded)
+                                        {
+                                            <span class="conversation-message-label"><MudIcon Icon="@Icons.Material.Filled.Shortcut" Size="Size.Small" />Encaminhada</span>
+                                        }
                                         @if (message.MentionedUserIds.Contains(currentUser.Id))
                                         {
                                             <span class="conversation-message-label">Mencionou você</span>
@@ -325,7 +348,7 @@ else if (_roleBanner == RoleBanner.Demoted)
                                                 @if (messageImages.Count == 1)
                                                 {
                                                     ChatMessageAttachment attachment = messageImages.First();
-                                                    <MudImage Src="@attachment.PresignedURL.URL"
+                                                    <MudImage Src="@attachment.PreviewURL"
                                                               Alt="@attachment.Name" title="@attachment.Name"
                                                               Class="chat-image-single"
                                                               ObjectFit="ObjectFit.Contain"
@@ -340,7 +363,7 @@ else if (_roleBanner == RoleBanner.Demoted)
                                                             var index = i;
                                                             ChatMessageAttachment attachment = messageImages[i];
                                                             <MudItem xs="6">
-                                                                <MudImage Src="@attachment.PresignedURL.URL"
+                                                                <MudImage Src="@attachment.PreviewURL"
                                                                           Alt="@attachment.Name" title="@attachment.Name"
                                                                           Class="chat-image-grid"
                                                                           ObjectFit="ObjectFit.Cover"
@@ -354,7 +377,7 @@ else if (_roleBanner == RoleBanner.Demoted)
                                                 {
                                                     <MudGrid Spacing="1" Class="chat-images-grid">
                                                         <MudItem xs="12">
-                                                            <MudImage Src="@messageImages[0].PresignedURL.URL"
+                                                            <MudImage Src="@messageImages[0].PreviewURL"
                                                                       Alt="@messageImages[0].Name" title="@messageImages[0].Name"
                                                                       Class="chat-image-grid"
                                                                       ObjectFit="ObjectFit.Cover"
@@ -362,7 +385,7 @@ else if (_roleBanner == RoleBanner.Demoted)
                                                                       @onerror="() => RenewAttachmentURL(messageImages[0])" />
                                                         </MudItem>
                                                         <MudItem xs="6">
-                                                            <MudImage Src="@messageImages[1].PresignedURL.URL"
+                                                            <MudImage Src="@messageImages[1].PreviewURL"
                                                                       Alt="@messageImages[1].Name" title="@messageImages[1].Name"
                                                                       Class="chat-image-grid"
                                                                       ObjectFit="ObjectFit.Cover"
@@ -370,7 +393,7 @@ else if (_roleBanner == RoleBanner.Demoted)
                                                                       @onerror="() => RenewAttachmentURL(messageImages[1])" />
                                                         </MudItem>
                                                         <MudItem xs="6">
-                                                            <MudImage Src="@messageImages[2].PresignedURL.URL"
+                                                            <MudImage Src="@messageImages[2].PreviewURL"
                                                                       Alt="@messageImages[2].Name" title="@messageImages[2].Name"
                                                                       Class="chat-image-grid"
                                                                       ObjectFit="ObjectFit.Cover"
@@ -390,7 +413,7 @@ else if (_roleBanner == RoleBanner.Demoted)
 
                                                             <MudItem xs="6">
                                                                 <div class="chat-image-container">
-                                                                    <MudImage Src="@attachment.PresignedURL.URL"
+                                                                    <MudImage Src="@attachment.PreviewURL"
                                                                               Alt="@attachment.Name" title="@attachment.Name"
                                                                               Class="chat-image-grid"
                                                                               ObjectFit="ObjectFit.Cover"
@@ -445,11 +468,17 @@ else if (_roleBanner == RoleBanner.Demoted)
                                             </div>
                                         }
 
-                                        @if (!string.IsNullOrWhiteSpace(message.Text))
+                                        @if (message.Poll is { } poll)
+                                        {
+                                            <PollView Poll="poll" MessageId="message.Id" ConversationId="message.ConversationId"
+                                                      CurrentUserId="@currentUser.Id" CanClose="isMine" Disabled="@(!IsConnected)" />
+                                        }
+                                        else if (!string.IsNullOrWhiteSpace(message.Text))
                                         {
                                             <div class="chat-text">
-                                                @ConversationText.DisplayText(message.Text)
+                                                <FormattedText Text="@message.Text" />
                                             </div>
+                                            <LinkPreviewCard Text="@message.Text" />
                                         }
 
                                         @if (message.Reactions.Count > 0)
@@ -467,12 +496,28 @@ else if (_roleBanner == RoleBanner.Demoted)
                                                 }
                                             </div>
                                         }
+                                        @if (_threads.TryGetValue(message.Id, out var thread))
+                                        {
+                                            <button type="button" class="chat-thread-chip" @onclick="() => OpenThreadAsync(message)"
+                                                    aria-label="@($"Abrir o fio: {thread.ReplyCount} resposta(s)" + (thread.UnreadCount > 0 ? $", {thread.UnreadCount} não lida(s)" : ""))">
+                                                <MudIcon Icon="@Icons.Material.Filled.Forum" Size="Size.Small" />
+                                                @thread.ReplyCount @(thread.ReplyCount == 1 ? "resposta" : "respostas")
+                                                @if (thread.UnreadCount > 0)
+                                                {
+                                                    <span class="chat-thread-unread">@thread.UnreadCount nova(s)</span>
+                                                }
+                                            </button>
+                                        }
                                         <div class="chat-message-footer">
                                             <div class="chat-time">
                                                 @FormatTime(message.SentAt)
                                                 @if (message.EditedAt is { } editedAt)
                                                 {
                                                     <span title="@($"Editada às {FormatTime(editedAt)}")">editada</span>
+                                                }
+                                                @if (IsSeenByPeer(message))
+                                                {
+                                                    <span class="chat-seen" title="Visto"><MudIcon Icon="@Icons.Material.Filled.DoneAll" Size="Size.Small" />visto</span>
                                                 }
                                             </div>
                                             <div class="chat-message-actions" role="group" aria-label="Ações da mensagem">
@@ -486,10 +531,18 @@ else if (_roleBanner == RoleBanner.Demoted)
                                                                title="Responder"
                                                                Disabled="@(!CanChangeReply)"
                                                                OnClick="() => StartReplyAsync(message)" />
+                                                <MudIconButton Icon="@Icons.Material.Filled.Forum" Size="Size.Small"
+                                                               aria-label="Responder em thread" title="Responder em thread"
+                                                               Disabled="@(!IsConnected)"
+                                                               OnClick="() => OpenThreadAsync(message)" />
+                                                <MudIconButton Icon="@Icons.Material.Filled.Shortcut" Size="Size.Small"
+                                                               aria-label="Encaminhar mensagem" title="Encaminhar"
+                                                               Disabled="@(!IsConnected || _forwarding)"
+                                                               OnClick="() => ForwardMessageAsync(message)" />
                                                 @if (!string.IsNullOrWhiteSpace(message.Text))
                                                 {
                                                     <ClipboardButton Text="@message.Text" Size="Size.Small" />
-                                                    @if (isMine && !message.IsSticker)
+                                                    @if (isMine && !message.IsSticker && message.Poll == null)
                                                     {
                                                         <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small"
                                                                        title="Editar mensagem" aria-label="Editar mensagem"
@@ -570,6 +623,21 @@ else if (_roleBanner == RoleBanner.Demoted)
                     <ChatMediaPicker Owner="@currentUser.Id" ComposerId="@MessageInputId" MaxMessageLength="@MaxMessageLength"
                                      Disabled="@(!CanEditAttachments || string.IsNullOrEmpty(currentUser.Id))"
                                      OnSendSticker="SendSticker" OnSendGif="SendGif" />
+                    <MudIconButton Icon="@Icons.Material.Filled.Poll" Size="Size.Small" aria-label="Criar enquete" title="Criar enquete"
+                                   Disabled="@(!CanEditAttachments || string.IsNullOrEmpty(currentUser.Id))" OnClick="OpenCreatePollAsync" />
+                    <MudMenu Icon="@(_soundsMuted ? Icons.Material.Filled.VolumeOff : Icons.Material.Filled.VolumeUp)" Size="Size.Small" Dense="true"
+                             AriaLabel="Enviar um som" AnchorOrigin="Origin.TopLeft" TransformOrigin="Origin.BottomLeft"
+                             Disabled="@(!CanEditAttachments || string.IsNullOrEmpty(currentUser.Id))">
+                        @foreach (ChatSound sound in SoundCatalog.All)
+                        {
+                            ChatSound current = sound;
+                            <MudMenuItem OnClick="() => SendSoundAsync(current)">@current.Emoji @current.Label</MudMenuItem>
+                        }
+                        <MudDivider />
+                        <MudMenuItem Icon="@(_soundsMuted ? Icons.Material.Filled.VolumeUp : Icons.Material.Filled.VolumeOff)" OnClick="ToggleSoundsMutedAsync">
+                            @(_soundsMuted ? "Ativar sons recebidos" : "Silenciar sons recebidos")
+                        </MudMenuItem>
+                    </MudMenu>
                     <div id="@MessageInputId" class="chat-composer-input" @ref="_composerInput">
                         <MudTextField @ref="@SendMessageTextField"
                                       @bind-Value="messageInput"
@@ -627,8 +695,9 @@ else if (_roleBanner == RoleBanner.Demoted)
                 {
                     @foreach (UserDTO user in ChatService.ConnectedUsers)
                     {
-                        <div class="d-flex align-center mb-2 online-user" @key="user.Id">
-                            <span class="online-dot"></span>
+                        <div class="d-flex align-center mb-2 online-user" @key="user.Id" role="button" tabindex="0" title="Ver perfil"
+                             @onclick="() => ShowProfileCardAsync(user)" @onkeydown="e => HandleProfileKeyDown(e, user)">
+                            <span class="online-dot @StatusClass(user.Status)" title="@StatusLabel(user.Status)"></span>
                             <UserAvatar UserId="@user.Id" DisplayName="@user.DisplayName" Size="Size.Small" Class="me-2" />
                             <MudText Typo="Typo.body2" Class="@(GetUserChipClass(user.Id))">
                                 @user.DisplayName @(user.Id == currentUser!.Id ? "(Você)" : "")
@@ -638,6 +707,10 @@ else if (_roleBanner == RoleBanner.Demoted)
                                 <MudTooltip Text="Administrador">
                                     <MudIcon Icon="@Icons.Material.Filled.Star" Color="Color.Warning" Size="Size.Small" Class="ms-1" />
                                 </MudTooltip>
+                            }
+                            @if (!string.IsNullOrEmpty(user.StatusText))
+                            {
+                                <MudText Typo="Typo.caption" Class="text-muted ms-2 online-status-text" title="@user.StatusText">@user.StatusText</MudText>
                             }
                         </div>
                     }
@@ -660,6 +733,26 @@ else if (_roleBanner == RoleBanner.Demoted)
                             </MudTooltip>
                         }
                     </MudText>
+                </div>
+                <div class="status-editor mt-2">
+                    <MudMenu Dense="true" Disabled="_savingStatus" AnchorOrigin="Origin.BottomLeft" AriaLabel="Alterar status">
+                        <ActivatorContent>
+                            <MudButton Variant="Variant.Outlined" Size="Size.Small" Disabled="_savingStatus">
+                                <span class="online-dot @StatusClass(CurrentStatus)"></span>@StatusLabel(CurrentStatus)
+                            </MudButton>
+                        </ActivatorContent>
+                        <ChildContent>
+                            @foreach (UserStatus option in Enum.GetValues<UserStatus>())
+                            {
+                                <MudMenuItem OnClick="() => SetStatusAsync(option)">
+                                    <span class="online-dot @StatusClass(option)"></span>@StatusLabel(option)
+                                </MudMenuItem>
+                            }
+                        </ChildContent>
+                    </MudMenu>
+                    <MudTextField T="string" @bind-Value="_statusText" Placeholder="O que você está fazendo?" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                  MaxLength="UpdateStatusDTO.MaxTextLength" OnKeyDown="HandleStatusTextKeyDown" OnBlur="SaveStatusTextAsync"
+                                  Disabled="_savingStatus" aria-label="Texto de status" />
                 </div>
                 <div class="d-flex flex-wrap gap-2 mt-2">
                     <MudButton Variant="Variant.Text"

@@ -1,0 +1,43 @@
+.link-preview {
+    display: flex;
+    gap: 10px;
+    margin-top: 6px;
+    max-width: 420px;
+    padding: 8px;
+    border-left: 3px solid currentColor;
+    border-radius: 6px;
+    background: rgba(127, 127, 127, 0.15);
+    color: inherit;
+    text-decoration: none;
+}
+
+.link-preview-image {
+    width: 72px;
+    height: 72px;
+    flex: none;
+    object-fit: cover;
+    border-radius: 4px;
+}
+
+.link-preview-body {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    gap: 2px;
+}
+
+.link-preview-site {
+    font-size: 0.75em;
+    opacity: 0.7;
+}
+
+.link-preview-title {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.link-preview-description {
+    font-size: 0.85em;
+    opacity: 0.85;
+    overflow-wrap: anywhere;
+}

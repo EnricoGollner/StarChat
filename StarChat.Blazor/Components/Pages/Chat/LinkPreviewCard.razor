@@ -1,0 +1,35 @@
+@using StarChat.Core.Data.DTOs.Chat
+@inject StarChat.Blazor.Services.ChatService Chat
+@* Só texto escapado e uma imagem data: validada pela API; nunca carrega imagem externa. *@
+@if (_preview is not null)
+{
+    <a class="link-preview" href="@_preview.Url" target="_blank" rel="noopener noreferrer">
+        @if (_preview.ImageDataUri is not null)
+        {
+            <img class="link-preview-image" src="@_preview.ImageDataUri" alt="" loading="lazy" />
+        }
+        <span class="link-preview-body">
+            @if (!string.IsNullOrEmpty(_preview.SiteName)) { <span class="link-preview-site">@_preview.SiteName</span> }
+            <span class="link-preview-title">@_preview.Title</span>
+            @if (!string.IsNullOrEmpty(_preview.Description)) { <span class="link-preview-description">@_preview.Description</span> }
+        </span>
+    </a>
+}
+
+@code {
+    [Parameter] public string? Text { get; set; }
+
+    private string? _url;
+    private LinkPreviewDTO? _preview;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        string? url = Text is null ? null : ConversationText.Format(Text).FirstOrDefault(s => s.Url is not null && (s.Style & (FormatStyle.Code | FormatStyle.Block)) == 0).Url;
+        if (url == _url) return;
+        _url = url;
+        _preview = null;
+        if (url is null) return;
+        var preview = await Chat.GetLinkPreviewAsync(url);
+        if (url == _url) _preview = preview;
+    }
+}

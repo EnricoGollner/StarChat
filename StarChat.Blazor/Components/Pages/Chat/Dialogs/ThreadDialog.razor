@@ -1,0 +1,175 @@
+@using StarChat.Blazor.Data.Entity
+@using StarChat.Blazor.Services
+@using StarChat.Core.Data.DTOs.Chat
+@implements IDisposable
+@inject ChatService ChatService
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <DialogContent>
+        @if (_loading)
+        {
+            <MudProgressLinear Indeterminate="true" aria-label="Carregando o fio" />
+        }
+        @if (_error != null)
+        {
+            <MudAlert Severity="Severity.Error" Class="mb-2">@_error</MudAlert>
+        }
+        @if (_thread is { } thread)
+        {
+            <div class="thread-root">
+                <strong>@thread.Root.DisplayName</strong>
+                <span class="thread-time">@FormatTime(thread.Root.SentAt)</span>
+                <div class="thread-text">@Summarize(thread.Root)</div>
+            </div>
+            <MudDivider Class="my-2" />
+            <MudText Typo="Typo.caption" role="status">@(thread.Replies.Count == 0 ? "Nenhuma resposta ainda." : $"{thread.Replies.Count} resposta(s)")</MudText>
+            <div class="thread-replies" role="log" aria-label="Respostas do fio">
+                @foreach (var reply in thread.Replies)
+                {
+                    <div class="thread-reply" @key="reply.Id">
+                        <strong>@reply.DisplayName</strong>
+                        <span class="thread-time">@FormatTime(reply.SentAt)</span>
+                        @if (reply.UserId == CurrentUserId)
+                        {
+                            <MudIconButton Icon="@Icons.Material.Filled.DeleteOutline" Size="Size.Small" title="Excluir resposta"
+                                           aria-label="Excluir resposta" Disabled="_sending" OnClick="() => DeleteAsync(reply)" />
+                        }
+                        <div class="thread-text">@Summarize(reply)</div>
+                    </div>
+                }
+            </div>
+            @if (thread.HasMore)
+            {
+                <MudText Typo="Typo.caption">Mostrando as primeiras @ThreadRules.PageSize respostas.</MudText>
+            }
+        }
+    </DialogContent>
+    <DialogActions>
+        <div class="thread-composer">
+            <MudTextField T="string" @bind-Value="_draft" Label="Responder no fio" Lines="2" MaxLength="1000" Immediate="true"
+                          Disabled="@(_sending || _thread == null)" OnKeyDown="OnKeyDown" />
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SendAsync"
+                       Disabled="@(_sending || _thread == null || string.IsNullOrWhiteSpace(_draft) || !ChatService.IsConnected)">Enviar</MudButton>
+            <MudButton OnClick="Close">Fechar</MudButton>
+        </div>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance Dialog { get; set; } = null!;
+
+    [Parameter] public long ConversationId { get; set; }
+    [Parameter] public long RootId { get; set; }
+    [Parameter] public string? CurrentUserId { get; set; }
+    /// <summary>Chamado quando o fio mudou ou foi lido, para a tela principal atualizar contadores.</summary>
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private ChatThreadView? _thread;
+    private string _draft = string.Empty;
+    private string? _error;
+    private bool _loading = true;
+    private bool _sending;
+    private bool _disposed;
+    private int _generation;
+
+    protected override async Task OnInitializedAsync()
+    {
+        ChatService.OnThreadChanged += HandleThreadChanged;
+        ChatService.OnMessageDeleted += HandleMessageDeleted;
+        await LoadAsync();
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        ChatService.OnThreadChanged -= HandleThreadChanged;
+        ChatService.OnMessageDeleted -= HandleMessageDeleted;
+    }
+
+    private void Close() => Dialog.Close();
+
+    private void HandleThreadChanged(long conversationId, long rootId)
+    {
+        if (conversationId == ConversationId && rootId == RootId)
+            _ = InvokeAsync(LoadAsync);
+    }
+
+    private void HandleMessageDeleted(long id)
+    {
+        if (id == RootId)
+            _ = InvokeAsync(() =>
+            {
+                Snackbar.Add("A mensagem deste fio foi excluída.", Severity.Info);
+                Dialog.Close();
+            });
+        else if (_thread?.Replies.Any(r => r.Id == id) == true)
+            _ = InvokeAsync(LoadAsync);
+    }
+
+    private async Task LoadAsync()
+    {
+        int generation = ++_generation;
+        var result = await ChatService.GetThreadAsync(ConversationId, RootId);
+        if (_disposed || generation != _generation)
+            return;
+
+        _loading = false;
+        if (result.Success)
+        {
+            _thread = result.Data;
+            _error = null;
+        }
+        else
+            _error = result.Errors[0];
+        StateHasChanged();
+
+        if (_thread is { Replies.Count: > 0 } thread)
+        {
+            await ChatService.MarkThreadReadAsync(ConversationId, RootId, thread.Replies.Max(r => r.Id));
+            if (!_disposed)
+                await OnChanged.InvokeAsync();
+        }
+    }
+
+    private static string Summarize(ChatMessage message) => !string.IsNullOrWhiteSpace(message.Text)
+        ? ConversationText.DisplayText(message.Text)
+        : message.IsSticker ? "Figurinha" : message.Attachments.Count > 0 ? "Mensagem com anexo" : string.Empty;
+
+    private static string FormatTime(DateTime sentAt) =>
+        DateTime.SpecifyKind(sentAt, DateTimeKind.Utc).ToLocalTime().ToString("dd/MM HH:mm");
+
+    private async Task OnKeyDown(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter" && !args.ShiftKey)
+            await SendAsync();
+    }
+
+    private async Task SendAsync()
+    {
+        if (_sending || string.IsNullOrWhiteSpace(_draft))
+            return;
+
+        _sending = true;
+        try
+        {
+            var result = await ChatService.SendThreadReplyAsync(ConversationId, RootId, _draft.Trim());
+            if (result.Success)
+                _draft = string.Empty;
+            else
+                Snackbar.Add(result.Errors[0], Severity.Error);
+        }
+        finally
+        {
+            _sending = false;
+        }
+    }
+
+    private async Task DeleteAsync(ChatMessage reply)
+    {
+        var result = await ChatService.DeleteMessage(reply.Id, ConversationId);
+        if (!result.Success)
+            Snackbar.Add(result.Errors[0], Severity.Error);
+    }
+}

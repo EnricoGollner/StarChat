@@ -47,6 +47,18 @@ public partial class Chat
 
     private void OnConversationRead() => _ = InvokeAsync(RefreshConversationsAsync);
 
+    /// <summary>Só a conversa direta aberta com essa pessoa precisa mostrar o novo "visto"; as demais relêem a lista quando precisarem.</summary>
+    private void OnPeerConversationRead(string userId)
+    {
+        if (ActiveConversation is { Kind: ConversationKind.Direct } direct && direct.DirectUserId == userId)
+            _ = InvokeAsync(RefreshConversationsAsync);
+    }
+
+    /// <summary>A outra pessoa da conversa direta já leu esta mensagem enviada por mim.</summary>
+    private bool IsSeenByPeer(ChatMessage message) =>
+        message.UserId == currentUser.Id && ActiveConversation is { Kind: ConversationKind.Direct, PeerLastReadMessageId: > 0 } direct
+        && message.Id <= direct.PeerLastReadMessageId;
+
     private async Task RefreshConversationsAsync()
     {
         if (!_historyReady || _disposed) return;
@@ -138,6 +150,7 @@ public partial class Chat
             _conversationDrafts[previous] = new(messageInput, selectedFiles, _replyTarget);
 
         _activeConversationId = id;
+        _threads = [];
         _firstUnread = ActiveConversation?.FirstUnreadMessageId;
         _firstMention = ActiveConversation?.FirstMentionMessageId;
         _conversationDrafts.Remove(id, out var draft);
@@ -174,6 +187,7 @@ public partial class Chat
             // Encerra o carregamento antes de rolar: o render que consome o pedido de rolagem já precisa conter as mensagens,
             // senão a rolagem é gasta sobre o indicador de carregamento e a lista aparece depois, em outra posição.
             _switchingConversation = false;
+            _ = RefreshThreadSummariesAsync();
             await ScrollToBottom();
         }
         finally

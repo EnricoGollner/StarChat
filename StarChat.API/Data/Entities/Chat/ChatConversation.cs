@@ -22,10 +22,20 @@ public sealed class ChatConversationMember
     public string UserId { get; set; } = null!;
     public ApplicationUser User { get; set; } = null!;
     public long LastReadMessageId { get; set; }
+    /// <summary>Conversa silenciada por este usuário: sem notificação nem som, mas o contador de não lidas continua.</summary>
+    public bool Muted { get; set; }
 }
 
 public sealed class ChatMessageMention
 {
     public long MessageId { get; set; }
     public string UserId { get; set; } = null!;
+}
+
+/// <summary>Até onde o usuário leu as respostas de um fio; base das não lidas por fio.</summary>
+public sealed class ChatThreadRead
+{
+    public string UserId { get; set; } = null!;
+    public long RootMessageId { get; set; }
+    public long LastReadMessageId { get; set; }
 }

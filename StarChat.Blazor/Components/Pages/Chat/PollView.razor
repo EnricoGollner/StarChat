@@ -1,0 +1,108 @@
+@inject StarChat.Blazor.Services.ChatService ChatService
+@inject ISnackbar Snackbar
+@implements IDisposable
+@using StarChat.Core.Data.DTOs.Chat
+
+<div class="poll" role="group" aria-label="@($"Enquete: {Poll.Question}")">
+    <div class="poll-question">@Poll.Question</div>
+    <div class="poll-hint">
+        @(Poll.AllowMultiple ? "Escolha uma ou mais opções" : "Escolha uma opção")
+        @if (Closed)
+        {
+            <span> · Encerrada</span>
+        }
+        else if (Poll.ClosesAt is { } closesAt)
+        {
+            <span> · Encerra em @closesAt.ToLocalTime().ToString("dd/MM HH:mm")</span>
+        }
+    </div>
+    @{
+        int voters = Poll.TotalVoters;
+    }
+    @foreach (PollOptionDTO option in Poll.Options)
+    {
+        bool mine = option.VoterIds.Contains(CurrentUserId);
+        int count = option.VoterIds.Count;
+        int percent = voters == 0 ? 0 : (int)Math.Round(100.0 * count / voters);
+        <button @key="option.Id" type="button" class="poll-option @(mine ? "poll-option-mine" : null)"
+                role="@(Poll.AllowMultiple ? "checkbox" : "radio")" aria-checked="@(mine ? "true" : "false")"
+                disabled="@(Closed || Disabled || _saving)" @onclick="() => ToggleAsync(option.Id)">
+            <span class="poll-bar" style="width:@(percent)%"></span>
+            <span class="poll-mark" aria-hidden="true">
+                <MudIcon Icon="@(mine ? (Poll.AllowMultiple ? Icons.Material.Filled.CheckBox : Icons.Material.Filled.RadioButtonChecked) : (Poll.AllowMultiple ? Icons.Material.Filled.CheckBoxOutlineBlank : Icons.Material.Filled.RadioButtonUnchecked))" Size="Size.Small" />
+            </span>
+            <span class="poll-text">@option.Text</span>
+            <span class="poll-count">@count · @percent%</span>
+        </button>
+    }
+    <div class="poll-footer">
+        <span>@voters @(voters == 1 ? "pessoa votou" : "pessoas votaram")</span>
+        @if (CanClose && !Closed)
+        {
+            <MudButton Size="Size.Small" Variant="Variant.Text" Disabled="@(Disabled || _saving)" OnClick="CloseAsync">Encerrar enquete</MudButton>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public PollDTO Poll { get; set; } = null!;
+    [Parameter] public long MessageId { get; set; }
+    [Parameter] public long ConversationId { get; set; }
+    [Parameter] public string CurrentUserId { get; set; } = string.Empty;
+    /// <summary>O usuário atual é o autor da enquete (único que pode encerrá-la).</summary>
+    [Parameter] public bool CanClose { get; set; }
+    /// <summary>Sem conexão ou conversa bloqueada: só leitura.</summary>
+    [Parameter] public bool Disabled { get; set; }
+
+    private bool _saving;
+    private Timer? _deadline;
+
+    private bool Closed => Poll.IsClosed(DateTime.UtcNow);
+
+    protected override void OnParametersSet()
+    {
+        // Redesenha no instante do encerramento programado, para os botões travarem sem depender de outro evento.
+        _deadline?.Dispose();
+        _deadline = null;
+        if (Poll is { ClosedAt: null, ClosesAt: { } closesAt } && closesAt > DateTime.UtcNow)
+        {
+            TimeSpan delay = closesAt - DateTime.UtcNow + TimeSpan.FromMilliseconds(500);
+            if (delay < TimeSpan.FromDays(24))
+                _deadline = new Timer(_ => _ = InvokeAsync(StateHasChanged), null, delay, Timeout.InfiniteTimeSpan);
+        }
+    }
+
+    private async Task ToggleAsync(long optionId)
+    {
+        if (_saving) return;
+
+        var selected = Poll.Options.Where(o => o.VoterIds.Contains(CurrentUserId)).Select(o => o.Id).ToList();
+        if (selected.Contains(optionId))
+            selected.Remove(optionId);
+        else if (Poll.AllowMultiple)
+            selected.Add(optionId);
+        else
+            selected = [optionId];
+
+        await RunAsync(() => ChatService.VotePollAsync(MessageId, selected, ConversationId));
+    }
+
+    private Task CloseAsync() => RunAsync(() => ChatService.ClosePollAsync(MessageId, ConversationId));
+
+    private async Task RunAsync(Func<Task<StarChat.Core.Result>> action)
+    {
+        _saving = true;
+        try
+        {
+            var result = await action();
+            if (!result.Success)
+                Snackbar.Add(result.Errors[0], Severity.Error);
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    public void Dispose() => _deadline?.Dispose();
+}

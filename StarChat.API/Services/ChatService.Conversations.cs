@@ -35,8 +35,9 @@ public partial class ChatService
         List<string> s3Keys;
         try
         {
-            s3Keys = await context.ChatAttachments.AsNoTracking().Where(a => a.ChatMessage.ConversationId == id)
-                .Select(a => a.StorageKey).ToListAsync(cancellationToken);
+            var attachments = await context.ChatAttachments.AsNoTracking().Where(a => a.ChatMessage.ConversationId == id)
+                .Select(a => new { a.StorageKey, a.ThumbnailKey }).ToListAsync(cancellationToken);
+            s3Keys = attachments.SelectMany(a => new[] { a.StorageKey, a.ThumbnailKey }).OfType<string>().ToList();
 
             // Participantes, mensagens, anexos, reações e menções saem em cascata.
             if (await room.ExecuteDeleteAsync(cancellationToken) == 0)
@@ -58,7 +59,7 @@ public partial class ChatService
     }
 
     public Task<List<ChatMessageResponseDTO>> GetPins(long conversationId, long? before, CancellationToken cancellationToken) =>
-        ToResponse(context.ChatMessages.AsNoTracking().Where(m => m.ConversationId == conversationId && m.PinnedAt != null
+        ToResponse(context.ChatMessages.AsNoTracking().Where(m => m.ConversationId == conversationId && m.ThreadRootId == null && m.PinnedAt != null
             && (before == null || m.Id < before)).OrderByDescending(m => m.Id).Take(25)).ToListAsync(cancellationToken);
 
     public Task<int> SetPin(long conversationId, long id, string userId, bool admin, bool pinned, CancellationToken cancellationToken)
@@ -74,7 +75,7 @@ public partial class ChatService
     public async Task<ConversationGalleryPageDTO> GetGallery(long conversationId, ConversationGalleryKind kind, long? before, CancellationToken cancellationToken)
     {
         const int pageSize = 25;
-        var messages = context.ChatMessages.AsNoTracking().Where(m => m.ConversationId == conversationId && (before == null || m.Id < before));
+        var messages = context.ChatMessages.AsNoTracking().Where(m => m.ConversationId == conversationId && m.ThreadRootId == null && (before == null || m.Id < before));
         var attachments = context.ChatAttachments.AsNoTracking();
         if (kind == ConversationGalleryKind.Links)
         {
@@ -113,7 +114,8 @@ public partial class ChatService
             m.Files.Select(a => new ChatMessageAttachmentResponseDTO
             {
                 Id = a.Id, Name = a.FileName, ContentType = a.ContentType, StorageKey = a.StorageKey,
-                Size = a.Size, PresignedURL = s3Service.GeneratePreSignedURL(a.StorageKey)
+                Size = a.Size, PresignedURL = s3Service.GeneratePreSignedURL(a.StorageKey),
+                ThumbnailURL = a.ThumbnailKey == null ? null : s3Service.GeneratePreSignedURL(a.ThumbnailKey)
             }).ToList(), [])).ToList();
         return GalleryPage(results, pageSize);
     }

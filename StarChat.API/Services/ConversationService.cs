@@ -33,7 +33,7 @@ public sealed class ConversationService(AppDBContext context, IAvatarService? av
             from conversation in VisibleTo(userId)
             let readId = conversation.Members.Where(m => m.UserId == userId)
                 .Select(m => (long?)m.LastReadMessageId).FirstOrDefault() ?? 0
-            let unread = conversation.Messages.Where(m => m.Id > readId && m.UserId != userId)
+            let unread = conversation.Messages.Where(m => m.Id > readId && m.UserId != userId && m.ThreadRootId == null)
             let mentions = unread.Where(m => m.Mentions.Any(mention => mention.UserId == userId))
             let otherId = conversation.Kind == ConversationKind.Direct
                 ? conversation.Members.Where(m => m.UserId != userId).Select(m => m.UserId).FirstOrDefault() : null
@@ -41,6 +41,10 @@ public sealed class ConversationService(AppDBContext context, IAvatarService? av
             {
                 conversation.Id, conversation.Name, conversation.Description, conversation.Kind, conversation.OwnerId, ReadId = readId,
                 OtherId = otherId,
+                Muted = conversation.Members.Where(m => m.UserId == userId).Select(m => m.Muted).FirstOrDefault(),
+                // Até onde a outra pessoa leu (só nas diretas): base do "visto" para quem enviou.
+                PeerRead = conversation.Kind == ConversationKind.Direct
+                    ? conversation.Members.Where(m => m.UserId != userId).Select(m => m.LastReadMessageId).FirstOrDefault() : 0,
                 DirectName = conversation.Members.Where(m => m.UserId != userId).Select(m => m.User.DisplayName).FirstOrDefault(),
                 Unread = unread.Count(), Mentions = mentions.Count(),
                 FirstUnread = unread.Min(m => (long?)m.Id), FirstMention = mentions.Min(m => (long?)m.Id),
@@ -56,7 +60,7 @@ public sealed class ConversationService(AppDBContext context, IAvatarService? av
                 c.Id != ConversationDTO.GeneralId && c.Kind != ConversationKind.Direct && (c.OwnerId == userId || admin),
                 c.Kind == ConversationKind.Restricted && c.OwnerId != userId,
                 c.BlockedByMe || c.BlockedMe, c.BlockedByMe, c.Kind == ConversationKind.Direct ? null : c.Description,
-                c.Kind == ConversationKind.Direct ? c.OtherId : null)).ToList();
+                c.Kind == ConversationKind.Direct ? c.OtherId : null, c.Muted, c.PeerRead)).ToList();
     }
 
     public async Task<List<ConversationUserDTO>> Directory(string userId, long? conversationId, CancellationToken cancellationToken)
@@ -152,8 +156,8 @@ public sealed class ConversationService(AppDBContext context, IAvatarService? av
                 return false;
 
             await context.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO "ChatConversationMembers" ("ConversationId", "UserId", "LastReadMessageId")
-                VALUES ({id}, {request.UserId}, 0)
+                INSERT INTO "ChatConversationMembers" ("ConversationId", "UserId", "LastReadMessageId", "Muted")
+                VALUES ({id}, {request.UserId}, 0, {false})
                 ON CONFLICT ("ConversationId", "UserId") DO NOTHING
                 """, cancellationToken);
         }
@@ -261,6 +265,25 @@ public sealed class ConversationService(AppDBContext context, IAvatarService? av
         return true;
     }
 
+    /// <summary>
+    /// Silencia ou reativa a conversa só para o usuário. Numa sala pública em que ele ainda não tem registro de leitura,
+    /// o registro é criado (com leitura 0, que equivale a nunca ter lido); nas demais, só quem participa pode silenciar.
+    /// </summary>
+    public async Task<bool> SetMuted(long id, string userId, bool muted, CancellationToken cancellationToken)
+    {
+        if (await context.ChatConversationMembers.Where(m => m.ConversationId == id && m.UserId == userId)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(m => m.Muted, muted), cancellationToken) > 0)
+            return true;
+
+        return await context.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO "ChatConversationMembers" ("ConversationId", "UserId", "LastReadMessageId", "Muted")
+            SELECT c."Id", {userId}, 0, {muted}
+            FROM "ChatConversations" c
+            WHERE c."Id" = {id} AND c."Kind" = {(int)ConversationKind.Public}
+            ON CONFLICT ("ConversationId", "UserId") DO UPDATE SET "Muted" = excluded."Muted"
+            """, cancellationToken) > 0;
+    }
+
     /// <summary>Tira o usuário de uma sala restrita. O dono não sai: ele exclui a sala.</summary>
     public async Task<bool> LeaveRoom(long id, string userId, CancellationToken cancellationToken) =>
         await context.ChatConversationMembers.Where(m => m.ConversationId == id && m.UserId == userId &&
@@ -271,10 +294,10 @@ public sealed class ConversationService(AppDBContext context, IAvatarService? av
     {
         // A escrita valida a participação e o ID na própria consulta. Uma leitura jamais cria acesso a uma sala restrita.
         int affected = await context.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "ChatConversationMembers" ("ConversationId", "UserId", "LastReadMessageId")
-            SELECT c."Id", {userId}, m."Id"
+            INSERT INTO "ChatConversationMembers" ("ConversationId", "UserId", "LastReadMessageId", "Muted")
+            SELECT c."Id", {userId}, m."Id", {false}
             FROM "ChatConversations" c
-            JOIN "ChatMessages" m ON m."ConversationId" = c."Id" AND m."Id" = {messageId}
+            JOIN "ChatMessages" m ON m."ConversationId" = c."Id" AND m."Id" = {messageId} AND m."ThreadRootId" IS NULL
             WHERE c."Id" = {id} AND c."Kind" = {(int)ConversationKind.Public}
             ON CONFLICT ("ConversationId", "UserId") DO UPDATE
             SET "LastReadMessageId" = CASE
@@ -285,7 +308,7 @@ public sealed class ConversationService(AppDBContext context, IAvatarService? av
             return true;
 
         return await context.ChatConversationMembers.Where(m => m.ConversationId == id && m.UserId == userId &&
-            context.ChatMessages.Any(message => message.ConversationId == id && message.Id == messageId))
+            context.ChatMessages.Any(message => message.ConversationId == id && message.Id == messageId && message.ThreadRootId == null))
             .ExecuteUpdateAsync(setters => setters.SetProperty(m => m.LastReadMessageId,
                 m => m.LastReadMessageId < messageId ? messageId : m.LastReadMessageId), cancellationToken) > 0;
     }

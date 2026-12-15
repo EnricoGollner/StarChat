@@ -1,10 +1,12 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using StarChat.API.Services;
 using StarChat.API.Services.Interfaces;
 using StarChat.Core;
 using StarChat.Core.Data.DTOs;
 using StarChat.Core.Data.DTOs.Chat;
+using StarChat.API.Utils;
 using System.Security.Claims;
 
 namespace StarChat.API.Controllers;
@@ -12,7 +14,7 @@ namespace StarChat.API.Controllers;
 [Authorize]
 [ApiController]
 [Route("api/v1/conversations")]
-public sealed class ConversationsController(ConversationService conversations, IChatService chat) : ControllerBase
+public sealed class ConversationsController(ConversationService conversations, IChatService chat, RoomInviteService invites) : ControllerBase
 {
     private string UserId => User.FindFirstValue(ClaimTypes.NameIdentifier)!;
     private bool IsAdmin => User.IsInRole(AppRoles.Admin);
@@ -71,6 +73,11 @@ public sealed class ConversationsController(ConversationService conversations, I
     public async Task<IActionResult> SetBlock(long id, SetBlockDTO request, CancellationToken cancellationToken) =>
         await conversations.SetBlock(id, UserId, request.Blocked, cancellationToken) ? NoContent() : NotFound();
 
+    [HttpPut("{id:long:min(1)}/mute")]
+    [EnableRateLimiting(ChatActionRateLimit.Name)]
+    public async Task<IActionResult> SetMuted(long id, SetMuteDTO request, CancellationToken cancellationToken) =>
+        await conversations.SetMuted(id, UserId, request.Muted, cancellationToken) ? NoContent() : NotFound();
+
     [HttpDelete("{id:long:min(1)}/membership")]
     public async Task<IActionResult> LeaveRoom(long id, CancellationToken cancellationToken) =>
         await conversations.LeaveRoom(id, UserId, cancellationToken) ? NoContent() : NotFound();
@@ -82,6 +89,56 @@ public sealed class ConversationsController(ConversationService conversations, I
     [HttpPut("{id:long:min(1)}/read")]
     public async Task<IActionResult> MarkRead(long id, ReadConversationDTO request, CancellationToken cancellationToken) =>
         await conversations.MarkRead(id, UserId, request.MessageId, cancellationToken) ? NoContent() : NotFound();
+
+    [HttpGet("{id:long:min(1)}/invites")]
+    public async Task<ActionResult<APIResponse<List<RoomInviteDTO>>>> Invites(long id, CancellationToken cancellationToken) =>
+        await invites.List(id, UserId, IsAdmin, cancellationToken) is { } list ? APIResponse<List<RoomInviteDTO>>.Success(list) : NotFound();
+
+    [HttpPost("{id:long:min(1)}/invites")]
+    public async Task<ActionResult<APIResponse<RoomInviteDTO>>> CreateInvite(long id, CreateRoomInviteDTO request, CancellationToken cancellationToken) =>
+        await invites.Create(id, UserId, IsAdmin, request, cancellationToken) is { } invite
+            ? StatusCode(StatusCodes.Status201Created, APIResponse<RoomInviteDTO>.Success(invite))
+            : BadRequest(APIResponse<object>.Fail("Não foi possível gerar o convite. Confira as opções e o limite de convites ativos."));
+
+    [HttpDelete("{id:long:min(1)}/invites/{inviteId:long:min(1)}")]
+    public async Task<IActionResult> RevokeInvite(long id, long inviteId, CancellationToken cancellationToken) =>
+        await invites.Revoke(id, inviteId, UserId, IsAdmin, cancellationToken) ? NoContent() : NotFound();
+
+    /// <summary>Entra em uma sala restrita pelo código ou link do convite. Responde o id da sala.</summary>
+    [HttpPost("join")]
+    [EnableRateLimiting(RoomInviteRateLimit.Name)]
+    [ProducesResponseType<APIResponse<object>>(StatusCodes.Status429TooManyRequests)]
+    public async Task<ActionResult<APIResponse<long>>> JoinByInvite(JoinRoomDTO request, CancellationToken cancellationToken)
+    {
+        var result = await invites.Join(UserId, request.Code, cancellationToken);
+        return result.Success ? Ok(APIResponse<long>.Success(result.Data))
+            : NotFound(APIResponse<object>.Fail(result.Errors[0]));
+    }
+
+    [HttpGet("{id:long:min(1)}/threads")]
+    public async Task<ActionResult<APIResponse<List<ThreadSummaryDTO>>>> Threads(long id, CancellationToken cancellationToken)
+    {
+        if (!await conversations.CanAccess(id, UserId, cancellationToken))
+            return NotFound();
+        return APIResponse<List<ThreadSummaryDTO>>.Success(await chat.GetThreadSummaries(id, UserId, cancellationToken));
+    }
+
+    [HttpGet("{id:long:min(1)}/threads/{rootId:long:min(1)}")]
+    public async Task<ActionResult<APIResponse<ChatThreadDTO>>> Thread(long id, long rootId, CancellationToken cancellationToken)
+    {
+        if (!await conversations.CanAccess(id, UserId, cancellationToken))
+            return NotFound();
+        return await chat.GetThread(id, rootId, cancellationToken) is { } thread ? APIResponse<ChatThreadDTO>.Success(thread) : NotFound();
+    }
+
+    [HttpPut("{id:long:min(1)}/threads/{rootId:long:min(1)}/read")]
+    [EnableRateLimiting(ChatActionRateLimit.Name)]
+    public async Task<IActionResult> MarkThreadRead(long id, long rootId, ReadThreadDTO request, CancellationToken cancellationToken)
+    {
+        if (!await conversations.CanAccess(id, UserId, cancellationToken))
+            return NotFound();
+        return await chat.MarkThreadRead(id, rootId, UserId, request.MessageId, cancellationToken) ? NoContent() : NotFound();
+    }
 
     [HttpGet("{id:long:min(1)}/pins")]
     public async Task<ActionResult<APIResponse<List<ChatMessageResponseDTO>>>> Pins(long id, [FromQuery] long? before, CancellationToken cancellationToken)

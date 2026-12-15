@@ -1,0 +1,104 @@
+# Plano de melhorias estilo Discord
+
+Registro do que foi planejado, do que já foi feito e do que falta. Atualizado em 2026-12-15.
+
+Contexto: StarChat é um chat em grupo na LAN (Blazor Server + API .NET + PostgreSQL + storage S3, atrás do Caddy com HTTPS interno). O `ChatEventBus` (em memória, singleton) distribui eventos entre circuitos; a API valida e grava, o Blazor só publica no barramento depois da confirmação da API.
+
+## Estado atual
+
+| Fase | Item | Estado |
+|---|---|---|
+| 1 | Foto de perfil (avatar) | Feito (commit `e08c6d2`) |
+| 1 | Status e presença (Online, Ausente, Não perturbe, Invisível, texto de status) | Feito, **não commitado** |
+| 1 | Sons enviáveis (lista fixa, tocam ao chegar) | Feito, **não commitado** |
+| 1 | Banner e cor de destaque do perfil + cartão de perfil | Feito, **não commitado** |
+| 1 | Tema por usuário (claro/escuro e cor de destaque) | **Falta** (fatia 3) |
+| 1 | Ícone e cor das salas | **Falta** (fatia 4) |
+| 2 | Chat estilo Discord | Parcialmente existente por outras frentes (ver abaixo) |
+| 3 | Chamada de voz 1:1 | Não iniciado |
+| 4 | Tela e câmera | Não iniciado |
+| 5 | Canal de voz por sala (mesh) | Não iniciado, opcional |
+
+Importante antes de continuar: há alterações de outra frente de trabalho no mesmo repositório (miniaturas, silenciar conversas, encaminhar, convites de sala, threads, limites de taxa). O `git status` mistura tudo. Separe por assunto antes de commitar. As migrações novas (`AddUserStatus`, `AddProfileBannerAndAccent` e as das outras frentes) ainda não foram commitadas.
+
+## O que foi feito nesta sessão
+
+### Status e presença
+- `UserStatus` (Online=0, Away=1, DoNotDisturb=2, Invisible=3; valores gravados no banco, não reordenar) em `StarChat.Core/Data/DTOs/Authentication/UserStatus.cs`.
+- `ApplicationUser.Status` e `StatusText` (até 80 caracteres). Migração `AddUserStatus`.
+- `PUT api/v1/profile/status` em `ProfileController` (outra frente trocou o limitador para `ProfileStatusRateLimit`).
+- `ChatEventBus`: `SetStatus`, `SetSessionIdle`, evento `StatusChanged`. Ausente automático só quando todas as abas do usuário estão paradas; não sobrescreve Não perturbe nem Invisível. Entrar/sair do modo invisível gera o aviso de "entrou/saiu do chat".
+- `ChatService.Status.cs`: `SetStatusAsync`, `SetIdle`, `CurrentPresence`. `ConnectedUsers` esconde invisíveis (exceto o próprio).
+- Inatividade de 5 minutos detectada por `wwwroot/js/chatPresence.js`.
+- Não perturbe silencia as notificações do navegador (`Chat.Notifications.cs`) e os sons.
+- UI em `Chat.razor` (menu de status e campo de texto no painel "Logado como", ponto colorido na lista de conectados) e `Chat.Status.cs`.
+- Testes: `ChatStatusTests.cs`.
+
+### Sons da lista fixa
+- `StarChat.Core/Sounds/SoundCatalog.cs`: 10 sons (Buzina, Aplausos, Ba dum tss, Sino, Alerta, Moeda, Erro, Vitória, Pop, Sirene).
+- Enviado como mensagem de texto comum (`🔔 Sino`), sem campo novo no banco. Tocar ao chegar: `Chat.Sounds.cs` (`PlayMessageSoundAsync`, chamado em `OnMessageReceived`). Histórico nunca toca.
+- Sons sintetizados com Web Audio em `wwwroot/js/chatSounds.js` (sem arquivos de áudio). Intervalo mínimo de 1,5 s entre sons; silenciar fica no `localStorage`.
+- Limite conhecido: digitar o texto exato de um som também o dispara. Se quiser impedir, criar campo próprio na mensagem.
+- O navegador só libera áudio depois de um clique/tecla do usuário na página.
+- Testes: `SoundCatalogTests.cs`. A qualidade do áudio ainda não foi ouvida por ninguém.
+
+### Banner e cor de perfil
+- `ApplicationUser.BannerKey` e `AccentColor` (`#RRGGBB`). Migração `AddProfileBannerAndAccent` (só as duas colunas).
+- `ProfileCardService` / `IProfileCardService`; `Compressor.CropCover` (3:1, 900x300, JPEG) em `ImageCompressor.cs`; `MaintenanceService` agora considera `BannerKey` para não apagar capas como órfãs.
+- Endpoints: `GET profile/{id}`, `PUT/DELETE profile/banner`, `PUT profile/accent-color`.
+- Blazor: `ChatService.ProfileCard.cs`, `ProfileCardDialog` (abre ao clicar num usuário da lista de conectados), seção de capa e cor em `EditProfileDialog`.
+- Testes: `ProfileCardServiceTests.cs`.
+- Não testado no navegador: envio de capa e troca de cor (alteraria o perfil real). O cartão e a tela de edição foram vistos abrindo.
+- Detalhe visual: sem cor definida, o seletor mostra roxo (#7C4DFF) mas a prévia usa a cor padrão do app.
+
+## O que falta fazer
+
+### Fatia 3: tema por usuário
+- Claro/escuro e cor de destaque por usuário, guardados no perfil (ou no `localStorage`, se preferir não mudar o banco) e aplicados no `MudThemeProvider`.
+- Ponto de partida: localizar o `MudThemeProvider` no layout do Blazor e o tema atual.
+- Decidir: salvar no servidor (vale em qualquer dispositivo) ou só no navegador.
+
+### Fatia 4: ícone e cor das salas
+- Campos novos em `ChatConversation` (ícone e cor) e no diálogo `EditRoomDialog`.
+- Mostrar na lista de conversas e no cabeçalho da sala.
+- Atenção: `ChatConversation` e `ConversationDTOs` estão sendo alterados por outra frente; conferir o estado antes de editar.
+
+### Melhorias menores já identificadas
+- Colocar o ponto de status dentro do `UserAvatar` (hoje só aparece na lista de conectados; exige envolver o avatar sem quebrar o layout das mensagens).
+- Mostrar a capa e a cor de destaque também no cartão de quem está offline (hoje o cartão só abre pela lista de conectados).
+- Abrir o cartão de perfil ao clicar no avatar nas mensagens.
+- Alinhar a cor padrão do seletor com a cor padrão do app.
+
+### Fase 2: chat estilo Discord
+Já existem (feitos por outras frentes, conferir no código): reações, editar/apagar, fixadas, respostas, threads, encaminhar, silenciar conversa, notificações, busca. Verificar o que ainda falta de: menções com destaque e notificação, marcação de não lidas com contador, pré-visualização de links (cuidado com SSRF), busca full-text no Postgres.
+
+### Fase 3: chamada de voz 1:1 (maior risco técnico)
+- WebRTC; o Blazor Server serve só para sinalização (SDP/ICE) pelo `ChatEventBus` ou um hub SignalR dedicado. A mídia não passa pelo servidor.
+- HTTPS interno do Caddy já resolve o contexto seguro exigido por `getUserMedia`. Na LAN não precisa de TURN, STUN é opcional.
+- Passos: módulo JS de WebRTC via `IJSRuntime`; estado da chamada em memória (como o `TypingTracker`); UI de chamada (tocando, aceitar, recusar, ocupado); mute e indicador de fala (Web Audio).
+- Riscos: se o circuito SignalR cair a sinalização para (a mídia continua); testar entre dois dispositivos reais com a CA do Caddy instalada.
+
+### Fase 4: tela e câmera
+- Reaproveita a conexão da fase 3 adicionando tracks de vídeo (`getDisplayMedia`, `getUserMedia`).
+- Áudio do sistema só funciona bem em Chrome/Edge.
+
+### Fase 5 (opcional): canal de voz por sala
+- Mesh de até ~4 a 6 pessoas; acima disso só um SFU resolve. Só fazer se a fase 3 estiver estável e o uso pedir.
+
+### Fora de escopo por ora
+Servidores/guilds com cargos e permissões granulares, bots, E2EE, SFU para chamadas grandes.
+
+## Como subir o app para testar
+
+```powershell
+./scripts/up.ps1 -ComposeArgs '--build','starchat.api','starchat.blazor'
+```
+
+Atenção: `./scripts/up.ps1 --build ...` não funciona (o script trata `--build` como nome do host). Use `-ComposeArgs`. O app fica em `https://<STARCHAT_HOST do .env>` (hoje `192.168.172.46`), e a CA do Caddy precisa estar confiada no dispositivo (ver README). A API aplica as migrações ao iniciar; se entrar em loop com "pending model changes", há alteração de modelo sem migração (rodar `dotnet ef migrations add` em `StarChat.API`).
+
+Testes: `dotnet test StarChat.slnx` (399 passando no último teste).
+
+## Lições da sessão
+- O `ChatEventBus` e os `partial class ChatService` seguem o padrão de arquivos `ChatService.<Assunto>.cs`; mantive esse padrão.
+- Sempre atualizar `MaintenanceService` quando um novo arquivo for guardado no storage, senão a limpeza de órfãos o apaga.
+- Evitar enviar mensagens de teste na sala real durante testes no navegador: a sessão aberta é do usuário.

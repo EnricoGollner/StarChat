@@ -1,0 +1,43 @@
+.profile-card {
+    margin: -8px -24px 0;
+    border-top: 4px solid var(--profile-accent);
+}
+
+.profile-card-banner {
+    height: 120px;
+    background: linear-gradient(135deg, var(--profile-accent), color-mix(in srgb, var(--profile-accent) 55%, black));
+    overflow: hidden;
+}
+
+.profile-card-banner img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.profile-card-body {
+    padding: 0 24px 16px;
+}
+
+.profile-card-body ::deep .profile-card-avatar {
+    width: 80px;
+    height: 80px;
+    font-size: 1.75rem;
+    margin-top: -40px;
+    border: 4px solid var(--mud-palette-surface);
+}
+
+.profile-card-name,
+.profile-card-status {
+    display: flex;
+    align-items: center;
+    gap: .4rem;
+    margin-top: .5rem;
+}
+
+.profile-card-loading {
+    display: flex;
+    justify-content: center;
+    padding: 2rem;
+}

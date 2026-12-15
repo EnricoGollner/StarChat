@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Components;
+﻿using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.AspNetCore.Components.Web;
 using MudBlazor;
@@ -41,13 +41,111 @@ namespace StarChat.Blazor.Components.Pages.Chat.Dialogs
         private bool _photoBusy;
         private string? _photoError;
 
+        private MudFileUpload<IBrowserFile>? _bannerUpload;
+        private string? _bannerUrl;
+        private string? _accentColor;
+        private bool _bannerBusy;
+        private string? _bannerError;
+
         protected override async Task OnInitializedAsync()
         {
             _userName = CurrentUserName;
             _displayName = CurrentDisplayName;
             if (CurrentUserId.Length > 0)
                 _hasPhoto = await ChatService.GetAvatarUrlAsync(CurrentUserId) != null;
+
+            if (CurrentUserId.Length > 0 && await ChatService.GetProfileCardAsync(CurrentUserId) is { } card)
+            {
+                _bannerUrl = card.Banner?.URL;
+                _accentColor = card.AccentColor;
+            }
         }
+
+        /// <summary>Envia a capa escolhida na hora; o tamanho é conferido antes, para não transferir um arquivo que a API recusaria.</summary>
+        private async Task UploadBanner(IBrowserFile? file)
+        {
+            if (file == null || _bannerBusy)
+                return;
+
+            _bannerError = null;
+            if (file.Size > AttachmentRules.MaxAvatarSizeBytes)
+            {
+                _bannerError = $"A imagem precisa ter até {AttachmentRules.MaxAvatarSizeBytes / (1024 * 1024)} MB.";
+                await ClearBannerInput();
+                return;
+            }
+
+            _bannerBusy = true;
+            try
+            {
+                using var buffer = new MemoryStream();
+                await using (Stream stream = file.OpenReadStream(AttachmentRules.MaxAvatarSizeBytes))
+                    await stream.CopyToAsync(buffer);
+
+                var result = await ChatService.UploadBannerAsync(file.Name, file.ContentType, buffer.ToArray());
+                if (!result.Success)
+                {
+                    _bannerError = result.Errors[0];
+                    return;
+                }
+
+                _bannerUrl = result.Data!.URL;
+                Snackbar.Add("Capa do perfil atualizada.", Severity.Success);
+            }
+            catch (IOException)
+            {
+                _bannerError = "Não foi possível ler a imagem escolhida.";
+            }
+            finally
+            {
+                _bannerBusy = false;
+                await ClearBannerInput();
+            }
+        }
+
+        private async Task RemoveBanner()
+        {
+            if (_bannerBusy)
+                return;
+
+            _bannerError = null;
+            _bannerBusy = true;
+            var result = await ChatService.RemoveBannerAsync();
+            _bannerBusy = false;
+
+            if (!result.Success)
+            {
+                _bannerError = result.Errors[0];
+                return;
+            }
+
+            _bannerUrl = null;
+        }
+
+        private Task SetAccentColor(ChangeEventArgs e) => SaveAccentColor(e.Value as string);
+
+        private Task ClearAccentColor() => SaveAccentColor(null);
+
+        private async Task SaveAccentColor(string? color)
+        {
+            if (_bannerBusy)
+                return;
+
+            _bannerError = null;
+            _bannerBusy = true;
+            var result = await ChatService.SetAccentColorAsync(color);
+            _bannerBusy = false;
+
+            if (!result.Success)
+            {
+                _bannerError = result.Errors[0];
+                return;
+            }
+
+            _accentColor = color?.ToUpperInvariant();
+        }
+
+        private Task ClearBannerInput() => _bannerUpload?.ClearAsync() ?? Task.CompletedTask;
 
         /// <summary>Envia a foto escolhida na hora; o tamanho é conferido antes, para não transferir um arquivo que a API recusaria.</summary>
         private async Task UploadPhoto(IBrowserFile? file)

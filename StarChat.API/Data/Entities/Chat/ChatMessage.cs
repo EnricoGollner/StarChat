@@ -15,10 +15,16 @@ namespace StarChat.API.Data.Entities.Chat
         public string? Content { get; set; } = null;
 
         public bool IsSticker { get; set; }
+
+        /// <summary>Mensagem encaminhada de outra conversa (o conteúdo e os anexos são cópias).</summary>
+        public bool Forwarded { get; set; }
         public long ConversationId { get; set; } = StarChat.Core.Data.DTOs.Chat.ConversationDTO.GeneralId;
         public ChatConversation Conversation { get; set; } = null!;
         public DateTime? PinnedAt { get; set; }
         public List<ChatMessageMention> Mentions { get; set; } = [];
+
+        /// <summary>Mensagem raiz do fio, quando esta é uma resposta em thread (um nível só: a raiz nunca é resposta).</summary>
+        public long? ThreadRootId { get; set; }
 
         public long? ReplyToMessageId { get; set; }
 
@@ -31,6 +37,9 @@ namespace StarChat.API.Data.Entities.Chat
         public DateTime? EditedAt { get; set; }
         public long Revision { get; set; }
         public ICollection<ChatMessageReaction> Reactions { get; set; } = [];
+
+        /// <summary>Enquete, quando a mensagem é uma enquete.</summary>
+        public ChatPoll? Poll { get; set; }
 
         public string? UserId { get; set; }
 
