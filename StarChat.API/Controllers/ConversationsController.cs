@@ -61,6 +61,15 @@ public sealed class ConversationsController(ConversationService conversations, I
         return await conversations.RenameRoom(id, UserId, IsAdmin, request.Name, cancellationToken) ? NoContent() : NotFound();
     }
 
+    [HttpPut("{id:long:min(1)}/owner")]
+    public async Task<IActionResult> TransferRoom(long id, TransferRoomDTO request, CancellationToken cancellationToken) =>
+        await conversations.TransferRoom(id, UserId, IsAdmin, request.UserId, cancellationToken) ? NoContent()
+            : BadRequest(APIResponse<object>.Fail("Não foi possível transferir a sala para esta pessoa."));
+
+    [HttpPut("{id:long:min(1)}/block")]
+    public async Task<IActionResult> SetBlock(long id, SetBlockDTO request, CancellationToken cancellationToken) =>
+        await conversations.SetBlock(id, UserId, request.Blocked, cancellationToken) ? NoContent() : NotFound();
+
     [HttpDelete("{id:long:min(1)}/membership")]
     public async Task<IActionResult> LeaveRoom(long id, CancellationToken cancellationToken) =>
         await conversations.LeaveRoom(id, UserId, cancellationToken) ? NoContent() : NotFound();

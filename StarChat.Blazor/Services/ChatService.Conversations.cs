@@ -99,6 +99,13 @@ public partial class ChatService
     public Task<Result> RenameRoomAsync(long id, string name) =>
         ChangeRoomAsync(id, HttpMethod.Put, $"conversations/{id}/name", new RenameRoomDTO(name), "Não foi possível renomear a sala.");
 
+    public Task<Result> TransferRoomAsync(long id, string userId) =>
+        ChangeRoomAsync(id, HttpMethod.Put, $"conversations/{id}/owner", new TransferRoomDTO(userId), "Não foi possível transferir a sala.");
+
+    public Task<Result> SetBlockAsync(long id, bool blocked) =>
+        ChangeRoomAsync(id, HttpMethod.Put, $"conversations/{id}/block", new SetBlockDTO(blocked),
+            blocked ? "Não foi possível bloquear esta pessoa." : "Não foi possível desbloquear esta pessoa.");
+
     public Task<Result> LeaveRoomAsync(long id) =>
         ChangeRoomAsync<object?>(id, HttpMethod.Delete, $"conversations/{id}/membership", null, "Não foi possível sair da sala.");
 

@@ -13,14 +13,17 @@ namespace StarChat.API.Services
     {
         private readonly UserManager<ApplicationUser> _userManager;
         private readonly RoleManager<IdentityRole> _roleManager;
+        private readonly ConversationService? _conversations;
 
         /// <summary>Data de fim do bloqueio usada para banir (na prática, para sempre); o bloqueio temporário por senha errada dura minutos.</summary>
         public static readonly DateTimeOffset BanEnd = new(9000, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
-        public UserAdminService(UserManager<ApplicationUser> userManager, RoleManager<IdentityRole> roleManager)
+        public UserAdminService(UserManager<ApplicationUser> userManager, RoleManager<IdentityRole> roleManager,
+            ConversationService? conversations = null)
         {
             _userManager = userManager;
             _roleManager = roleManager;
+            _conversations = conversations;
         }
 
         /// <summary>Indica se o bloqueio da conta é um banimento (e não o bloqueio temporário por tentativas de login).</summary>
@@ -138,6 +141,9 @@ namespace StarChat.API.Services
                 return denied;
 
             cancellationToken.ThrowIfCancellationRequested();
+            // As salas do usuário mudam de dono antes da exclusão, que apagaria a referência ao dono.
+            if (_conversations != null)
+                await _conversations.HandOverRooms(user!.Id, cancellationToken);
             IdentityResult result = await _userManager.DeleteAsync(user!);
             return result.Succeeded ? Result.Ok() : Result.Fail(result.Errors.Select(e => e.Description));
         }

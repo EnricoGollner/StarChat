@@ -27,6 +27,9 @@ namespace StarChat.API.Controllers
         private NotFoundObjectResult ConversationNotFound() =>
             NotFound(APIResponse<object>.Fail("Conversa não encontrada."));
 
+        private ObjectResult ConversationBlocked() =>
+            StatusCode(StatusCodes.Status403Forbidden, APIResponse<object>.Fail("Não é possível enviar mensagens nesta conversa."));
+
         [HttpPost]
         [EnableRateLimiting(ChatMessageRateLimitPolicy.Name)]
         [ProducesResponseType<APIResponse<object>>(StatusCodes.Status429TooManyRequests)]
@@ -41,6 +44,8 @@ namespace StarChat.API.Controllers
                 return Unauthorized(APIResponse<object>.Fail("Usuário não autenticado."));
             if (!await CanAccess(conversationId, cancellationToken))
                 return ConversationNotFound();
+            if (await conversations.IsBlocked(conversationId, userId, cancellationToken))
+                return ConversationBlocked();
 
             if (string.IsNullOrWhiteSpace(textMessage) && files.Count == 0)
                 return BadRequest(APIResponse<object>.Fail("Mensagem vazia e sem anexos."));
@@ -91,6 +96,8 @@ namespace StarChat.API.Controllers
 
             if (!await CanAccess(conversationId, cancellationToken))
                 return ConversationNotFound();
+            if (await conversations.IsBlocked(conversationId, userId, cancellationToken))
+                return ConversationBlocked();
 
             var download = await gifCatalog.DownloadAsync(request.GifId, cancellationToken);
             if (!download.Success)
@@ -128,6 +135,8 @@ namespace StarChat.API.Controllers
 
             if (!await CanAccess(conversationId, cancellationToken))
                 return ConversationNotFound();
+            if (await conversations.IsBlocked(conversationId, userId, cancellationToken))
+                return ConversationBlocked();
 
             var result = await chatService.SaveStickerMessage(userId, request.StickerId, request.ReplyToMessageId, cancellationToken, conversationId);
             if (!result.Success)
@@ -237,6 +246,8 @@ namespace StarChat.API.Controllers
                 return Unauthorized();
             if (!await CanAccess(conversationId, cancellationToken))
                 return ConversationNotFound();
+            if (await conversations.IsBlocked(conversationId, userId, cancellationToken))
+                return ConversationBlocked();
             if (!StarChat.Core.Emojis.EmojiCatalog.BySymbol.ContainsKey(request.Emoji))
                 return BadRequest(APIResponse<object>.Fail("Reação inválida."));
 

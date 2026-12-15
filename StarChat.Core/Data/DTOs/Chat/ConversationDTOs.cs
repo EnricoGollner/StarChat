@@ -8,7 +8,7 @@ public enum ConversationKind { Public, Restricted, Direct }
 public sealed record ConversationUserDTO(string Id, string DisplayName);
 public sealed record ConversationDTO(long Id, string Name, ConversationKind Kind, bool CanPin, bool CanManageMembers,
     long LastReadMessageId, int UnreadCount, int MentionCount, long? FirstUnreadMessageId, long? FirstMentionMessageId,
-    bool CanManageRoom = false, bool CanLeave = false)
+    bool CanManageRoom = false, bool CanLeave = false, bool Blocked = false, bool BlockedByMe = false)
 {
     public const long GeneralId = 1;
 }
@@ -16,6 +16,8 @@ public sealed record ConversationDTO(long Id, string Name, ConversationKind Kind
 public sealed record CreateRoomDTO([Required, StringLength(80)] string Name, bool Restricted, List<string>? MemberIds);
 public sealed record StartDirectDTO([Required] string UserId);
 public sealed record RenameRoomDTO([Required, StringLength(80)] string Name);
+public sealed record TransferRoomDTO([Required] string UserId);
+public sealed record SetBlockDTO(bool Blocked);
 public sealed record UpdateRoomMemberDTO([Required] string UserId, bool Include);
 public sealed record ReadConversationDTO([Range(1, long.MaxValue)] long MessageId);
 public sealed record SetPinDTO(bool Pinned);

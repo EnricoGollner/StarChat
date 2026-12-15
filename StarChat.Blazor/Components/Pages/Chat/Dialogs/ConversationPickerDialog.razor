@@ -31,9 +31,11 @@
                         }
                         else
                         {
+                            string action = Mode switch { Purpose.Direct => "Conversar", Purpose.Owner => "Escolher", _ => "Mencionar" };
+                            string label = Mode switch { Purpose.Direct => "Conversar com", Purpose.Owner => "Transferir a posse para", _ => "Mencionar" };
                             <MudButton Size="Size.Small" Variant="Variant.Outlined" Disabled="_saving"
-                                       aria-label="@($"{(Mode == Purpose.Direct ? "Conversar com" : "Mencionar")} {person.DisplayName}")"
-                                       OnClick="() => SelectPersonAsync(person)">@(Mode == Purpose.Direct ? "Conversar" : "Mencionar")</MudButton>
+                                       aria-label="@($"{label} {person.DisplayName}")"
+                                       OnClick="() => SelectPersonAsync(person)">@action</MudButton>
                         }
                     </div>
                 }
@@ -63,7 +65,7 @@
 </MudDialog>
 
 @code {
-    public enum Purpose { Room, Direct, Members, Mention }
+    public enum Purpose { Room, Direct, Members, Mention, Owner }
 
     [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = null!;
     [Parameter] public Purpose Mode { get; set; }
@@ -82,7 +84,7 @@
 
     protected override async Task OnInitializedAsync()
     {
-        var result = await ChatService.GetPeopleAsync(Mode == Purpose.Mention ? ConversationId : null);
+        var result = await ChatService.GetPeopleAsync(Mode is Purpose.Mention or Purpose.Owner ? ConversationId : null);
         if (result.Success)
             _people = result.Data!;
         else
@@ -110,6 +112,12 @@
         if (Mode == Purpose.Mention)
         {
             Dialog.Close(DialogResult.Ok(person.DisplayName));
+            return;
+        }
+        if (Mode == Purpose.Owner)
+        {
+            // Quem chamou confirma e faz a transferência.
+            Dialog.Close(DialogResult.Ok(person));
             return;
         }
         bool include = !_selected.Contains(person.Id);

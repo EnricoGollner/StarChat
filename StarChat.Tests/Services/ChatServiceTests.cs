@@ -819,5 +819,83 @@ namespace StarChat.Tests.Services
             await _storage.Received(1).DeleteFileAsync("chat/sala.txt", CancellationToken.None);
             Assert.DoesNotContain(await conversations.List("u2", false, default), c => c.Id == room);
         }
+
+        [Fact]
+        public async Task Transferir_posse_exige_participante_na_sala_restrita()
+        {
+            _context.Users.AddRange(new ApplicationUser { Id = "u2", DisplayName = "Bia" },
+                new ApplicationUser { Id = "u3", DisplayName = "Caio" });
+            await _context.SaveChangesAsync();
+            var conversations = new ConversationService(_context);
+            long room = (await conversations.CreateRoom("u1", new("Equipe", true, ["u2"]), default))!.Value;
+
+            Assert.False(await conversations.TransferRoom(room, "u2", false, "u2", default));
+            Assert.False(await conversations.TransferRoom(room, "u1", false, "u3", default));
+            Assert.False(await conversations.TransferRoom(room, "u1", false, "u1", default));
+            Assert.True(await conversations.TransferRoom(room, "u1", false, "u2", default));
+
+            var formerOwner = (await conversations.List("u1", false, default)).Single(c => c.Id == room);
+            Assert.False(formerOwner.CanManageRoom);
+            Assert.True(formerOwner.CanLeave);
+            Assert.True((await conversations.List("u2", false, default)).Single(c => c.Id == room).CanManageMembers);
+            Assert.True(await conversations.LeaveRoom(room, "u1", default));
+            Assert.False(await conversations.LeaveRoom(room, "u2", default));
+        }
+
+        [Fact]
+        public async Task Exclusao_da_conta_repassa_a_sala_para_quem_falou_por_ultimo()
+        {
+            _context.Users.AddRange(new ApplicationUser { Id = "u2", DisplayName = "Bia" },
+                new ApplicationUser { Id = "u3", DisplayName = "Caio" },
+                new ApplicationUser { Id = "u4", DisplayName = "Davi", LockoutEnd = UserAdminService.BanEnd });
+            await _context.SaveChangesAsync();
+            var conversations = new ConversationService(_context);
+            long room = (await conversations.CreateRoom("u1", new("Equipe", true, ["u2", "u3"]), default))!.Value;
+            long empty = (await conversations.CreateRoom("u1", new("Sozinho", true, null), default))!.Value;
+            Assert.True((await _service.SaveMessage("u2", "primeira", [], default, conversationId: room)).Success);
+            Assert.True((await _service.SaveMessage("u3", "segunda", [], default, conversationId: room)).Success);
+            await _context.ChatConversationMembers.AddAsync(new ChatConversationMember { ConversationId = room, UserId = "u4" });
+            await _context.SaveChangesAsync();
+            Assert.True((await _service.SaveMessage("u4", "terceira", [], default, conversationId: room)).Success);
+
+            await conversations.HandOverRooms("u1", default);
+
+            _context.ChangeTracker.Clear();
+            Assert.Equal("u3", (await _context.ChatConversations.SingleAsync(c => c.Id == room)).OwnerId);
+            Assert.Equal("u1", (await _context.ChatConversations.SingleAsync(c => c.Id == empty)).OwnerId);
+        }
+
+        [Fact]
+        public async Task Bloqueio_impede_nova_conversa_direta_e_envio_nos_dois_sentidos()
+        {
+            _context.Users.AddRange(new ApplicationUser { Id = "u2", DisplayName = "Bia" },
+                new ApplicationUser { Id = "u3", DisplayName = "Caio" });
+            await _context.SaveChangesAsync();
+            var conversations = new ConversationService(_context);
+            long direct = (await conversations.StartDirect("u1", "u2", default))!.Value;
+            long room = (await conversations.CreateRoom("u1", new("Equipe", true, ["u3"]), default))!.Value;
+
+            Assert.False(await conversations.SetBlock(room, "u1", true, default));
+            Assert.False(await conversations.SetBlock(direct, "u3", true, default));
+            Assert.True(await conversations.SetBlock(direct, "u1", true, default));
+            Assert.True(await conversations.SetBlock(direct, "u1", true, default));
+
+            Assert.True(await conversations.IsBlocked(direct, "u1", default));
+            Assert.True(await conversations.IsBlocked(direct, "u2", default));
+            Assert.False(await conversations.IsBlocked(room, "u1", default));
+            var mine = (await conversations.List("u1", false, default)).Single(c => c.Id == direct);
+            var theirs = (await conversations.List("u2", false, default)).Single(c => c.Id == direct);
+            Assert.True(mine.Blocked && mine.BlockedByMe);
+            Assert.True(theirs.Blocked && !theirs.BlockedByMe);
+            Assert.Equal(direct, await conversations.StartDirect("u2", "u1", default));
+
+            _context.ChatConversations.Remove(await _context.ChatConversations.SingleAsync(c => c.Id == direct));
+            await _context.SaveChangesAsync();
+            Assert.Null(await conversations.StartDirect("u2", "u1", default));
+
+            Assert.False(await conversations.SetBlock(direct, "u2", false, default));
+            await _context.UserBlocks.ExecuteDeleteAsync();
+            Assert.NotNull(await conversations.StartDirect("u2", "u1", default));
+        }
     }
 }

@@ -346,6 +346,24 @@ namespace StarChat.API.Migrations
                     b.ToTable("ChatReactions");
                 });
 
+            modelBuilder.Entity("StarChat.API.Data.Entities.Chat.UserBlock", b =>
+                {
+                    b.Property<string>("BlockerId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("BlockedId")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("BlockerId", "BlockedId");
+
+                    b.HasIndex("BlockedId");
+
+                    b.ToTable("UserBlocks");
+                });
+
             modelBuilder.Entity("StarChat.API.Data.Entities.Chat.UserSticker", b =>
                 {
                     b.Property<long>("Id")
@@ -686,6 +704,21 @@ namespace StarChat.API.Migrations
                     b.HasOne("StarChat.Data.ApplicationUser", null)
                         .WithMany()
                         .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("StarChat.API.Data.Entities.Chat.UserBlock", b =>
+                {
+                    b.HasOne("StarChat.Data.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("BlockedId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("StarChat.Data.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("BlockerId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

@@ -34,12 +34,16 @@ public sealed class ConversationService(AppDBContext context)
                 .Select(m => (long?)m.LastReadMessageId).FirstOrDefault() ?? 0
             let unread = conversation.Messages.Where(m => m.Id > readId && m.UserId != userId)
             let mentions = unread.Where(m => m.Mentions.Any(mention => mention.UserId == userId))
+            let otherId = conversation.Kind == ConversationKind.Direct
+                ? conversation.Members.Where(m => m.UserId != userId).Select(m => m.UserId).FirstOrDefault() : null
             select new
             {
                 conversation.Id, conversation.Name, conversation.Kind, conversation.OwnerId, ReadId = readId,
                 DirectName = conversation.Members.Where(m => m.UserId != userId).Select(m => m.User.DisplayName).FirstOrDefault(),
                 Unread = unread.Count(), Mentions = mentions.Count(),
-                FirstUnread = unread.Min(m => (long?)m.Id), FirstMention = mentions.Min(m => (long?)m.Id)
+                FirstUnread = unread.Min(m => (long?)m.Id), FirstMention = mentions.Min(m => (long?)m.Id),
+                BlockedByMe = otherId != null && context.UserBlocks.Any(b => b.BlockerId == userId && b.BlockedId == otherId),
+                BlockedMe = otherId != null && context.UserBlocks.Any(b => b.BlockerId == otherId && b.BlockedId == userId)
             }).ToListAsync(cancellationToken);
 
         return conversations.OrderBy(c => c.Id != ConversationDTO.GeneralId).ThenBy(c => c.Kind)
@@ -48,7 +52,8 @@ public sealed class ConversationService(AppDBContext context)
                 c.Kind, CanPin(c.Kind, c.OwnerId, userId, admin), c.Kind == ConversationKind.Restricted && c.OwnerId == userId,
                 c.ReadId, c.Unread, c.Mentions, c.FirstUnread, c.FirstMention,
                 c.Id != ConversationDTO.GeneralId && c.Kind != ConversationKind.Direct && (c.OwnerId == userId || admin),
-                c.Kind == ConversationKind.Restricted && c.OwnerId != userId)).ToList();
+                c.Kind == ConversationKind.Restricted && c.OwnerId != userId,
+                c.BlockedByMe || c.BlockedMe, c.BlockedByMe)).ToList();
     }
 
     public async Task<List<ConversationUserDTO>> Directory(string userId, long? conversationId, CancellationToken cancellationToken)
@@ -106,6 +111,8 @@ public sealed class ConversationService(AppDBContext context)
         var matches = context.ChatConversations.AsNoTracking().Where(c => c.DirectKey == key).Select(c => (long?)c.Id);
         if (await matches.SingleOrDefaultAsync(cancellationToken) is { } existing)
             return existing;
+        if (await BlocksBetween(userId, otherId).AnyAsync(cancellationToken))
+            return null;
 
         var conversation = new ChatConversation
         {
@@ -160,6 +167,90 @@ public sealed class ConversationService(AppDBContext context)
 
         return await context.ChatConversations.Where(c => c.Id == id).Where(ManagedBy(userId, admin))
             .ExecuteUpdateAsync(setters => setters.SetProperty(c => c.Name, name), cancellationToken) > 0;
+    }
+
+    /// <summary>Passa a sala para outra pessoa. Na sala restrita, o novo dono precisa já participar dela.</summary>
+    public async Task<bool> TransferRoom(long id, string userId, bool admin, string newOwnerId, CancellationToken cancellationToken)
+    {
+        var room = await context.ChatConversations.AsNoTracking().Where(c => c.Id == id).Where(ManagedBy(userId, admin))
+            .Select(c => new { c.Kind, c.OwnerId, HeirIsMember = c.Members.Any(m => m.UserId == newOwnerId) })
+            .SingleOrDefaultAsync(cancellationToken);
+        if (room == null || room.OwnerId == newOwnerId || (room.Kind == ConversationKind.Restricted && !room.HeirIsMember)
+            || !await AvailableUser(newOwnerId, cancellationToken))
+            return false;
+
+        // Só troca se ninguém transferiu a sala no meio do caminho.
+        return await context.ChatConversations.Where(c => c.Id == id && c.OwnerId == room.OwnerId)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(c => c.OwnerId, newOwnerId), cancellationToken) > 0;
+    }
+
+    /// <summary>
+    /// Antes de excluir a conta: cada sala do usuário passa para o participante que falou nela por último
+    /// (ou, se ninguém falou, para outro participante). Sala sem participante disponível fica só com os administradores.
+    /// </summary>
+    public async Task HandOverRooms(string userId, CancellationToken cancellationToken)
+    {
+        var rooms = await context.ChatConversations.AsNoTracking()
+            .Where(c => c.OwnerId == userId && c.Kind != ConversationKind.Direct).Select(c => c.Id).ToListAsync(cancellationToken);
+
+        foreach (long id in rooms)
+        {
+            var candidates = await context.ChatConversationMembers.AsNoTracking()
+                .Where(m => m.ConversationId == id && m.UserId != userId)
+                .Select(m => new
+                {
+                    m.User,
+                    LastMessage = context.ChatMessages.Where(x => x.ConversationId == id && x.UserId == m.UserId).Max(x => (long?)x.Id)
+                }).ToListAsync(cancellationToken);
+
+            var heir = candidates.Where(c => !UserAdminService.IsBanned(c.User))
+                .OrderByDescending(c => c.LastMessage ?? 0).ThenBy(c => c.User.Id, StringComparer.Ordinal).FirstOrDefault();
+            if (heir != null)
+                await context.ChatConversations.Where(c => c.Id == id && c.OwnerId == userId)
+                    .ExecuteUpdateAsync(setters => setters.SetProperty(c => c.OwnerId, heir.User.Id), cancellationToken);
+        }
+    }
+
+    private IQueryable<UserBlock> BlocksBetween(string first, string second) => context.UserBlocks.Where(b =>
+        (b.BlockerId == first && b.BlockedId == second) || (b.BlockerId == second && b.BlockedId == first));
+
+    /// <summary>Indica se a conversa é direta e há bloqueio, em qualquer sentido, entre o usuário e a outra pessoa.</summary>
+    public Task<bool> IsBlocked(long conversationId, string userId, CancellationToken cancellationToken) =>
+        context.ChatConversations.Where(c => c.Id == conversationId && c.Kind == ConversationKind.Direct)
+            .SelectMany(c => c.Members).Where(m => m.UserId != userId)
+            .AnyAsync(m => context.UserBlocks.Any(b => (b.BlockerId == userId && b.BlockedId == m.UserId)
+                || (b.BlockerId == m.UserId && b.BlockedId == userId)), cancellationToken);
+
+    /// <summary>Bloqueia ou desbloqueia a outra pessoa de uma conversa direta do usuário.</summary>
+    public async Task<bool> SetBlock(long conversationId, string userId, bool blocked, CancellationToken cancellationToken)
+    {
+        string? otherId = await context.ChatConversations.AsNoTracking()
+            .Where(c => c.Id == conversationId && c.Kind == ConversationKind.Direct && c.Members.Any(m => m.UserId == userId))
+            .SelectMany(c => c.Members).Where(m => m.UserId != userId).Select(m => m.UserId).FirstOrDefaultAsync(cancellationToken);
+        if (otherId == null)
+            return false;
+
+        var mine = context.UserBlocks.Where(b => b.BlockerId == userId && b.BlockedId == otherId);
+        if (!blocked)
+        {
+            await mine.ExecuteDeleteAsync(cancellationToken);
+            return true;
+        }
+        if (await mine.AnyAsync(cancellationToken))
+            return true;
+
+        context.UserBlocks.Add(new UserBlock { BlockerId = userId, BlockedId = otherId });
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException)
+        {
+            // Duas abas bloquearam ao mesmo tempo: o resultado é o mesmo.
+            if (!await mine.AnyAsync(CancellationToken.None))
+                throw;
+        }
+        return true;
     }
 
     /// <summary>Tira o usuário de uma sala restrita. O dono não sai: ele exclui a sala.</summary>

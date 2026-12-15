@@ -14,6 +14,7 @@ namespace StarChat.API.Data
         public DbSet<ChatMessageReaction> ChatReactions { get; set; }
         public DbSet<ChatConversation> ChatConversations { get; set; }
         public DbSet<ChatConversationMember> ChatConversationMembers { get; set; }
+        public DbSet<UserBlock> UserBlocks { get; set; }
         public DbSet<ChatMessageMention> ChatMessageMentions { get; set; }
         public DbSet<UserSticker> UserStickers { get; set; }
         public DbSet<RefreshToken> RefreshTokens { get; set; }
@@ -56,6 +57,12 @@ namespace StarChat.API.Data
             conversation.HasMany(c => c.Members).WithOne().HasForeignKey(m => m.ConversationId);
             conversation.HasMany(c => c.Messages).WithOne(m => m.Conversation).HasForeignKey(m => m.ConversationId);
             conversation.HasData(new { Id = ConversationDTO.GeneralId, Name = "Geral", Kind = ConversationKind.Public });
+
+            var block = modelBuilder.Entity<UserBlock>();
+            block.HasKey(b => new { b.BlockerId, b.BlockedId });
+            block.HasIndex(b => b.BlockedId);
+            block.HasOne<ApplicationUser>().WithMany().HasForeignKey(b => b.BlockerId).OnDelete(DeleteBehavior.Cascade);
+            block.HasOne<ApplicationUser>().WithMany().HasForeignKey(b => b.BlockedId).OnDelete(DeleteBehavior.Cascade);
 
             var member = modelBuilder.Entity<ChatConversationMember>();
             member.HasKey(m => new { m.ConversationId, m.UserId });
