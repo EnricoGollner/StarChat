@@ -1,0 +1,19 @@
+.profile-photo {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    margin-bottom: 1rem;
+    padding-bottom: 1rem;
+    border-bottom: 1px solid var(--mud-palette-lines-default);
+}
+
+.profile-photo ::deep .profile-photo-avatar {
+    width: 80px;
+    height: 80px;
+    font-size: 1.75rem;
+    flex-shrink: 0;
+}
+
+.profile-photo-actions {
+    min-width: 0;
+}

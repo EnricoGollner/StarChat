@@ -57,7 +57,11 @@ namespace StarChat.Blazor.Components.Pages.Chat.Dialogs
 
             var result = await UserAdminService.ListUsersAsync();
             if (result.Success)
+            {
                 _users = [.. result.Data!];
+                foreach (UserSummaryDTO user in _users)
+                    ChatService.RememberAvatar(user.Id, user.Avatar);
+            }
             else
                 Snackbar.Add(result.Errors[0], Severity.Error);
 
@@ -170,6 +174,19 @@ namespace StarChat.Blazor.Components.Pages.Chat.Dialogs
                 _users.Remove(user);
                 return $"{user.DisplayName} foi excluído.";
             }, NotifyUserChanged);
+        }
+
+        private async Task RemoveAvatar(UserSummaryDTO user)
+        {
+            if (!await Confirm("Remover foto", $"A foto de perfil de {user.DisplayName} será removida e ele voltará a aparecer com as iniciais.", "Remover"))
+                return;
+
+            await Run(user, () => UserAdminService.RemoveAvatarAsync(user.Id), () =>
+            {
+                user.Avatar = null;
+                ChatService.Avatars.Set(user.Id, null);
+                return $"A foto de {user.DisplayName} foi removida.";
+            });
         }
 
         /// <summary>Executa a ação na API; em caso de sucesso atualiza a lista, avisa os demais circuitos (para refletir ao vivo) e mostra a mensagem.</summary>

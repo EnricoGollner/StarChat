@@ -31,6 +31,9 @@ namespace StarChat.Blazor.Components.Pages.Chat
 
         private static string MessageElementId(long id) => $"chat-message-{id}";
 
+        /// <summary>Primeira carga do chat ou troca de conversa: a lista ainda não tem as mensagens da conversa ativa.</summary>
+        private bool LoadingMessages => !_historyReady || _switchingConversation;
+
         private void OnConnectionRestored() => OnConversationChanged(_activeConversationId, true);
 
         private async Task SynchronizeHistoryAsync()

@@ -195,13 +195,12 @@ else if (_roleBanner == RoleBanner.Demoted)
                 </MudAlert>
             }
             <div>
-                @if (_switchingConversation)
-                {
-                    <MudProgressLinear Indeterminate="true" aria-label="Carregando conversa" />
-                }
                 @if (_synchronizingHistory)
                 {
-                    <MudText Typo="Typo.caption" role="status">Sincronizando mensagens…</MudText>
+                    <div class="chat-sync-status" role="status">
+                        <MudProgressCircular Size="Size.Small" Indeterminate="true" />
+                        <MudText Typo="Typo.caption">Sincronizando mensagens…</MudText>
+                    </div>
                 }
                 else if (_historySyncFailed)
                 {
@@ -215,12 +214,41 @@ else if (_roleBanner == RoleBanner.Demoted)
                     <MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Filled.ArrowBack"
                                OnClick="ReturnToRecentAsync" Disabled="_openingMessage">Voltar às mensagens recentes</MudButton>
                 }
-                <MudPaper Class="chat-messages pa-4" Elevation="0">
-                    @if (hasMoreMessages && _historicalMessages == null)
+                <MudPaper Class="chat-messages pa-4" Elevation="0" aria-busy="@(LoadingMessages || _loadingMore || _openingMessage ? "true" : "false")">
+                    @if (LoadingMessages)
+                    {
+                        <div class="chat-messages-loading" role="status">
+                            <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+                            <MudText Typo="Typo.body2">Carregando mensagens…</MudText>
+                        </div>
+                    }
+                    else if (ChatGroups.Count == 0 && !_historySyncFailed)
+                    {
+                        <div class="chat-messages-empty">
+                            <MudIcon Icon="@Icons.Material.Outlined.Forum" />
+                            <MudText Typo="Typo.body2">Nenhuma mensagem por aqui ainda. Que tal começar a conversa?</MudText>
+                        </div>
+                    }
+                    @if (_openingMessage)
+                    {
+                        <div class="chat-messages-opening" role="status">
+                            <MudProgressCircular Size="Size.Small" Indeterminate="true" />
+                            <MudText Typo="Typo.caption">Abrindo mensagem…</MudText>
+                        </div>
+                    }
+                    @if (hasMoreMessages && _historicalMessages == null && !LoadingMessages)
                     {
                         <div class="d-flex justify-center mb-2">
                             <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="LoadOlderMessages" Disabled="@(_loadingMore || _synchronizingHistory)">
-                                @(_loadingMore ? "Carregando..." : "Carregar mensagens anteriores")
+                                @if (_loadingMore)
+                                {
+                                    <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />
+                                    <span>Carregando mensagens anteriores…</span>
+                                }
+                                else
+                                {
+                                    <span>Carregar mensagens anteriores</span>
+                                }
                             </MudButton>
                         </div>
                     }
@@ -240,16 +268,14 @@ else if (_roleBanner == RoleBanner.Demoted)
                         <MudChat ChatPosition="@(isMine? ChatBubblePosition.End: ChatBubblePosition.Start)">
                             @if (firstGroup.UserId == null)
                             {
-                                <MudAvatar Variant="Variant.Filled">
-                                    <MudIcon Icon="@Icons.Material.Filled.Person" />
-                                </MudAvatar>
+                                <UserAvatar DisplayName="@firstGroup.DisplayName" />
                                 <MudChatHeader>
                                     <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@firstGroup.DisplayName</MudChip>
                                 </MudChatHeader>
                             }
                             else
                             {
-                                <MudAvatar Variant="Variant.Filled" Color="Color.Primary">@GetInitials(firstGroup.DisplayName)</MudAvatar>
+                                <UserAvatar UserId="@firstGroup.UserId" DisplayName="@firstGroup.DisplayName" />
                                 <MudChatHeader Name="@firstGroup.DisplayName" />
                             }
 
@@ -596,6 +622,7 @@ else if (_roleBanner == RoleBanner.Demoted)
                     {
                         <div class="d-flex align-center mb-2 online-user" @key="user.Id">
                             <span class="online-dot"></span>
+                            <UserAvatar UserId="@user.Id" DisplayName="@user.DisplayName" Size="Size.Small" Class="me-2" />
                             <MudText Typo="Typo.body2" Class="@(GetUserChipClass(user.Id))">
                                 @user.DisplayName @(user.Id == currentUser!.Id ? "(Você)" : "")
                             </MudText>
@@ -615,15 +642,18 @@ else if (_roleBanner == RoleBanner.Demoted)
             </MudPaper>
 
             <MudPaper Class="pa-3 mt-2 anim-fade-up anim-delay-2" Elevation="2">
-                <MudText Typo="Typo.body2" Class="text-muted">
-                    Logado como: <strong class="user-name" @key="currentUser!.DisplayName">@currentUser!.DisplayName</strong> <span>(login: @currentUser!.UserName)</span>
-                    @if (IsAdmin)
-                    {
-                        <MudTooltip Text="Administrador">
-                            <MudIcon Icon="@Icons.Material.Filled.Star" Color="Color.Warning" Size="Size.Small" Class="ms-1" />
-                        </MudTooltip>
-                    }
-                </MudText>
+                <div class="d-flex align-center gap-2">
+                    <UserAvatar UserId="@currentUser!.Id" DisplayName="@currentUser!.DisplayName" />
+                    <MudText Typo="Typo.body2" Class="text-muted">
+                        Logado como: <strong class="user-name" @key="currentUser!.DisplayName">@currentUser!.DisplayName</strong> <span>(login: @currentUser!.UserName)</span>
+                        @if (IsAdmin)
+                        {
+                            <MudTooltip Text="Administrador">
+                                <MudIcon Icon="@Icons.Material.Filled.Star" Color="Color.Warning" Size="Size.Small" Class="ms-1" />
+                            </MudTooltip>
+                        }
+                    </MudText>
+                </div>
                 <div class="d-flex flex-wrap gap-2 mt-2">
                     <MudButton Variant="Variant.Text"
                                Color="Color.Primary"

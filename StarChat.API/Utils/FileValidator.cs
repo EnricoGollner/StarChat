@@ -113,22 +113,24 @@ namespace StarChat.API.Utils
                 : "Não foi possível ler a figurinha.";
         }
 
-        /// <summary>Valida a foto de perfil já lida em memória: JPEG ou PNG, até <see cref="AttachmentRules.MaxAvatarSizeBytes"/> e decodificável.</summary>
+        /// <summary>Valida a foto de perfil já lida em memória: JPEG (inclusive .jfif) ou PNG, até <see cref="AttachmentRules.MaxAvatarSizeBytes"/> e decodificável.</summary>
         /// <returns>Mensagem de erro, ou null quando a imagem é válida.</returns>
         public static string? ValidateAvatar(string fileName, string contentType, byte[] content)
         {
             if (content.Length == 0 || content.Length > AttachmentRules.MaxAvatarSizeBytes)
                 return $"A foto precisa ter entre 1 byte e {AttachmentRules.MaxAvatarSizeBytes / (1024 * 1024)} MB.";
 
-            SKEncodedImageFormat? expectedFormat = (Path.GetExtension(fileName).ToLowerInvariant(), contentType.ToLowerInvariant()) switch
+            string extension = Path.GetExtension(fileName).ToLowerInvariant();
+            SKEncodedImageFormat? expectedFormat = extension switch
             {
-                (".jpg" or ".jpeg" or ".jfif", "image/jpeg" or "image/jpg" or "image/pjpeg") => SKEncodedImageFormat.Jpeg,
-                (".png", "image/png") => SKEncodedImageFormat.Png,
+                ".jpg" or ".jpeg" or ".jfif" => SKEncodedImageFormat.Jpeg,
+                ".png" => SKEncodedImageFormat.Png,
                 _ => null
             };
 
-            if (expectedFormat == null)
-                return "Envie a foto em JPEG ou PNG.";
+            // Os tipos MIME aceitos por extensão são os mesmos dos anexos (inclui image/jfif e image/pjpeg para .jfif).
+            if (expectedFormat == null || !AttachmentRules.IsContentTypeAllowed(extension, contentType))
+                return "Envie a foto em JPEG, JFIF ou PNG.";
 
             using SKData encoded = SKData.CreateCopy(content);
             using SKCodec? codec = SKCodec.Create(encoded);

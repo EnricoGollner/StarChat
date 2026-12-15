@@ -16,7 +16,7 @@ namespace StarChat.API.Controllers
     [Authorize]
     public class ProfileController(IAvatarService avatars) : ControllerBase
     {
-        /// <summary>Envia ou troca a foto de perfil do usuário autenticado (JPEG ou PNG, até 5 MB).</summary>
+        /// <summary>Envia ou troca a foto de perfil do usuário autenticado (JPEG, JFIF ou PNG, até 5 MB).</summary>
         [HttpPut("avatar")]
         [EnableRateLimiting("auth")]
         [RequestSizeLimit(AttachmentRules.MaxAvatarSizeBytes + 64 * 1024)]

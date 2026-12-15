@@ -51,8 +51,10 @@ namespace StarChat.Blazor.Services
         /// <summary>O usuário entrou no chat neste circuito.</summary>
         public bool IsConnected => _joinedUserId != null;
 
-        public ChatService(AuthService authService, UserAdminService userAdminService, ChatEventBus eventBus, IHttpClientFactory httpClientFactory, ClientInfo clientInfo, NavigationManager navigationManager, ISnackbar snackbar)
+        public ChatService(AuthService authService, UserAdminService userAdminService, ChatEventBus eventBus, IHttpClientFactory httpClientFactory, ClientInfo clientInfo, NavigationManager navigationManager, ISnackbar snackbar,
+            AvatarCache? avatars = null)
         {
+            Avatars = avatars ?? new AvatarCache();
             _authService = authService;
             _userAdminService = userAdminService;
             _eventBus = eventBus;
@@ -316,6 +318,8 @@ namespace StarChat.Blazor.Services
                     return null;
 
                 var body = await response.Content.ReadFromJsonAsync<APIResponse<UserDTO>>();
+                if (body?.Data is { } me)
+                    RememberAvatar(me.Id, me.Avatar);
                 return body?.Data;
             }
             catch
@@ -404,7 +408,13 @@ namespace StarChat.Blazor.Services
         }
 
         /// <summary>Monta a mensagem exibida por este circuito (cópia própria, com os endereços dos anexos adaptados à página).</summary>
-        private ChatMessage ToChatMessage(ChatMessageResponseDTO message) => new()
+        private ChatMessage ToChatMessage(ChatMessageResponseDTO message)
+        {
+            RememberAvatar(message.UserId, message.Avatar);
+            return ToChatMessageCore(message);
+        }
+
+        private ChatMessage ToChatMessageCore(ChatMessageResponseDTO message) => new()
         {
             Id = message.Id,
             ConversationId = message.ConversationId,

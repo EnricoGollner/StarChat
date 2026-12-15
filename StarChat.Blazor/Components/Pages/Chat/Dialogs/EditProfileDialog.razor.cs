@@ -1,7 +1,9 @@
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.AspNetCore.Components.Web;
 using MudBlazor;
 using StarChat.Blazor.Services;
+using StarChat.Core;
 
 namespace StarChat.Blazor.Components.Pages.Chat.Dialogs
 {
@@ -14,6 +16,15 @@ namespace StarChat.Blazor.Components.Pages.Chat.Dialogs
         [Inject]
         AuthService AuthService { get; set; } = null!;
 
+        [Inject]
+        ChatService ChatService { get; set; } = null!;
+
+        [Inject]
+        ISnackbar Snackbar { get; set; } = null!;
+
+        [Parameter]
+        public string CurrentUserId { get; set; } = string.Empty;
+
         [Parameter]
         public string CurrentUserName { get; set; } = string.Empty;
 
@@ -25,12 +36,83 @@ namespace StarChat.Blazor.Components.Pages.Chat.Dialogs
         private string _displayName = string.Empty;
         private bool _saving;
         private List<string> _errors = [];
+        private MudFileUpload<IBrowserFile>? _photoUpload;
+        private bool _hasPhoto;
+        private bool _photoBusy;
+        private string? _photoError;
 
-        protected override void OnInitialized()
+        protected override async Task OnInitializedAsync()
         {
             _userName = CurrentUserName;
             _displayName = CurrentDisplayName;
+            if (CurrentUserId.Length > 0)
+                _hasPhoto = await ChatService.GetAvatarUrlAsync(CurrentUserId) != null;
         }
+
+        /// <summary>Envia a foto escolhida na hora; o tamanho é conferido antes, para não transferir um arquivo que a API recusaria.</summary>
+        private async Task UploadPhoto(IBrowserFile? file)
+        {
+            if (file == null || _photoBusy)
+                return;
+
+            _photoError = null;
+            if (file.Size > AttachmentRules.MaxAvatarSizeBytes)
+            {
+                _photoError = $"A foto precisa ter até {AttachmentRules.MaxAvatarSizeBytes / (1024 * 1024)} MB.";
+                await ClearPhotoInput();
+                return;
+            }
+
+            _photoBusy = true;
+            try
+            {
+                using var buffer = new MemoryStream();
+                await using (Stream stream = file.OpenReadStream(AttachmentRules.MaxAvatarSizeBytes))
+                    await stream.CopyToAsync(buffer);
+
+                var result = await ChatService.UploadAvatarAsync(CurrentUserId, file.Name, file.ContentType, buffer.ToArray());
+                if (!result.Success)
+                {
+                    _photoError = result.Errors[0];
+                    return;
+                }
+
+                _hasPhoto = true;
+                Snackbar.Add("Foto de perfil atualizada.", Severity.Success);
+            }
+            catch (IOException)
+            {
+                _photoError = "Não foi possível ler a foto escolhida.";
+            }
+            finally
+            {
+                _photoBusy = false;
+                await ClearPhotoInput();
+            }
+        }
+
+        private async Task RemovePhoto()
+        {
+            if (_photoBusy)
+                return;
+
+            _photoError = null;
+            _photoBusy = true;
+            var result = await ChatService.RemoveAvatarAsync(CurrentUserId);
+            _photoBusy = false;
+
+            if (!result.Success)
+            {
+                _photoError = result.Errors[0];
+                return;
+            }
+
+            _hasPhoto = false;
+            Snackbar.Add("Foto de perfil removida.", Severity.Success);
+        }
+
+        /// <summary>Limpa a seleção para que escolher o mesmo arquivo de novo dispare o envio.</summary>
+        private Task ClearPhotoInput() => _photoUpload?.ClearAsync() ?? Task.CompletedTask;
 
         protected override async Task OnAfterRenderAsync(bool firstRender)
         {

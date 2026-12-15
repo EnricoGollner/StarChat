@@ -490,6 +490,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
                 "Editar perfil",
                 new DialogParameters
                 {
+                    [nameof(EditProfileDialog.CurrentUserId)] = currentUser.Id,
                     [nameof(EditProfileDialog.CurrentUserName)] = currentUser.UserName,
                     [nameof(EditProfileDialog.CurrentDisplayName)] = currentUser.DisplayName
                 },
@@ -512,17 +513,6 @@ namespace StarChat.Blazor.Components.Pages.Chat
 
             // Garante a tela local atualizada mesmo se o aviso pelo barramento não for publicado.
             OnUserRenamed(currentUser.Id, currentUser.DisplayName, profile.DisplayName);
-        }
-
-        /// <summary>Até duas "letras" do nome, contando emojis e acentos compostos como um caractere só.</summary>
-        private static string GetInitials(string userName)
-        {
-            var enumerator = System.Globalization.StringInfo.GetTextElementEnumerator(userName.Trim());
-            System.Text.StringBuilder initials = new();
-            for (int i = 0; i < 2 && enumerator.MoveNext(); i++)
-                initials.Append(enumerator.GetTextElement());
-
-            return initials.ToString().ToUpper();
         }
 
         private async Task ShowManageUsersDialog()

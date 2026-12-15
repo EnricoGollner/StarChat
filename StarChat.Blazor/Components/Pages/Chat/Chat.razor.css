@@ -572,3 +572,40 @@
 ::deep .chat-image-overlay:hover {
     background-color: rgba(0, 0, 0, 0.8);
 }
+
+/* Estados da área de mensagens: carregando, vazia e abrindo uma mensagem antiga. */
+.chat-messages-loading,
+.chat-messages-empty {
+    margin: auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: .75rem;
+    text-align: center;
+    color: var(--mud-palette-text-secondary);
+}
+
+.chat-messages-loading {
+    animation: sc-fade-in .3s ease both;
+}
+
+.chat-messages-opening {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    align-self: center;
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    padding: .35rem .9rem;
+    border-radius: 999px;
+    background: var(--mud-palette-surface);
+    box-shadow: var(--mud-elevation-2);
+}
+
+.chat-sync-status {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    margin-bottom: .25rem;
+}

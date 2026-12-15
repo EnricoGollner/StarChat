@@ -36,9 +36,15 @@ public partial class ChatService
     public Task<Result<List<ConversationDTO>>> GetConversationsAsync() =>
         GetConversationDataAsync<List<ConversationDTO>>("conversations", "Não foi possível carregar as conversas.");
 
-    public Task<Result<List<ConversationUserDTO>>> GetPeopleAsync(long? conversationId = null) =>
-        GetConversationDataAsync<List<ConversationUserDTO>>(conversationId is { } id ? $"conversations/{id}/people" : "conversations/people",
+    public async Task<Result<List<ConversationUserDTO>>> GetPeopleAsync(long? conversationId = null)
+    {
+        var result = await GetConversationDataAsync<List<ConversationUserDTO>>(conversationId is { } id ? $"conversations/{id}/people" : "conversations/people",
             "Não foi possível carregar as pessoas.");
+        if (result.Success)
+            foreach (ConversationUserDTO person in result.Data!)
+                RememberAvatar(person.Id, person.Avatar);
+        return result;
+    }
 
     public async Task<Result<long>> CreateRoomAsync(CreateRoomDTO room) =>
         await OpenConversationAsync("conversations/rooms", JsonContent.Create(room), "Não foi possível criar a sala.");

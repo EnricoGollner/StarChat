@@ -88,6 +88,18 @@ namespace StarChat.Tests.Services
         }
 
         [Theory]
+        [InlineData("foto.jfif", "image/jfif")]
+        [InlineData("foto.jfif", "image/jpeg")]
+        [InlineData("foto.jfif", "image/pjpeg")]
+        public async Task SetAsync_aceita_jfif(string name, string type)
+        {
+            var result = await _service.SetAsync("u1", File(name, type, CreateImage(120, 80, SKEncodedImageFormat.Jpeg)));
+
+            Assert.True(result.Success);
+            Assert.NotNull(StoredKey());
+        }
+
+        [Theory]
         [InlineData("foto.gif", "image/gif")]
         [InlineData("foto.png", "image/jpeg")]
         public async Task SetAsync_recusa_formato_errado_e_mantem_a_foto_atual(string name, string type)

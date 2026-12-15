@@ -127,6 +127,10 @@ namespace StarChat.Blazor.Services
         public Task<Result> UnbanUserAsync(string userId) =>
             SendAsync(HttpMethod.Delete, $"users/{Uri.EscapeDataString(userId)}/ban", "remover o banimento");
 
+        /// <summary>Remove a foto de perfil do usuário (moderação).</summary>
+        public Task<Result> RemoveAvatarAsync(string userId) =>
+            SendAsync(HttpMethod.Delete, $"users/{Uri.EscapeDataString(userId)}/avatar", "remover a foto");
+
         public Task<Result> DeleteUserAsync(string userId) =>
             SendAsync(HttpMethod.Delete, $"users/{Uri.EscapeDataString(userId)}", "excluir o usuário");
 

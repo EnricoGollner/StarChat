@@ -1,7 +1,41 @@
+@using StarChat.Core
 @using StarChat.Core.Data.DTOs.Authentication
+@using StarChat.Blazor.Components.Pages.Chat
 
 <MudDialog>
     <DialogContent>
+        <section class="profile-photo" aria-label="Foto de perfil">
+            <UserAvatar UserId="@CurrentUserId" DisplayName="@CurrentDisplayName" Size="Size.Large" Class="profile-photo-avatar" />
+            <div class="profile-photo-actions">
+                <MudText Typo="Typo.subtitle2">Foto de perfil</MudText>
+                <MudText Typo="Typo.caption" Class="text-muted">
+                    JPEG, JFIF ou PNG de até @(AttachmentRules.MaxAvatarSizeBytes / (1024 * 1024)) MB. A foto é recortada em quadrado e salva assim que você a escolhe.
+                </MudText>
+                <div class="d-flex flex-wrap align-center gap-2 mt-1">
+                    <MudFileUpload T="IBrowserFile" @ref="_photoUpload" Accept=".jpg,.jpeg,.jfif,.png" FilesChanged="UploadPhoto" Disabled="_photoBusy">
+                        <ActivatorContent>
+                            <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Primary" Disabled="_photoBusy"
+                                       StartIcon="@Icons.Material.Filled.PhotoCamera">
+                                @(_hasPhoto ? "Trocar foto" : "Escolher foto")
+                            </MudButton>
+                        </ActivatorContent>
+                    </MudFileUpload>
+                    @if (_hasPhoto)
+                    {
+                        <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Error" Disabled="_photoBusy"
+                                   StartIcon="@Icons.Material.Filled.Delete" OnClick="RemovePhoto">Remover foto</MudButton>
+                    }
+                    @if (_photoBusy)
+                    {
+                        <MudProgressCircular Size="Size.Small" Indeterminate="true" aria-label="Salvando foto" />
+                    }
+                </div>
+                @if (_photoError != null)
+                {
+                    <MudAlert Severity="Severity.Error" Dense="true" Class="mt-2 anim-shake">@_photoError</MudAlert>
+                }
+            </div>
+        </section>
         <MudText Typo="Typo.body2" Class="mb-3">
             O nome de usuário é o que você digita para entrar. O nome de exibição é o que aparece para os outros no chat.
             Use o nome que quiser: letras, números, espaços, acentos ou emojis.

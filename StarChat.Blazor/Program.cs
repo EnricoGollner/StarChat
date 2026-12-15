@@ -58,6 +58,7 @@ builder.Services.AddSingleton<ChatEventBus>();
 // IP do navegador do circuito, enviado à API no cabeçalho X-Client-IP (preenchido em Routes a partir do App.razor).
 builder.Services.AddScoped<ClientInfo>();
 builder.Services.AddScoped<AuthService>();
+builder.Services.AddScoped<AvatarCache>();
 builder.Services.AddScoped<ChatService>();
 builder.Services.AddScoped<ChatCircuitConnection>();
 builder.Services.AddScoped<CircuitHandler>(services => services.GetRequiredService<ChatCircuitConnection>());

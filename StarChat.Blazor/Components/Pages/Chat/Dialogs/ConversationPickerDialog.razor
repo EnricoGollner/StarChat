@@ -1,4 +1,5 @@
 @using StarChat.Core
+@using StarChat.Blazor.Components.Pages.Chat
 @using StarChat.Core.Data.DTOs.Chat
 @inject StarChat.Blazor.Services.ChatService ChatService
 
@@ -23,7 +24,8 @@
                 @foreach (var person in VisiblePeople)
                 {
                     <div class="conversation-person" @key="person.Id">
-                        <span>@person.DisplayName</span>
+                        <UserAvatar UserId="@person.Id" DisplayName="@person.DisplayName" Size="Size.Small" />
+                        <span class="conversation-person-name">@person.DisplayName</span>
                         @if (Mode == Purpose.Room || Mode == Purpose.Members)
                         {
                             bool selected = _selected.Contains(person.Id);
