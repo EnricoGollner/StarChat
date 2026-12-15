@@ -78,13 +78,16 @@ public partial class Chat
     }
 
     /// <summary>Abre o cartão de perfil de um usuário da lista de conectados.</summary>
-    private Task ShowProfileCardAsync(UserDTO user) => DialogService.ShowAsync<StarChat.Blazor.Components.Pages.Chat.Dialogs.ProfileCardDialog>(
+    private Task ShowProfileCardAsync(UserDTO user) => ShowProfileCardAsync(user.Id, user.DisplayName, user.IsAdmin);
+
+    /// <summary>Abre o cartão de perfil a partir do id e do nome (ex.: avatar de uma mensagem); descobre se é admin pela lista de conectados.</summary>
+    private Task ShowProfileCardAsync(string userId, string displayName, bool? isAdmin = null) => DialogService.ShowAsync<StarChat.Blazor.Components.Pages.Chat.Dialogs.ProfileCardDialog>(
         string.Empty,
         new DialogParameters
         {
-            [nameof(Dialogs.ProfileCardDialog.UserId)] = user.Id,
-            [nameof(Dialogs.ProfileCardDialog.DisplayName)] = user.DisplayName,
-            [nameof(Dialogs.ProfileCardDialog.IsAdmin)] = user.IsAdmin,
+            [nameof(Dialogs.ProfileCardDialog.UserId)] = userId,
+            [nameof(Dialogs.ProfileCardDialog.DisplayName)] = displayName,
+            [nameof(Dialogs.ProfileCardDialog.IsAdmin)] = isAdmin ?? ChatService.ConnectedUsers.Any(u => u.Id == userId && u.IsAdmin),
         },
         new DialogOptions { CloseOnEscapeKey = true, CloseButton = true, MaxWidth = MaxWidth.ExtraSmall, FullWidth = true, NoHeader = true });
 

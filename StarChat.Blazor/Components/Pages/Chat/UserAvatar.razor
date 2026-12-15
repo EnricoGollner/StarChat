@@ -1,6 +1,6 @@
 @implements IDisposable
 
-<MudAvatar Size="Size" Variant="Variant.Filled" Color="@(UserId == null ? Color.Default : Color.Primary)" Class="@Class">
+<MudAvatar Size="Size" Variant="Variant.Filled" Color="@(UserId == null ? Color.Default : Color.Primary)" Class="@CssClass" @onclick="OnClick">
     @if (UserId == null)
     {
         <MudIcon Icon="@Icons.Material.Filled.Person" />

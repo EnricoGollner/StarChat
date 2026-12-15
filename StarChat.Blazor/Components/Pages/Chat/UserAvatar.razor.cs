@@ -29,6 +29,12 @@ namespace StarChat.Blazor.Components.Pages.Chat
         [Parameter]
         public string? Class { get; set; }
 
+        /// <summary>Quando informado, o avatar vira clicável (ex.: abrir o cartão de perfil).</summary>
+        [Parameter]
+        public EventCallback OnClick { get; set; }
+
+        private string? CssClass => OnClick.HasDelegate ? $"{Class} user-avatar-clickable" : Class;
+
         private string? _url;
         private string? _loadedFor;
         private bool _retried;

@@ -1,6 +1,6 @@
 # Plano de melhorias estilo Discord
 
-Registro do que foi planejado, do que já foi feito e do que falta. Atualizado em 2026-12-15.
+Registro do que foi planejado, do que já foi feito e do que falta. Atualizado em 2026-12-15 (itens menores concluídos).
 
 Contexto: StarChat é um chat em grupo na LAN (Blazor Server + API .NET + PostgreSQL + storage S3, atrás do Caddy com HTTPS interno). O `ChatEventBus` (em memória, singleton) distribui eventos entre circuitos; a API valida e grava, o Blazor só publica no barramento depois da confirmação da API.
 
@@ -9,9 +9,9 @@ Contexto: StarChat é um chat em grupo na LAN (Blazor Server + API .NET + Postgr
 | Fase | Item | Estado |
 |---|---|---|
 | 1 | Foto de perfil (avatar) | Feito (commit `e08c6d2`) |
-| 1 | Status e presença (Online, Ausente, Não perturbe, Invisível, texto de status) | Feito, **não commitado** |
-| 1 | Sons enviáveis (lista fixa, tocam ao chegar) | Feito, **não commitado** |
-| 1 | Banner e cor de destaque do perfil + cartão de perfil | Feito, **não commitado** |
+| 1 | Status e presença (Online, Ausente, Não perturbe, Invisível, texto de status) | Feito (commit `c481592`) |
+| 1 | Sons enviáveis (lista fixa, tocam ao chegar) | Feito (commit `c481592`) |
+| 1 | Banner e cor de destaque do perfil + cartão de perfil | Feito (commit `c481592`) |
 | 1 | Tema por usuário (claro/escuro e cor de destaque) | **Falta** (fatia 3) |
 | 1 | Ícone e cor das salas | **Falta** (fatia 4) |
 | 2 | Chat estilo Discord | Parcialmente existente por outras frentes (ver abaixo) |
@@ -63,11 +63,13 @@ Importante antes de continuar: há alterações de outra frente de trabalho no m
 - Mostrar na lista de conversas e no cabeçalho da sala.
 - Atenção: `ChatConversation` e `ConversationDTOs` estão sendo alterados por outra frente; conferir o estado antes de editar.
 
-### Melhorias menores já identificadas
+### Melhorias menores
+Feitas (2026-12-15, não testadas no navegador; build e 399 testes passando):
+- Abrir o cartão de perfil ao clicar no avatar nas mensagens (`UserAvatar.OnClick`, `ShowProfileCardAsync(userId, nome)`). Como o cartão carrega por id, isso também mostra capa e cor de quem está offline.
+- Cor padrão do seletor alinhada à do app (`#F4775A`).
+
+Faltam:
 - Colocar o ponto de status dentro do `UserAvatar` (hoje só aparece na lista de conectados; exige envolver o avatar sem quebrar o layout das mensagens).
-- Mostrar a capa e a cor de destaque também no cartão de quem está offline (hoje o cartão só abre pela lista de conectados).
-- Abrir o cartão de perfil ao clicar no avatar nas mensagens.
-- Alinhar a cor padrão do seletor com a cor padrão do app.
 
 ### Fase 2: chat estilo Discord
 Já existem (feitos por outras frentes, conferir no código): reações, editar/apagar, fixadas, respostas, threads, encaminhar, silenciar conversa, notificações, busca. Verificar o que ainda falta de: menções com destaque e notificação, marcação de não lidas com contador, pré-visualização de links (cuidado com SSRF), busca full-text no Postgres.

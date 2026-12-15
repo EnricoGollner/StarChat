@@ -301,7 +301,7 @@ else if (_roleBanner == RoleBanner.Demoted)
                             }
                             else
                             {
-                                <UserAvatar UserId="@firstGroup.UserId" DisplayName="@firstGroup.DisplayName" />
+                                <UserAvatar UserId="@firstGroup.UserId" DisplayName="@firstGroup.DisplayName" OnClick="() => ShowProfileCardAsync(firstGroup.UserId, firstGroup.DisplayName)" />
                                 <MudChatHeader Name="@firstGroup.DisplayName" />
                             }
 
