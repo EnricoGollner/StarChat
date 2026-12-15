@@ -12,6 +12,9 @@ namespace StarChat.Data
         /// <summary>Versão exigida dos tokens. Incrementada ao desconectar as sessões da conta.</summary>
         public long SessionVersion { get; set; }
 
+        /// <summary>Chave no storage da foto de perfil, ou null quando o usuário usa as iniciais.</summary>
+        public string? AvatarKey { get; set; }
+
         /// <summary>
         /// Nome mostrado no chat. Único (sem diferenciar maiúsculas); o login é o <see cref="IdentityUser.UserName"/>.
         /// Ao ser alterado, atualiza também <see cref="NormalizedDisplayName"/>.

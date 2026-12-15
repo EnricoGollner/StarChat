@@ -27,6 +27,12 @@ public partial class Chat
     /// <summary>Sala que este usuário acabou de deixar ou excluir; a troca para a Geral não mostra o aviso de acesso perdido.</summary>
     private long _leftConversationId;
     private readonly Dictionary<long, long> _lastRead = [];
+    /// <summary>Conversa cuja descrição foi aberta pelo botão de informações; ao trocar de conversa ela volta a ficar oculta.</summary>
+    private long? _descriptionShownFor;
+
+    private bool DescriptionVisible => _descriptionShownFor == _activeConversationId;
+
+    private void ToggleDescription() => _descriptionShownFor = DescriptionVisible ? null : _activeConversationId;
 
     private sealed record ConversationDraft(string Text, List<UploadAttachment> Files, ChatMessage? ReplyTo);
     private ConversationDTO? ActiveConversation => _conversations.Find(c => c.Id == _activeConversationId);

@@ -66,6 +66,37 @@ namespace StarChat.API.Utils
         }
 
         /// <summary>
+        /// Gera a foto de perfil: aplica a orientação EXIF, recorta o quadrado central e reduz para no máximo
+        /// <paramref name="size"/>×<paramref name="size"/>. A saída é sempre JPEG; a transparência vira fundo branco.
+        /// </summary>
+        /// <exception cref="InvalidDataException">O conteúdo não é uma imagem legível.</exception>
+        public static MemoryStream CropSquare(byte[] content, int size, int quality = 85)
+        {
+            using SKData data = SKData.CreateCopy(content);
+            using SKCodec codec = SKCodec.Create(data) ?? throw new InvalidDataException("Não foi possível ler a imagem enviada.");
+            using SKBitmap source = SKBitmap.Decode(codec) ?? throw new InvalidDataException("Não foi possível ler a imagem enviada.");
+            using SKBitmap? oriented = ApplyOrigin(source, codec.EncodedOrigin);
+            SKBitmap bitmap = oriented ?? source;
+
+            int side = Math.Min(bitmap.Width, bitmap.Height);
+            int target = Math.Min(side, size);
+            var crop = SKRect.Create((bitmap.Width - side) / 2f, (bitmap.Height - side) / 2f, side, side);
+
+            using var surface = SKSurface.Create(new SKImageInfo(target, target, SKColorType.Rgba8888, SKAlphaType.Premul));
+            surface.Canvas.Clear(SKColors.White);
+            using (SKImage sourceImage = SKImage.FromBitmap(bitmap))
+                surface.Canvas.DrawImage(sourceImage, crop, SKRect.Create(target, target),
+                    new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
+
+            using SKImage image = surface.Snapshot();
+            using SKData encoded = image.Encode(SKEncodedImageFormat.Jpeg, quality);
+            var output = new MemoryStream();
+            encoded.SaveTo(output);
+            output.Position = 0;
+            return output;
+        }
+
+        /// <summary>
         /// Devolve um novo bitmap com a orientação <paramref name="origin"/> aplicada aos pixels,
         /// ou <c>null</c> quando a imagem já está na orientação padrão.
         /// </summary>

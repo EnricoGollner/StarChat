@@ -13,5 +13,8 @@ namespace StarChat.Core.Data.DTOs.Authentication
         public bool IsMaster { get; set; }
         /// <summary>Conta banida: não consegue entrar nem usar a API.</summary>
         public bool IsBanned { get; set; }
+
+        /// <summary>Foto de perfil, ou null quando o usuário usa as iniciais.</summary>
+        public StarChat.Core.Entities.PressignedURL? Avatar { get; set; }
     }
 }

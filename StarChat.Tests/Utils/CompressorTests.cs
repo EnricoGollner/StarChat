@@ -158,5 +158,41 @@ namespace StarChat.Tests.Utils
             using var input = new MemoryStream([1, 2, 3, 4]);
             await Assert.ThrowsAsync<InvalidDataException>(() => Compressor.CompressImage(input, "image/png"));
         }
+
+        [Fact]
+        public void CropSquare_recorta_o_centro_e_reduz_para_o_lado_maximo()
+        {
+            // 400x200: metade esquerda vermelha, direita azul. O quadrado central (100..300) fica metade de cada cor.
+            using MemoryStream output = Compressor.CropSquare(CreateSplitJpeg(400, 200), 64);
+
+            using SKBitmap result = SKBitmap.Decode(output);
+            Assert.Equal(64, result.Width);
+            Assert.Equal(64, result.Height);
+            Assert.True(result.GetPixel(8, 32).Red > 200);
+            Assert.True(result.GetPixel(56, 32).Blue > 200);
+        }
+
+        [Fact]
+        public void CropSquare_nao_amplia_imagem_menor_e_gera_jpeg()
+        {
+            using MemoryStream png = CreateImage(30, 50, SKEncodedImageFormat.Png);
+            using MemoryStream output = Compressor.CropSquare(png.ToArray(), 256);
+
+            using SKCodec codec = SKCodec.Create(output);
+            Assert.Equal(SKEncodedImageFormat.Jpeg, codec.EncodedFormat);
+            Assert.Equal(30, codec.Info.Width);
+            Assert.Equal(30, codec.Info.Height);
+        }
+
+        [Fact]
+        public void CropSquare_aplica_a_orientacao_exif()
+        {
+            // 200x100 girada 90° (orientação 6) vira 100x200: o recorte central sai com 100x100.
+            using MemoryStream output = Compressor.CropSquare(WithExifOrientation(CreateSplitJpeg(200, 100), orientation: 6), 256);
+
+            using SKBitmap result = SKBitmap.Decode(output);
+            Assert.Equal(100, result.Width);
+            Assert.Equal(100, result.Height);
+        }
     }
 }

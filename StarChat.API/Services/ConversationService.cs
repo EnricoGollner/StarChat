@@ -1,13 +1,14 @@
 using Microsoft.EntityFrameworkCore;
 using StarChat.API.Data;
 using StarChat.API.Data.Entities.Chat;
+using StarChat.API.Services.Interfaces;
 using StarChat.Core.Data.DTOs.Chat;
 using StarChat.Data;
 using System.Linq.Expressions;
 
 namespace StarChat.API.Services;
 
-public sealed class ConversationService(AppDBContext context)
+public sealed class ConversationService(AppDBContext context, IAvatarService? avatars = null)
 {
     private IQueryable<ChatConversation> VisibleTo(string userId) => context.ChatConversations.AsNoTracking().Where(c =>
         c.Kind == ConversationKind.Public || c.Members.Any(m => m.UserId == userId));
@@ -64,7 +65,7 @@ public sealed class ConversationService(AppDBContext context)
                 (c.Kind == ConversationKind.Public || c.Members.Any(m => m.UserId == u.Id))));
 
         var users = await people.OrderBy(u => u.DisplayName).ToListAsync(cancellationToken);
-        return users.Where(u => !UserAdminService.IsBanned(u)).Select(u => new ConversationUserDTO(u.Id, u.DisplayName)).ToList();
+        return users.Where(u => !UserAdminService.IsBanned(u)).Select(u => new ConversationUserDTO(u.Id, u.DisplayName, avatars?.ToURL(u.AvatarKey))).ToList();
     }
 
     private async Task<bool> AvailableUser(string id, CancellationToken cancellationToken) =>

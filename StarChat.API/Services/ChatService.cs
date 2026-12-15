@@ -46,10 +46,10 @@ namespace StarChat.API.Services
                 }
 
                 // Lido antes de qualquer efeito colateral, para não haver consulta ao banco depois da gravação.
-                var userName = await context.Users
+                var author = await context.Users
                     .AsNoTracking()
                     .Where(u => u.Id == userId)
-                    .Select(u => u.DisplayName)
+                    .Select(u => new { u.DisplayName, u.AvatarKey })
                     .SingleAsync(cancellationToken);
 
                 // Os streams de IFormFile compartilham o corpo da requisição e não podem ser lidos em paralelo,
@@ -87,7 +87,8 @@ namespace StarChat.API.Services
                     ReplyTo = replyTo,
                     SentAt = message.SentAt,
                     UserId = message.UserId,
-                    DisplayName = userName!,
+                    DisplayName = author.DisplayName,
+                    Avatar = AvatarURL(s3Service, author.AvatarKey),
                     Attachments = message.Attachments.Select(a => new ChatMessageAttachmentResponseDTO
                     {
                         Id = a.Id,
@@ -152,10 +153,10 @@ namespace StarChat.API.Services
                         return Result<ChatMessageResponseDTO>.Fail("A mensagem original não está mais disponível.");
                 }
 
-                var userName = await context.Users
+                var author = await context.Users
                     .AsNoTracking()
                     .Where(u => u.Id == userId)
-                    .Select(u => u.DisplayName)
+                    .Select(u => new { u.DisplayName, u.AvatarKey })
                     .SingleAsync(cancellationToken);
 
                 string extension = sticker.ContentType == "image/webp" ? ".webp" : ".png";
@@ -196,7 +197,8 @@ namespace StarChat.API.Services
                     ReplyTo = replyTo,
                     SentAt = message.SentAt,
                     UserId = message.UserId,
-                    DisplayName = userName!,
+                    DisplayName = author.DisplayName,
+                    Avatar = AvatarURL(s3Service, author.AvatarKey),
                     Attachments =
                     [
                         new ChatMessageAttachmentResponseDTO
@@ -370,6 +372,7 @@ namespace StarChat.API.Services
                     Reactions = m.Reactions.Select(r => new ChatReactionDTO(r.Emoji, r.UserId)).ToList(),
                     UserId = m.UserId,
                     DisplayName = m.User!.DisplayName ?? ChatMessageResponseDTO.DeletedUserDisplayName,
+                    Avatar = AvatarURL(s3Service, m.User!.AvatarKey),
                     Attachments = m.Attachments.Select(a => new ChatMessageAttachmentResponseDTO
                     {
                         Id = a.Id,
@@ -383,6 +386,10 @@ namespace StarChat.API.Services
                     }).ToList()
                 });
         }
+
+        /// <summary>URL da foto de perfil do autor; null sem foto ou com a conta excluída.</summary>
+        private static PressignedURL? AvatarURL(IFileStorageService storage, string? avatarKey) =>
+            avatarKey == null ? null : storage.GeneratePreSignedURL(avatarKey);
 
         public async Task<ChatMessage?> GetMessageById(long? id, CancellationToken cancellationToken, long conversationId = ConversationDTO.GeneralId)
         {

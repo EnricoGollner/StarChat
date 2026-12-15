@@ -5,7 +5,8 @@ namespace StarChat.Core.Data.DTOs.Chat;
 
 public enum ConversationKind { Public, Restricted, Direct }
 
-public sealed record ConversationUserDTO(string Id, string DisplayName);
+/// <param name="Avatar">Foto de perfil, ou null quando o usuário usa as iniciais.</param>
+public sealed record ConversationUserDTO(string Id, string DisplayName, StarChat.Core.Entities.PressignedURL? Avatar = null);
 public sealed record ConversationDTO(long Id, string Name, ConversationKind Kind, bool CanPin, bool CanManageMembers,
     long LastReadMessageId, int UnreadCount, int MentionCount, long? FirstUnreadMessageId, long? FirstMentionMessageId,
     bool CanManageRoom = false, bool CanLeave = false, bool Blocked = false, bool BlockedByMe = false, string? Description = null)

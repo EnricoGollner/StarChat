@@ -156,6 +156,25 @@ namespace StarChat.Tests.Services
         }
 
         [Fact]
+        public async Task RunOnceAsync_preserva_a_foto_de_perfil_referenciada()
+        {
+            using (var scope = _provider.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<AppDBContext>();
+                db.Users.Single(u => u.Id == "u1").AvatarKey = "chat/avatar";
+                db.SaveChanges();
+            }
+            StorageLists(
+                new StoredFile("chat/avatar", Ago(TimeSpan.FromDays(2))),
+                new StoredFile("chat/avatar-antigo", Ago(TimeSpan.FromDays(2))));
+
+            await _service.RunOnceAsync(default);
+
+            await _storage.DidNotReceive().DeleteFileAsync("chat/avatar", Arg.Any<CancellationToken>());
+            await _storage.Received(1).DeleteFileAsync("chat/avatar-antigo", Arg.Any<CancellationToken>());
+        }
+
+        [Fact]
         public async Task RunOnceAsync_remove_orfaos_e_refresh_tokens_expirados()
         {
             SeedAttachment("chat/referenciado");

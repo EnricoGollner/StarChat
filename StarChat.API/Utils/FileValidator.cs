@@ -113,6 +113,39 @@ namespace StarChat.API.Utils
                 : "Não foi possível ler a figurinha.";
         }
 
+        /// <summary>Valida a foto de perfil já lida em memória: JPEG ou PNG, até <see cref="AttachmentRules.MaxAvatarSizeBytes"/> e decodificável.</summary>
+        /// <returns>Mensagem de erro, ou null quando a imagem é válida.</returns>
+        public static string? ValidateAvatar(string fileName, string contentType, byte[] content)
+        {
+            if (content.Length == 0 || content.Length > AttachmentRules.MaxAvatarSizeBytes)
+                return $"A foto precisa ter entre 1 byte e {AttachmentRules.MaxAvatarSizeBytes / (1024 * 1024)} MB.";
+
+            SKEncodedImageFormat? expectedFormat = (Path.GetExtension(fileName).ToLowerInvariant(), contentType.ToLowerInvariant()) switch
+            {
+                (".jpg" or ".jpeg" or ".jfif", "image/jpeg" or "image/jpg" or "image/pjpeg") => SKEncodedImageFormat.Jpeg,
+                (".png", "image/png") => SKEncodedImageFormat.Png,
+                _ => null
+            };
+
+            if (expectedFormat == null)
+                return "Envie a foto em JPEG ou PNG.";
+
+            using SKData encoded = SKData.CreateCopy(content);
+            using SKCodec? codec = SKCodec.Create(encoded);
+            if (codec == null || codec.EncodedFormat != expectedFormat)
+                return "O conteúdo não corresponde ao formato da foto.";
+
+            SKImageInfo info = codec.Info;
+            if (info.Width <= 0 || info.Height <= 0)
+                return "Não foi possível ler a foto.";
+            // Evita que uma imagem pequena em bytes, mas enorme em pixels, esgote a memória ao ser decodificada.
+            if (info.Width > AttachmentRules.MaxAvatarSourceDimension || info.Height > AttachmentRules.MaxAvatarSourceDimension)
+                return $"A foto pode ter até {AttachmentRules.MaxAvatarSourceDimension} pixels de largura e altura.";
+
+            using var bitmap = new SKBitmap(info);
+            return codec.GetPixels(info, bitmap.GetPixels()) == SKCodecResult.Success ? null : "Não foi possível ler a foto.";
+        }
+
         private static async Task<string?> ValidateSourceCodeAsync(string fileName, Stream stream, CancellationToken cancellationToken)
         {
             string invalidText = $"'{fileName}': o código-fonte deve ser um arquivo de texto UTF-8.";

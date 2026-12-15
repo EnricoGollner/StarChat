@@ -143,14 +143,14 @@ namespace StarChat.API.Controllers
         /// <summary>Dados atuais do usuário autenticado, lidos do banco (o nome no token pode estar desatualizado).</summary>
         [HttpGet("me")]
         [Authorize]
-        public async Task<IActionResult> Me()
+        public async Task<IActionResult> Me([FromServices] IAvatarService avatars)
         {
             string? id = User.FindFirstValue(ClaimTypes.NameIdentifier);
             ApplicationUser? user = string.IsNullOrEmpty(id) ? null : await _authentication.GetUser(id);
             if (user == null)
                 return Unauthorized();
 
-            return Ok(new APIResponse<UserDTO> { Message = "Sucesso", Data = new UserDTO { Id = user.Id, UserName = user.UserName!, DisplayName = user.DisplayName } });
+            return Ok(new APIResponse<UserDTO> { Message = "Sucesso", Data = new UserDTO { Id = user.Id, UserName = user.UserName!, DisplayName = user.DisplayName, Avatar = avatars.ToURL(user.AvatarKey) } });
         }
 
         /// <summary>Troca o nome de usuário (login) e o nome de exibição do usuário autenticado e devolve um token novo já com os nomes atualizados.</summary>

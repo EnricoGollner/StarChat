@@ -402,5 +402,27 @@ namespace StarChat.Tests.Services
             Assert.False((await service.DeleteUser(admin, "nao-existe")).Success);
             Assert.False((await service.UpdateUser(admin, "nao-existe", "x", "x")).Success);
         }
+
+        [Fact]
+        public async Task RemoveAvatar_administrador_remove_a_foto_de_usuario_comum_mas_nao_a_do_principal()
+        {
+            string master = await CreateUser("mestre");
+            string admin = await CreateUser("adm");
+            string user = await CreateUser("comum");
+            var avatars = Substitute.For<IAvatarService>();
+            avatars.RemoveAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(Result.Ok());
+
+            using var scope = _provider.CreateScope();
+            await MakeMaster(scope, master);
+            var service = new UserAdminService(scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>(),
+                scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>(), avatars: avatars);
+            Assert.True((await service.PromoteToAdmin(admin)).Success);
+
+            Assert.True((await service.RemoveAvatar(admin, user)).Success);
+            Assert.False((await service.RemoveAvatar(admin, master)).Success);
+
+            await avatars.Received(1).RemoveAsync(user, Arg.Any<CancellationToken>());
+            await avatars.DidNotReceive().RemoveAsync(master, Arg.Any<CancellationToken>());
+        }
     }
 }

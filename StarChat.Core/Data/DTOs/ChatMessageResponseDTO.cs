@@ -20,5 +20,8 @@
         public List<ChatMessageAttachmentResponseDTO> Attachments { get; set; } = [];
         public string? UserId { get; set; }
         public string DisplayName { get; set; } = string.Empty;
+
+        /// <summary>Foto de perfil do autor, ou null quando ele usa as iniciais ou a conta foi excluída.</summary>
+        public Entities.PressignedURL? Avatar { get; set; }
     }
 }

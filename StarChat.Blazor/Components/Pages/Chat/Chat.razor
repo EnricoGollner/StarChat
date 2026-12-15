@@ -49,8 +49,10 @@ else if (_roleBanner == RoleBanner.Demoted)
 
 <MudContainer Class="d-flex flex-column justify-center py-3" Style="min-height: 100vh" MaxWidth="MaxWidth.ExtraLarge">
     <MudContainer Class="d-flex flex-wrap align-center gap-2 mb-4 anim-fade-down">
-        <MudImage Src="images/star_chat_logo_icon.png" Height="50" Alt="StarChat" Class="anim-float" />
-        <MudText Typo="Typo.h6" Class="pa-3 border-bottom">StarChat</MudText>
+        <div class="chat-brand">
+            <MudImage Src="images/star_chat_logo_icon.png" Height="50" Alt="" />
+            <MudText Typo="Typo.h6" Class="py-3 border-bottom">StarChat</MudText>
+        </div>
         <MudSpacer />
         <MudButton Variant="Variant.Outlined" Size="Size.Small" StartIcon="@Icons.Material.Filled.Search"
                    OnClick="ShowHistorySearchAsync" Disabled="@(!_historyReady || _openingMessage)">Buscar</MudButton>
@@ -122,7 +124,19 @@ else if (_roleBanner == RoleBanner.Demoted)
         </MudItem>
         <MudItem xs="12" md="6">
             <div class="conversation-toolbar">
-                <MudText Typo="Typo.h6" Class="conversation-heading">@(ActiveConversation?.Name ?? "Geral")</MudText>
+                <MudText Typo="Typo.h6" Class="conversation-heading">
+                    @(ActiveConversation?.Name ?? "Geral")
+                    @if (ActiveConversation?.Description != null)
+                    {
+                        <MudTooltip Text="@(DescriptionVisible ? "Ocultar informações da sala" : "Ver informações da sala")">
+                            <MudIconButton Icon="@Icons.Material.Outlined.Info" Size="Size.Small" Class="conversation-info-button"
+                                           Color="@(DescriptionVisible ? Color.Primary : Color.Default)"
+                                           aria-expanded="@(DescriptionVisible ? "true" : "false")" aria-controls="conversation-description"
+                                           AriaLabel="@(DescriptionVisible ? "Ocultar informações da sala" : "Ver informações da sala")"
+                                           OnClick="ToggleDescription" />
+                        </MudTooltip>
+                    }
+                </MudText>
                 <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.PushPin" Disabled="@(_switchingConversation || !IsConnected)"
                            OnClick="() => ShowConversationContentAsync(true)">Fixadas</MudButton>
                 <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.PermMedia" Disabled="@(_switchingConversation || !IsConnected)"
@@ -167,9 +181,12 @@ else if (_roleBanner == RoleBanner.Demoted)
                     <MudButton Size="Size.Small" Disabled="@_openingMessage" OnClick="() => OpenUnreadAsync(firstMention, true)">Ir para menção</MudButton>
                 }
             </div>
-            @if (ActiveConversation?.Description is { } description)
+            @if (DescriptionVisible && ActiveConversation?.Description is { } description)
             {
-                <MudText Typo="Typo.body2" Class="conversation-description">@description</MudText>
+                <section class="conversation-description anim-fade-down" id="conversation-description" aria-label="Informações da sala">
+                    <span class="conversation-description-label">Sobre a sala</span>
+                    <p>@description</p>
+                </section>
             }
             @if (ActiveConversation is { Blocked: true } blocked)
             {

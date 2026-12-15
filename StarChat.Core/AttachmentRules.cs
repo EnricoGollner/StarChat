@@ -9,6 +9,15 @@ namespace StarChat.Core
         public const int MaxStickerDimension = 512;
         public const int MaxUserStickers = 100;
         public const int MaxStickerNameLength = 100;
+
+        /// <summary>Tamanho máximo do arquivo enviado como foto de perfil.</summary>
+        public const int MaxAvatarSizeBytes = 5 * 1024 * 1024;
+
+        /// <summary>Lado, em pixels, da foto de perfil quadrada gravada no storage.</summary>
+        public const int AvatarSize = 256;
+
+        /// <summary>Largura e altura máximas da imagem original enviada como foto de perfil.</summary>
+        public const int MaxAvatarSourceDimension = 8000;
         public const string SourceCodeContentType = "text/plain";
 
         private static readonly Dictionary<string, string[]> MimeTypesByExtension = new(StringComparer.OrdinalIgnoreCase)

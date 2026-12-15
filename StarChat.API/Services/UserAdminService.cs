@@ -14,16 +14,18 @@ namespace StarChat.API.Services
         private readonly UserManager<ApplicationUser> _userManager;
         private readonly RoleManager<IdentityRole> _roleManager;
         private readonly ConversationService? _conversations;
+        private readonly IAvatarService? _avatars;
 
         /// <summary>Data de fim do bloqueio usada para banir (na prática, para sempre); o bloqueio temporário por senha errada dura minutos.</summary>
         public static readonly DateTimeOffset BanEnd = new(9000, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
         public UserAdminService(UserManager<ApplicationUser> userManager, RoleManager<IdentityRole> roleManager,
-            ConversationService? conversations = null)
+            ConversationService? conversations = null, IAvatarService? avatars = null)
         {
             _userManager = userManager;
             _roleManager = roleManager;
             _conversations = conversations;
+            _avatars = avatars;
         }
 
         /// <summary>Indica se o bloqueio da conta é um banimento (e não o bloqueio temporário por tentativas de login).</summary>
@@ -36,7 +38,7 @@ namespace StarChat.API.Services
 
             List<ApplicationUser> users = await _userManager.Users.OrderBy(u => u.UserName).ToListAsync(cancellationToken);
 
-            return [.. users.Select(u => new UserSummaryDTO { Id = u.Id, UserName = u.UserName ?? string.Empty, DisplayName = u.DisplayName, IsAdmin = adminIds.Contains(u.Id), IsMaster = masterIds.Contains(u.Id), IsBanned = IsBanned(u) })];
+            return [.. users.Select(u => new UserSummaryDTO { Id = u.Id, UserName = u.UserName ?? string.Empty, DisplayName = u.DisplayName, IsAdmin = adminIds.Contains(u.Id), IsMaster = masterIds.Contains(u.Id), IsBanned = IsBanned(u), Avatar = _avatars?.ToURL(u.AvatarKey) })];
         }
 
         public async Task<UserSummaryDTO?> GetUser(string userId)
@@ -46,7 +48,7 @@ namespace StarChat.API.Services
                 return null;
 
             IList<string> roles = await _userManager.GetRolesAsync(user);
-            return new UserSummaryDTO { Id = user.Id, UserName = user.UserName ?? string.Empty, DisplayName = user.DisplayName, IsAdmin = roles.Contains(AppRoles.Admin), IsMaster = roles.Contains(AppRoles.MasterAdmin), IsBanned = IsBanned(user) };
+            return new UserSummaryDTO { Id = user.Id, UserName = user.UserName ?? string.Empty, DisplayName = user.DisplayName, IsAdmin = roles.Contains(AppRoles.Admin), IsMaster = roles.Contains(AppRoles.MasterAdmin), IsBanned = IsBanned(user), Avatar = _avatars?.ToURL(user.AvatarKey) };
         }
 
         public async Task<Result> PromoteToAdmin(string userId)
@@ -146,6 +148,15 @@ namespace StarChat.API.Services
                 await _conversations.HandOverRooms(user!.Id, cancellationToken);
             IdentityResult result = await _userManager.DeleteAsync(user!);
             return result.Succeeded ? Result.Ok() : Result.Fail(result.Errors.Select(e => e.Description));
+        }
+
+        public async Task<Result> RemoveAvatar(string actorId, string userId, CancellationToken cancellationToken = default)
+        {
+            (ApplicationUser? user, Result? denied) = await FindTarget(actorId, userId, allowSelf: true);
+            if (denied != null)
+                return denied;
+
+            return _avatars == null ? Result.Fail("Fotos de perfil indisponíveis.") : await _avatars.RemoveAsync(user!.Id, cancellationToken);
         }
 
         /// <summary>

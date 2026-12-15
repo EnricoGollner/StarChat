@@ -5,7 +5,7 @@ using StarChat.API.Services.Interfaces;
 namespace StarChat.API.Services
 {
     /// <summary>
-    /// Rotina periódica de manutenção: remove do storage os anexos órfãos (sem registro no banco) e exclui os refresh tokens expirados.
+    /// Rotina periódica de manutenção: remove do storage os anexos, figurinhas e fotos de perfil órfãos (sem registro no banco) e exclui os refresh tokens expirados.
     /// Cada ciclo roda num escopo de DI novo; falhas são apenas registradas e o próximo ciclo tenta de novo.
     /// </summary>
     public class MaintenanceService(
@@ -69,12 +69,13 @@ namespace StarChat.API.Services
 
             try
             {
-                // Chaves lidas antes da listagem: um anexo ou figurinha gravado depois disso tem objeto recente, protegido pela margem de idade.
+                // Chaves lidas antes da listagem: um anexo, figurinha ou foto de perfil gravado depois disso tem objeto recente, protegido pela margem de idade.
                 var db = services.GetRequiredService<AppDBContext>();
                 var referencedKeys = (await db.ChatAttachments
                     .AsNoTracking()
                     .Select(a => a.StorageKey)
                     .Concat(db.UserStickers.AsNoTracking().Select(s => s.StorageKey))
+                    .Concat(db.Users.AsNoTracking().Where(u => u.AvatarKey != null).Select(u => u.AvatarKey!))
                     .ToListAsync(cancellationToken))
                     .ToHashSet();
 

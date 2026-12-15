@@ -83,6 +83,11 @@ namespace StarChat.API.Controllers
         public async Task<IActionResult> Delete(string id, CancellationToken cancellationToken) =>
             ToResponse(await userAdmin.DeleteUser(CurrentUserId, id, cancellationToken), "Erro ao excluir usuário", "Usuário excluído");
 
+        /// <summary>Remove a foto de perfil do usuário (moderação).</summary>
+        [HttpDelete("{id}/avatar")]
+        public async Task<IActionResult> RemoveAvatar(string id, CancellationToken cancellationToken) =>
+            ToResponse(await userAdmin.RemoveAvatar(CurrentUserId, id, cancellationToken), "Erro ao remover a foto", "Foto removida");
+
         /// <summary>Altera diretamente a senha de um usuário e invalida as sessões ativas dele. Restrito ao administrador principal.</summary>
         [HttpPut("{id}/password")]
         [Authorize(Roles = AppRoles.MasterAdmin)]

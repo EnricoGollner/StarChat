@@ -34,5 +34,8 @@ namespace StarChat.API.Services.Interfaces
 
         /// <summary>Exclui o usuário e todas as mensagens e anexos dele. Não vale para si mesmo nem para o principal.</summary>
         Task<Result> DeleteUser(string actorId, string userId, CancellationToken cancellationToken = default);
+
+        /// <summary>Remove a foto de perfil de outro usuário (moderação), seguindo as mesmas regras de hierarquia da edição.</summary>
+        Task<Result> RemoveAvatar(string actorId, string userId, CancellationToken cancellationToken = default);
     }
 }

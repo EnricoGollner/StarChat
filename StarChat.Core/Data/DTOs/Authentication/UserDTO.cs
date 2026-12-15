@@ -11,5 +11,8 @@
         public DateTime Expiration { get; set; }
         /// <summary>Indica se o usuário é administrador (usado para destacá-lo na lista de conectados).</summary>
         public bool IsAdmin { get; set; }
+
+        /// <summary>Foto de perfil, ou null quando o usuário usa as iniciais.</summary>
+        public StarChat.Core.Entities.PressignedURL? Avatar { get; set; }
     }
 }
