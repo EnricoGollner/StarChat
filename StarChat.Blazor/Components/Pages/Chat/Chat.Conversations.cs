@@ -24,6 +24,8 @@ public partial class Chat
     private bool _tabVisible;
     private DotNetObjectReference<Chat>? _visibilityRef;
     private long _readInFlight;
+    /// <summary>Sala que este usuário acabou de deixar ou excluir; a troca para a Geral não mostra o aviso de acesso perdido.</summary>
+    private long _leftConversationId;
     private readonly Dictionary<long, long> _lastRead = [];
 
     private sealed record ConversationDraft(string Text, List<UploadAttachment> Files, ChatMessage? ReplyTo);
@@ -119,7 +121,9 @@ public partial class Chat
         {
             _conversationDrafts.Remove(previous);
             _lastRead.Remove(previous);
-            Snackbar.Add("Você perdeu o acesso à conversa.", Severity.Info);
+            // Quem saiu ou excluiu a sala já recebe o próprio aviso.
+            if (previous != _leftConversationId)
+                Snackbar.Add("A conversa não está mais disponível para você.", Severity.Info);
         }
         else
             _conversationDrafts[previous] = new(messageInput, selectedFiles, _replyTarget);
@@ -288,6 +292,47 @@ public partial class Chat
         var result = await ChatService.SetPinAsync(message.ConversationId, message.Id, message.PinnedAt == null);
         if (!result.Success)
             Snackbar.Add(result.Errors[0], Severity.Error);
+    }
+
+    private async Task RenameRoomAsync(ConversationDTO room)
+    {
+        var dialog = await DialogService.ShowAsync<RenameRoomDialog>("Renomear sala", new DialogParameters
+        {
+            [nameof(RenameRoomDialog.ConversationId)] = room.Id,
+            [nameof(RenameRoomDialog.CurrentName)] = room.Name
+        }, new DialogOptions { CloseOnEscapeKey = true, CloseButton = true, FullWidth = true, MaxWidth = MaxWidth.ExtraSmall });
+
+        if (await TrackConversationDialogAsync(dialog) is { Canceled: false })
+            Snackbar.Add("Sala renomeada.", Severity.Success);
+    }
+
+    private Task LeaveRoomAsync(ConversationDTO room) => RemoveRoomAsync(room,
+        "Sair da sala", $"Você deixará de ver as mensagens de \"{room.Name}\" até o dono da sala adicionar você de novo. Deseja continuar?",
+        "Sair", ChatService.LeaveRoomAsync, $"Você saiu da sala \"{room.Name}\".");
+
+    private Task DeleteRoomAsync(ConversationDTO room) => RemoveRoomAsync(room,
+        "Excluir sala", $"A sala \"{room.Name}\" será excluída com todas as mensagens e anexos, para todos os participantes. Esta ação não pode ser desfeita. Deseja continuar?",
+        "Excluir", ChatService.DeleteRoomAsync, $"Sala \"{room.Name}\" excluída.");
+
+    private async Task RemoveRoomAsync(ConversationDTO room, string title, string message, string yesText,
+        Func<long, Task<StarChat.Core.Result>> remove, string done)
+    {
+        if (await DialogService.ShowMessageBox(title, message, yesText: yesText, cancelText: "Cancelar") != true)
+            return;
+
+        _leftConversationId = room.Id;
+        var result = await remove(room.Id);
+        if (!result.Success)
+        {
+            _leftConversationId = 0;
+            Snackbar.Add(result.Errors[0], Severity.Error);
+            return;
+        }
+
+        Snackbar.Add(done, Severity.Success);
+        // O aviso do barramento já relê a lista e volta para a Geral; isto cobre uma releitura que tenha falhado.
+        if (_activeConversationId == room.Id)
+            await SwitchConversationAsync(ConversationDTO.GeneralId, accessRevoked: true);
     }
 
     private async Task OpenUnreadAsync(long id, bool mention)

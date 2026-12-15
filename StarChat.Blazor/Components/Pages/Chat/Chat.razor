@@ -117,6 +117,24 @@ else if (_roleBanner == RoleBanner.Demoted)
                     <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.People" Disabled="@_switchingConversation"
                                OnClick="() => ShowConversationPickerAsync(ConversationPickerDialog.Purpose.Members)">Participantes</MudButton>
                 }
+                @if (ActiveConversation is { } room && (room.CanManageRoom || room.CanLeave))
+                {
+                    <MudMenu Icon="@Icons.Material.Filled.MoreVert" Size="Size.Small" Dense="true" AriaLabel="Opções da sala"
+                             AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight" Disabled="@(_switchingConversation || !IsConnected)">
+                        @if (room.CanManageRoom)
+                        {
+                            <MudMenuItem Icon="@Icons.Material.Filled.Edit" OnClick="() => RenameRoomAsync(room)">Renomear sala</MudMenuItem>
+                        }
+                        @if (room.CanLeave)
+                        {
+                            <MudMenuItem Icon="@Icons.Material.Filled.Logout" OnClick="() => LeaveRoomAsync(room)">Sair da sala</MudMenuItem>
+                        }
+                        @if (room.CanManageRoom)
+                        {
+                            <MudMenuItem Icon="@Icons.Material.Filled.Delete" IconColor="Color.Error" OnClick="() => DeleteRoomAsync(room)">Excluir sala</MudMenuItem>
+                        }
+                    </MudMenu>
+                }
                 @if (_firstUnread is { } firstUnread && _historicalMessages == null)
                 {
                     <MudButton Size="Size.Small" Disabled="@_openingMessage" OnClick="() => OpenUnreadAsync(firstUnread, false)">Ir para não lidas</MudButton>

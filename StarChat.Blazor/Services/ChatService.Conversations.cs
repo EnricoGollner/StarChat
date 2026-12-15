@@ -96,7 +96,28 @@ public partial class ChatService
     private async Task<Result<T>> GetConversationDataAsync<T>(string url, string fallback) =>
         await RequestChatDataAsync<T>(HttpMethod.Get, url, await GetValidTokenAsync(), fallback);
 
-    private async Task<Result> PutConversationAsync<T>(string url, T request, string fallback)
+    public Task<Result> RenameRoomAsync(long id, string name) =>
+        ChangeRoomAsync(id, HttpMethod.Put, $"conversations/{id}/name", new RenameRoomDTO(name), "Não foi possível renomear a sala.");
+
+    public Task<Result> LeaveRoomAsync(long id) =>
+        ChangeRoomAsync<object?>(id, HttpMethod.Delete, $"conversations/{id}/membership", null, "Não foi possível sair da sala.");
+
+    public Task<Result> DeleteRoomAsync(long id) =>
+        ChangeRoomAsync<object?>(id, HttpMethod.Delete, $"conversations/{id}", null, "Não foi possível excluir a sala.");
+
+    /// <summary>Altera a sala na API e, se deu certo, avisa os circuitos para relerem a lista (quem perdeu o acesso sai da sala).</summary>
+    private async Task<Result> ChangeRoomAsync<T>(long id, HttpMethod method, string url, T request, string fallback)
+    {
+        var result = await SendConversationAsync(method, url, request, fallback);
+        if (result.Success)
+            _eventBus.PublishConversationChanged(id, false);
+        return result;
+    }
+
+    private Task<Result> PutConversationAsync<T>(string url, T request, string fallback) =>
+        SendConversationAsync(HttpMethod.Put, url, request, fallback);
+
+    private async Task<Result> SendConversationAsync<T>(HttpMethod method, string url, T request, string fallback)
     {
         try
         {
@@ -104,8 +125,8 @@ public partial class ChatService
             if (token == null)
                 return Result.Fail("Usuário não autenticado.");
 
-            using var content = JsonContent.Create(request);
-            using var response = await _httpClient.SendAuthorizedAsync(HttpMethod.Put, url, token, content);
+            using var content = request is null ? null : JsonContent.Create(request);
+            using var response = await _httpClient.SendAuthorizedAsync(method, url, token, content);
             return response.IsSuccessStatusCode ? Result.Ok() : Result.Fail(await ReadErrorOrDefaultAsync(response, fallback));
         }
         catch (Exception)

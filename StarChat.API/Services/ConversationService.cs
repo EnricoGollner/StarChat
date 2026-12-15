@@ -3,6 +3,7 @@ using StarChat.API.Data;
 using StarChat.API.Data.Entities.Chat;
 using StarChat.Core.Data.DTOs.Chat;
 using StarChat.Data;
+using System.Linq.Expressions;
 
 namespace StarChat.API.Services;
 
@@ -19,6 +20,11 @@ public sealed class ConversationService(AppDBContext context)
 
     public static bool CanPin(ConversationKind kind, string? ownerId, string userId, bool admin) =>
         kind == ConversationKind.Direct || ownerId == userId || admin;
+
+    /// <summary>Salas que o usuário pode renomear ou excluir: as próprias ou, para administradores, as que ele enxerga. Nunca a Geral nem conversas diretas.</summary>
+    public static Expression<Func<ChatConversation, bool>> ManagedBy(string userId, bool admin) => c =>
+        c.Id != ConversationDTO.GeneralId && c.Kind != ConversationKind.Direct &&
+        (c.OwnerId == userId || (admin && (c.Kind == ConversationKind.Public || c.Members.Any(m => m.UserId == userId))));
 
     public async Task<List<ConversationDTO>> List(string userId, bool admin, CancellationToken cancellationToken)
     {
@@ -40,7 +46,9 @@ public sealed class ConversationService(AppDBContext context)
             .ThenBy(c => c.DirectName ?? c.Name).Select(c => new ConversationDTO(c.Id,
                 c.Kind == ConversationKind.Direct ? c.DirectName ?? "Usuário excluído" : c.Name,
                 c.Kind, CanPin(c.Kind, c.OwnerId, userId, admin), c.Kind == ConversationKind.Restricted && c.OwnerId == userId,
-                c.ReadId, c.Unread, c.Mentions, c.FirstUnread, c.FirstMention)).ToList();
+                c.ReadId, c.Unread, c.Mentions, c.FirstUnread, c.FirstMention,
+                c.Id != ConversationDTO.GeneralId && c.Kind != ConversationKind.Direct && (c.OwnerId == userId || admin),
+                c.Kind == ConversationKind.Restricted && c.OwnerId != userId)).ToList();
     }
 
     public async Task<List<ConversationUserDTO>> Directory(string userId, long? conversationId, CancellationToken cancellationToken)
@@ -143,6 +151,22 @@ public sealed class ConversationService(AppDBContext context)
 
         return true;
     }
+
+    public async Task<bool> RenameRoom(long id, string userId, bool admin, string name, CancellationToken cancellationToken)
+    {
+        name = name.Trim();
+        if (name.Length is 0 or > 80)
+            return false;
+
+        return await context.ChatConversations.Where(c => c.Id == id).Where(ManagedBy(userId, admin))
+            .ExecuteUpdateAsync(setters => setters.SetProperty(c => c.Name, name), cancellationToken) > 0;
+    }
+
+    /// <summary>Tira o usuário de uma sala restrita. O dono não sai: ele exclui a sala.</summary>
+    public async Task<bool> LeaveRoom(long id, string userId, CancellationToken cancellationToken) =>
+        await context.ChatConversationMembers.Where(m => m.ConversationId == id && m.UserId == userId &&
+            context.ChatConversations.Any(c => c.Id == id && c.Kind == ConversationKind.Restricted && c.OwnerId != userId))
+            .ExecuteDeleteAsync(cancellationToken) > 0;
 
     public async Task<bool> MarkRead(long id, string userId, long messageId, CancellationToken cancellationToken)
     {

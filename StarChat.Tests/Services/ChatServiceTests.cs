@@ -751,5 +751,73 @@ namespace StarChat.Tests.Services
             Assert.False(result.Success);
             await _storage.Received(1).DeleteFileAsync("chat/sticker-copia.png", CancellationToken.None);
         }
+
+        [Fact]
+        public async Task Membro_sai_da_sala_restrita_e_o_dono_nao_sai()
+        {
+            _context.Users.Add(new ApplicationUser { Id = "u2", DisplayName = "Bia" });
+            await _context.SaveChangesAsync();
+            var conversations = new ConversationService(_context);
+            long room = (await conversations.CreateRoom("u1", new("Equipe", true, ["u2"]), default))!.Value;
+            long open = (await conversations.CreateRoom("u1", new("Aberta", false, null), default))!.Value;
+
+            Assert.False(await conversations.LeaveRoom(room, "u1", default));
+            Assert.False(await conversations.LeaveRoom(open, "u2", default));
+            Assert.False(await conversations.LeaveRoom(ConversationDTO.GeneralId, "u2", default));
+            var member = (await conversations.List("u2", false, default)).Single(c => c.Id == room);
+            Assert.True(member.CanLeave);
+            Assert.False(member.CanManageRoom);
+
+            Assert.True(await conversations.LeaveRoom(room, "u2", default));
+            Assert.False(await conversations.CanAccess(room, "u2", default));
+            Assert.True(await conversations.CanAccess(room, "u1", default));
+            Assert.False(await conversations.LeaveRoom(room, "u2", default));
+        }
+
+        [Fact]
+        public async Task Renomear_sala_exige_dono_ou_administrador_e_poupa_geral_e_diretas()
+        {
+            _context.Users.Add(new ApplicationUser { Id = "u2", DisplayName = "Bia" });
+            await _context.SaveChangesAsync();
+            var conversations = new ConversationService(_context);
+            long room = (await conversations.CreateRoom("u1", new("Equipe", false, null), default))!.Value;
+            long direct = (await conversations.StartDirect("u1", "u2", default))!.Value;
+
+            Assert.False(await conversations.RenameRoom(room, "u2", false, "Invadida", default));
+            Assert.False(await conversations.RenameRoom(room, "u1", false, "   ", default));
+            Assert.False(await conversations.RenameRoom(ConversationDTO.GeneralId, "u2", true, "Outra", default));
+            Assert.False(await conversations.RenameRoom(direct, "u1", true, "Outra", default));
+            Assert.True(await conversations.RenameRoom(room, "u1", false, "  Projeto  ", default));
+            Assert.True(await conversations.RenameRoom(room, "u2", true, "Projeto X", default));
+
+            var names = (await conversations.List("u1", false, default)).ToDictionary(c => c.Id, c => c.Name);
+            Assert.Equal("Projeto X", names[room]);
+            Assert.Equal("Geral", names[ConversationDTO.GeneralId]);
+        }
+
+        [Fact]
+        public async Task Excluir_sala_apaga_mensagens_anexos_e_participantes()
+        {
+            _context.Users.AddRange(new ApplicationUser { Id = "u2", DisplayName = "Bia" },
+                new ApplicationUser { Id = "u3", DisplayName = "Caio" });
+            await _context.SaveChangesAsync();
+            var conversations = new ConversationService(_context);
+            long room = (await conversations.CreateRoom("u1", new("Equipe", true, ["u2"]), default))!.Value;
+            Assert.True((await _service.SaveMessage("u1", "Plano", [File("sala.txt", "text/plain", [65])], default, conversationId: room)).Success);
+            Assert.True((await _service.SaveMessage("u1", "Na geral", [], default)).Success);
+
+            Assert.False(await _service.DeleteConversation(room, "u2", false, default));
+            Assert.False(await _service.DeleteConversation(room, "u3", true, default));
+            Assert.False(await _service.DeleteConversation(ConversationDTO.GeneralId, "u1", true, default));
+            Assert.True(await _service.DeleteConversation(room, "u1", false, default));
+
+            _context.ChangeTracker.Clear();
+            Assert.False(await _context.ChatConversations.AnyAsync(c => c.Id == room));
+            Assert.False(await _context.ChatConversationMembers.AnyAsync(m => m.ConversationId == room));
+            Assert.False(await _context.ChatMessages.AnyAsync(m => m.ConversationId == room));
+            Assert.Single(await _context.ChatMessages.ToListAsync());
+            await _storage.Received(1).DeleteFileAsync("chat/sala.txt", CancellationToken.None);
+            Assert.DoesNotContain(await conversations.List("u2", false, default), c => c.Id == room);
+        }
     }
 }

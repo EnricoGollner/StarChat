@@ -24,6 +24,39 @@ public partial class ChatService
         return users.Where(user => !UserAdminService.IsBanned(user)).Select(user => new ChatMessageMention { UserId = user.Id }).ToList();
     }
 
+    /// <summary>Exclui a sala com mensagens, participantes e anexos. Só o dono ou um administrador (ver <see cref="ConversationService.ManagedBy"/>).</summary>
+    public async Task<bool> DeleteConversation(long id, string userId, bool admin, CancellationToken cancellationToken)
+    {
+        var room = context.ChatConversations.Where(c => c.Id == id).Where(ConversationService.ManagedBy(userId, admin));
+        if (!await room.AnyAsync(cancellationToken))
+            return false;
+
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        List<string> s3Keys;
+        try
+        {
+            s3Keys = await context.ChatAttachments.AsNoTracking().Where(a => a.ChatMessage.ConversationId == id)
+                .Select(a => a.StorageKey).ToListAsync(cancellationToken);
+
+            // Participantes, mensagens, anexos, reações e menções saem em cascata.
+            if (await room.ExecuteDeleteAsync(cancellationToken) == 0)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                return false;
+            }
+            await transaction.CommitAsync(cancellationToken);
+        }
+        catch
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            throw;
+        }
+
+        // A sala já foi apagada: falhas no storage são só registradas e não desfazem a operação.
+        await DeleteUploadedFiles(s3Keys);
+        return true;
+    }
+
     public Task<List<ChatMessageResponseDTO>> GetPins(long conversationId, long? before, CancellationToken cancellationToken) =>
         ToResponse(context.ChatMessages.AsNoTracking().Where(m => m.ConversationId == conversationId && m.PinnedAt != null
             && (before == null || m.Id < before)).OrderByDescending(m => m.Id).Take(25)).ToListAsync(cancellationToken);

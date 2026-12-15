@@ -1,0 +1,64 @@
+@inject StarChat.Blazor.Services.ChatService ChatService
+
+<MudDialog>
+    <DialogContent>
+        <MudTextField T="string" @bind-Value="_name" Label="Nome da sala" Immediate="true" Counter="80" MaxLength="80"
+                      Disabled="_saving" AutoFocus="true" OnKeyDown="OnKeyDownAsync" />
+        @if (_error != null)
+        {
+            <MudAlert Severity="Severity.Error" Class="mt-3">@_error</MudAlert>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton Disabled="_saving" OnClick="Cancel">Cancelar</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="@(!CanSave)">Salvar</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance Dialog { get; set; } = null!;
+
+    [Parameter]
+    public long ConversationId { get; set; }
+
+    [Parameter]
+    public string CurrentName { get; set; } = string.Empty;
+
+    private string _name = string.Empty;
+    private string? _error;
+    private bool _saving;
+
+    private bool CanSave => !_saving && !string.IsNullOrWhiteSpace(_name) && _name.Trim() != CurrentName;
+
+    protected override void OnInitialized() => _name = CurrentName;
+
+    private void Cancel() => Dialog.Cancel();
+
+    private async Task OnKeyDownAsync(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+            await SaveAsync();
+    }
+
+    private async Task SaveAsync()
+    {
+        if (!CanSave)
+            return;
+
+        _saving = true;
+        _error = null;
+        try
+        {
+            var result = await ChatService.RenameRoomAsync(ConversationId, _name.Trim());
+            if (result.Success)
+                Dialog.Close(DialogResult.Ok(true));
+            else
+                _error = result.Errors[0];
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+}

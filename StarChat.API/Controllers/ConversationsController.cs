@@ -53,6 +53,22 @@ public sealed class ConversationsController(ConversationService conversations, I
     public async Task<IActionResult> SetMember(long id, UpdateRoomMemberDTO request, CancellationToken cancellationToken) =>
         await conversations.ModifyMember(id, UserId, request, cancellationToken) ? NoContent() : NotFound();
 
+    [HttpPut("{id:long:min(1)}/name")]
+    public async Task<IActionResult> RenameRoom(long id, RenameRoomDTO request, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(request.Name))
+            return BadRequest(APIResponse<object>.Fail("Informe o nome da sala."));
+        return await conversations.RenameRoom(id, UserId, IsAdmin, request.Name, cancellationToken) ? NoContent() : NotFound();
+    }
+
+    [HttpDelete("{id:long:min(1)}/membership")]
+    public async Task<IActionResult> LeaveRoom(long id, CancellationToken cancellationToken) =>
+        await conversations.LeaveRoom(id, UserId, cancellationToken) ? NoContent() : NotFound();
+
+    [HttpDelete("{id:long:min(1)}")]
+    public async Task<IActionResult> DeleteRoom(long id, CancellationToken cancellationToken) =>
+        await chat.DeleteConversation(id, UserId, IsAdmin, cancellationToken) ? NoContent() : NotFound();
+
     [HttpPut("{id:long:min(1)}/read")]
     public async Task<IActionResult> MarkRead(long id, ReadConversationDTO request, CancellationToken cancellationToken) =>
         await conversations.MarkRead(id, UserId, request.MessageId, cancellationToken) ? NoContent() : NotFound();

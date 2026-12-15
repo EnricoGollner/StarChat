@@ -22,6 +22,7 @@ namespace StarChat.API.Services.Interfaces
         Task<Result<PressignedURL>> GetPressignedURL(string fileKey, CancellationToken cancellationToken, long conversationId = ConversationDTO.GeneralId);
         Task DeleteMessage(ChatMessage message, CancellationToken cancellationToken);
         Task DeleteAllMessages(CancellationToken cancellationToken);
+        Task<bool> DeleteConversation(long id, string userId, bool admin, CancellationToken cancellationToken);
         Task<List<ChatMessageResponseDTO>> GetPins(long conversationId, long? before, CancellationToken cancellationToken);
         Task<int> SetPin(long conversationId, long id, string userId, bool admin, bool pinned, CancellationToken cancellationToken);
         Task<ConversationGalleryPageDTO> GetGallery(long conversationId, ConversationGalleryKind kind, long? before, CancellationToken cancellationToken);
