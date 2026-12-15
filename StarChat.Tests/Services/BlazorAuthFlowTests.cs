@@ -263,5 +263,43 @@ namespace StarChat.Tests.Services
             Assert.False(stickers429.Success);
             Assert.Contains("Muitas tentativas", stickers429.Errors[0]);
         }
+
+        [Fact]
+        public async Task ChatService_troca_de_foto_avisa_os_outros_circuitos_sem_refazer_a_busca_no_proprio()
+        {
+            var tokens = new InMemoryTokenProvider { Token = CreateJwt(DateTime.UtcNow.AddMinutes(15)) };
+            var clientInfo = new ClientInfo();
+            var factory = CreateFactory(_ => new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = JsonContent.Create(APIResponse<StarChat.Core.Entities.PressignedURL>.Success(
+                    new() { URL = "https://s3/chat/nova.jpg?sig=1", ExpirationDate = DateTime.UtcNow.AddMinutes(10) }))
+            });
+            var eventBus = new ChatEventBus(NullLogger<ChatEventBus>.Instance);
+
+            ChatService CreateCircuit()
+            {
+                var auth = new AuthService(factory, clientInfo, new APIAuthenticationStateProvider(), tokens);
+                return new ChatService(auth, new UserAdminService(factory, clientInfo, auth), eventBus, factory, clientInfo,
+                    new FakeNavigationManager(), Substitute.For<ISnackbar>());
+            }
+
+            ChatService uploader = CreateCircuit();
+            ChatService viewer = CreateCircuit();
+            await uploader.InitializeAsync();
+            await viewer.InitializeAsync();
+            var old = new StarChat.Core.Entities.PressignedURL { URL = "https://s3/chat/antiga.jpg?sig=0", ExpirationDate = DateTime.UtcNow.AddMinutes(10) };
+            uploader.RememberAvatar("u1", old);
+            viewer.RememberAvatar("u1", old);
+            var viewerChanges = new List<string>();
+            viewer.Avatars.Changed += viewerChanges.Add;
+
+            Result result = await uploader.UploadAvatarAsync("u1", "foto.jfif", "", [0xFF, 0xD8, 0xFF]);
+
+            Assert.True(result.Success);
+            Assert.True(uploader.Avatars.TryGet("u1", out string? own));
+            Assert.Equal("https://s3/chat/nova.jpg?sig=1", own);
+            Assert.Equal(["u1"], viewerChanges);
+            Assert.False(viewer.Avatars.TryGet("u1", out _));
+        }
     }
 }

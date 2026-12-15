@@ -108,6 +108,9 @@ namespace StarChat.Tests.Services
             Assert.Equal(1, unread.MentionCount);
             Assert.Equal(first.Id, unread.FirstUnreadMessageId);
             Assert.Equal(first.Id, unread.FirstMentionMessageId);
+            Assert.Equal("u1", unread.DirectUserId);
+            Assert.Equal("u2", Assert.Single(await conversations.List("u1", false, default), c => c.Id == id).DirectUserId);
+            Assert.Null(Assert.Single(await conversations.List("u2", false, default), c => c.Id == ConversationDTO.GeneralId).DirectUserId);
             Assert.DoesNotContain(await conversations.List("u3", true, default), c => c.Id == id);
 
             Assert.True(await conversations.MarkRead(id, "u2", second.Id, default));

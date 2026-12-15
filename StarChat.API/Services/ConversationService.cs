@@ -40,6 +40,7 @@ public sealed class ConversationService(AppDBContext context, IAvatarService? av
             select new
             {
                 conversation.Id, conversation.Name, conversation.Description, conversation.Kind, conversation.OwnerId, ReadId = readId,
+                OtherId = otherId,
                 DirectName = conversation.Members.Where(m => m.UserId != userId).Select(m => m.User.DisplayName).FirstOrDefault(),
                 Unread = unread.Count(), Mentions = mentions.Count(),
                 FirstUnread = unread.Min(m => (long?)m.Id), FirstMention = mentions.Min(m => (long?)m.Id),
@@ -54,7 +55,8 @@ public sealed class ConversationService(AppDBContext context, IAvatarService? av
                 c.ReadId, c.Unread, c.Mentions, c.FirstUnread, c.FirstMention,
                 c.Id != ConversationDTO.GeneralId && c.Kind != ConversationKind.Direct && (c.OwnerId == userId || admin),
                 c.Kind == ConversationKind.Restricted && c.OwnerId != userId,
-                c.BlockedByMe || c.BlockedMe, c.BlockedByMe, c.Kind == ConversationKind.Direct ? null : c.Description)).ToList();
+                c.BlockedByMe || c.BlockedMe, c.BlockedByMe, c.Kind == ConversationKind.Direct ? null : c.Description,
+                c.Kind == ConversationKind.Direct ? c.OtherId : null)).ToList();
     }
 
     public async Task<List<ConversationUserDTO>> Directory(string userId, long? conversationId, CancellationToken cancellationToken)

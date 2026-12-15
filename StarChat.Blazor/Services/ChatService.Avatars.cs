@@ -41,6 +41,7 @@ public partial class ChatService
                 return Result.Fail("Resposta inválida vinda do servidor.");
 
             RememberAvatar(userId, body.Data);
+            PublishAvatarChanged(userId);
             return Result.Ok();
         }
         catch (Exception)
@@ -64,12 +65,45 @@ public partial class ChatService
                 return Result.Fail(await ReadErrorOrDefaultAsync(response, fallback));
 
             Avatars.Set(userId, null);
+            PublishAvatarChanged(userId);
             return Result.Ok();
         }
         catch (Exception)
         {
             return Result.Fail(fallback);
         }
+    }
+
+    /// <summary>Avisa os demais circuitos de que a foto do usuário mudou (por exemplo, removida por um administrador).</summary>
+    public void NotifyAvatarChanged(string userId) => _eventBus.PublishAvatarChanged(userId);
+
+    /// <summary>
+    /// Usuário cuja troca de foto este circuito está publicando. O barramento chama os assinantes na thread de quem publica,
+    /// então o próprio circuito recebe o aviso durante a publicação e o ignora: ele já guardou o endereço novo.
+    /// </summary>
+    private string? _avatarPublishing;
+
+    private void PublishAvatarChanged(string userId)
+    {
+        _avatarPublishing = userId;
+        try
+        {
+            _eventBus.PublishAvatarChanged(userId);
+        }
+        finally
+        {
+            _avatarPublishing = null;
+        }
+    }
+
+    /// <summary>
+    /// Outro circuito alterou a foto do usuário: o endereço guardado é descartado e quem a exibe busca a versão atual.
+    /// O circuito que fez a alteração já tem o endereço novo e não precisa buscar de novo.
+    /// </summary>
+    private void HandleAvatarChanged(string userId)
+    {
+        if (_avatarPublishing != userId)
+            Avatars.Refresh(userId);
     }
 
     /// <summary>

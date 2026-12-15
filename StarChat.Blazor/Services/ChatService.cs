@@ -77,6 +77,7 @@ namespace StarChat.Blazor.Services
             _eventBus.ChatCleared += HandleChatCleared;
             _eventBus.RolesChanged += HandleRolesChanged;
             _eventBus.AdminsChanged += HandleAdminsChanged;
+            _eventBus.AvatarChanged += HandleAvatarChanged;
             _eventBus.UserRenamed += HandleUserRenamed;
             _eventBus.AccountRemoved += HandleAccountRemoved;
             _eventBus.SessionsDisconnected += HandleSessionsDisconnected;
@@ -102,6 +103,7 @@ namespace StarChat.Blazor.Services
             _eventBus.RolesChanged -= HandleRolesChanged;
             _eventBus.AdminsChanged -= HandleAdminsChanged;
             _eventBus.UserRenamed -= HandleUserRenamed;
+            _eventBus.AvatarChanged -= HandleAvatarChanged;
             _eventBus.AccountRemoved -= HandleAccountRemoved;
             _eventBus.SessionsDisconnected -= HandleSessionsDisconnected;
             _eventBus.UserConnectionChanged -= HandleUserConnectionChanged;

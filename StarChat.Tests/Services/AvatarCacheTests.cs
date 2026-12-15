@@ -100,6 +100,19 @@ namespace StarChat.Tests.Services
             Assert.False(_cache.TryGet("u1", out _));
         }
 
+        [Fact]
+        public void Refresh_descarta_e_avisa_mesmo_sem_mudanca_conhecida()
+        {
+            _cache.Set("u1", Url("foto"));
+            var changes = new List<string>();
+            _cache.Changed += changes.Add;
+
+            _cache.Refresh("u1");
+
+            Assert.Equal(["u1"], changes);
+            Assert.False(_cache.TryGet("u1", out _));
+        }
+
         [Theory]
         [InlineData("foto.jfif", "", "image/jpeg")]
         [InlineData("foto.jfif", "application/octet-stream", "image/jpeg")]

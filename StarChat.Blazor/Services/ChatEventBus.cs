@@ -38,6 +38,11 @@ namespace StarChat.Blazor.Services
         public event Action<string>? RolesChanged;
         /// <summary>O perfil de administrador de algum usuário online mudou (a estrela na lista de conectados).</summary>
         public event Action? AdminsChanged;
+        /// <summary>
+        /// A foto de perfil de um usuário mudou (recebe o id). Não carrega o endereço: cada circuito busca o seu na API,
+        /// com o próprio token e adaptado ao esquema da própria página.
+        /// </summary>
+        public event Action<string>? AvatarChanged;
         /// <summary>Usuário trocou de nome: id, nome antigo e nome novo.</summary>
         public event Action<string, string, string>? UserRenamed;
         /// <summary>Conta excluída ou banida por um administrador: id do usuário, motivo e se foi banimento.</summary>
@@ -71,6 +76,9 @@ namespace StarChat.Blazor.Services
         /// Avisa que o usuário da sessão está (ou deixou de estar) digitando. A identidade vem da presença (confirmada na API),
         /// nunca de quem chama; sessão fora do chat não publica nada. Quem recebe só exibe conversas da própria lista.
         /// </summary>
+        /// <summary>Avisa todos os circuitos de que a foto do usuário mudou, depois de a API confirmar o envio ou a remoção.</summary>
+        public void PublishAvatarChanged(string userId) => Raise(AvatarChanged, h => h(userId), nameof(AvatarChanged));
+
         public void PublishTyping(Guid sessionId, long conversationId, bool typing)
         {
             UserDTO? user;

@@ -185,6 +185,7 @@ namespace StarChat.Blazor.Components.Pages.Chat.Dialogs
             {
                 user.Avatar = null;
                 ChatService.Avatars.Set(user.Id, null);
+                ChatService.NotifyAvatarChanged(user.Id);
                 return $"A foto de {user.DisplayName} foi removida.";
             });
         }

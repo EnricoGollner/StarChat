@@ -101,8 +101,15 @@ else if (_roleBanner == RoleBanner.Demoted)
                                     aria-current="@(conversation.Id == _activeConversationId ? "true" : null)"
                                     disabled="@(!CanSwitchConversation)"
                                     @onclick="() => SwitchConversationAsync(conversation.Id)">
-                                <MudIcon Size="Size.Small" aria-label="@(conversation.Kind == ConversationKind.Direct ? "Direta" : conversation.Kind == ConversationKind.Restricted ? "Restrita" : "Pública")"
-                                         Icon="@(conversation.Kind == ConversationKind.Direct ? Icons.Material.Filled.Person : conversation.Kind == ConversationKind.Restricted ? Icons.Material.Filled.Lock : Icons.Material.Filled.Tag)" />
+                                @if (conversation is { Kind: ConversationKind.Direct, DirectUserId: { } directUserId })
+                                {
+                                    <UserAvatar UserId="@directUserId" DisplayName="@conversation.Name" Size="Size.Small" Class="conversation-avatar" />
+                                }
+                                else
+                                {
+                                    <MudIcon Size="Size.Small" aria-label="@(conversation.Kind == ConversationKind.Direct ? "Direta" : conversation.Kind == ConversationKind.Restricted ? "Restrita" : "Pública")"
+                                             Icon="@(conversation.Kind == ConversationKind.Direct ? Icons.Material.Filled.Person : conversation.Kind == ConversationKind.Restricted ? Icons.Material.Filled.Lock : Icons.Material.Filled.Tag)" />
+                                }
                                 <span class="conversation-name">@conversation.Name</span>
                                 @if (conversation.Id != _activeConversationId && IsSomeoneTyping(conversation.Id))
                                 {

@@ -9,7 +9,8 @@ public enum ConversationKind { Public, Restricted, Direct }
 public sealed record ConversationUserDTO(string Id, string DisplayName, StarChat.Core.Entities.PressignedURL? Avatar = null);
 public sealed record ConversationDTO(long Id, string Name, ConversationKind Kind, bool CanPin, bool CanManageMembers,
     long LastReadMessageId, int UnreadCount, int MentionCount, long? FirstUnreadMessageId, long? FirstMentionMessageId,
-    bool CanManageRoom = false, bool CanLeave = false, bool Blocked = false, bool BlockedByMe = false, string? Description = null)
+    bool CanManageRoom = false, bool CanLeave = false, bool Blocked = false, bool BlockedByMe = false, string? Description = null,
+    string? DirectUserId = null)
 {
     public const long GeneralId = 1;
     public const int MaxDescriptionLength = 300;

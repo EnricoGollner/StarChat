@@ -50,6 +50,13 @@
     border-radius: .45rem;
 }
 
+.conversation-choice ::deep .conversation-avatar {
+    width: 22px;
+    height: 22px;
+    font-size: .6rem;
+    flex-shrink: 0;
+}
+
 .conversation-choice:hover,
 .conversation-choice[aria-current="true"] {
     background: var(--mud-palette-action-default-hover);

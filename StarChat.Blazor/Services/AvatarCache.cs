@@ -56,6 +56,16 @@ namespace StarChat.Blazor.Services
                 Changed?.Invoke(userId);
         }
 
+        /// <summary>
+        /// Descarta o endereço guardado e avisa <see cref="Changed"/>, para que quem exibe a foto busque a versão atual na API.
+        /// Usado quando outro circuito informa que a foto mudou.
+        /// </summary>
+        public void Refresh(string userId)
+        {
+            _entries.TryRemove(userId, out _);
+            Changed?.Invoke(userId);
+        }
+
         /// <summary>Descarta o endereço guardado (por exemplo, quando a imagem falhou ao carregar) sem avisar ninguém.</summary>
         public void Invalidate(string userId) => _entries.TryRemove(userId, out _);
 
