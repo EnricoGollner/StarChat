@@ -783,16 +783,38 @@ namespace StarChat.Tests.Services
             long room = (await conversations.CreateRoom("u1", new("Equipe", false, null), default))!.Value;
             long direct = (await conversations.StartDirect("u1", "u2", default))!.Value;
 
-            Assert.False(await conversations.RenameRoom(room, "u2", false, "Invadida", default));
-            Assert.False(await conversations.RenameRoom(room, "u1", false, "   ", default));
-            Assert.False(await conversations.RenameRoom(ConversationDTO.GeneralId, "u2", true, "Outra", default));
-            Assert.False(await conversations.RenameRoom(direct, "u1", true, "Outra", default));
-            Assert.True(await conversations.RenameRoom(room, "u1", false, "  Projeto  ", default));
-            Assert.True(await conversations.RenameRoom(room, "u2", true, "Projeto X", default));
+            Assert.False(await conversations.UpdateRoom(room, "u2", false, "Invadida", null, default));
+            Assert.False(await conversations.UpdateRoom(room, "u1", false, "   ", null, default));
+            Assert.False(await conversations.UpdateRoom(ConversationDTO.GeneralId, "u2", true, "Outra", null, default));
+            Assert.False(await conversations.UpdateRoom(direct, "u1", true, "Outra", null, default));
+            Assert.True(await conversations.UpdateRoom(room, "u1", false, "  Projeto  ", null, default));
+            Assert.True(await conversations.UpdateRoom(room, "u2", true, "Projeto X", null, default));
 
             var names = (await conversations.List("u1", false, default)).ToDictionary(c => c.Id, c => c.Name);
             Assert.Equal("Projeto X", names[room]);
             Assert.Equal("Geral", names[ConversationDTO.GeneralId]);
+        }
+
+        [Fact]
+        public async Task Descricao_da_sala_e_criada_editada_e_apagada_pelo_dono()
+        {
+            _context.Users.Add(new ApplicationUser { Id = "u2", DisplayName = "Bia" });
+            await _context.SaveChangesAsync();
+            var conversations = new ConversationService(_context);
+            long room = (await conversations.CreateRoom("u1", new("Equipe", false, null, "  Avisos do time  "), default))!.Value;
+            long blank = (await conversations.CreateRoom("u1", new("Outra", false, null, "   "), default))!.Value;
+            Assert.Null(await conversations.CreateRoom("u1", new("Longa", false, null, new string('a', 301)), default));
+            async Task<string?> DescriptionOf(long id) => (await conversations.List("u2", false, default)).Single(c => c.Id == id).Description;
+
+            Assert.Equal("Avisos do time", await DescriptionOf(room));
+            Assert.Null(await DescriptionOf(blank));
+
+            Assert.False(await conversations.UpdateRoom(room, "u2", false, "Equipe", "Invadida", default));
+            Assert.False(await conversations.UpdateRoom(room, "u1", false, "Equipe", new string('a', 301), default));
+            Assert.True(await conversations.UpdateRoom(room, "u1", false, "Equipe", "Plantão\nsegunda a sexta", default));
+            Assert.Equal("Plantão\nsegunda a sexta", await DescriptionOf(room));
+            Assert.True(await conversations.UpdateRoom(room, "u1", false, "Equipe", "  ", default));
+            Assert.Null(await DescriptionOf(room));
         }
 
         [Fact]

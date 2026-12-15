@@ -8,14 +8,21 @@ public enum ConversationKind { Public, Restricted, Direct }
 public sealed record ConversationUserDTO(string Id, string DisplayName);
 public sealed record ConversationDTO(long Id, string Name, ConversationKind Kind, bool CanPin, bool CanManageMembers,
     long LastReadMessageId, int UnreadCount, int MentionCount, long? FirstUnreadMessageId, long? FirstMentionMessageId,
-    bool CanManageRoom = false, bool CanLeave = false, bool Blocked = false, bool BlockedByMe = false)
+    bool CanManageRoom = false, bool CanLeave = false, bool Blocked = false, bool BlockedByMe = false, string? Description = null)
 {
     public const long GeneralId = 1;
+    public const int MaxDescriptionLength = 300;
+
+    /// <summary>Descrição sem espaços nas pontas; vazia vira <c>null</c>.</summary>
+    public static string? NormalizeDescription(string? description) =>
+        string.IsNullOrWhiteSpace(description) ? null : description.Trim();
 }
 
-public sealed record CreateRoomDTO([Required, StringLength(80)] string Name, bool Restricted, List<string>? MemberIds);
+public sealed record CreateRoomDTO([Required, StringLength(80)] string Name, bool Restricted, List<string>? MemberIds,
+    [StringLength(ConversationDTO.MaxDescriptionLength)] string? Description = null);
 public sealed record StartDirectDTO([Required] string UserId);
-public sealed record RenameRoomDTO([Required, StringLength(80)] string Name);
+public sealed record UpdateRoomDTO([Required, StringLength(80)] string Name,
+    [StringLength(ConversationDTO.MaxDescriptionLength)] string? Description);
 public sealed record TransferRoomDTO([Required] string UserId);
 public sealed record SetBlockDTO(bool Blocked);
 public sealed record UpdateRoomMemberDTO([Required] string UserId, bool Include);

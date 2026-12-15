@@ -7,6 +7,8 @@ public sealed class ChatConversation
 {
     public long Id { get; set; }
     public string Name { get; set; } = string.Empty;
+    /// <summary>Descrição ou tópico da sala, exibido no topo da conversa. Conversas diretas não têm.</summary>
+    public string? Description { get; set; }
     public ConversationKind Kind { get; set; }
     public string? OwnerId { get; set; }
     public string? DirectKey { get; set; }

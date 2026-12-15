@@ -96,8 +96,8 @@ public partial class ChatService
     private async Task<Result<T>> GetConversationDataAsync<T>(string url, string fallback) =>
         await RequestChatDataAsync<T>(HttpMethod.Get, url, await GetValidTokenAsync(), fallback);
 
-    public Task<Result> RenameRoomAsync(long id, string name) =>
-        ChangeRoomAsync(id, HttpMethod.Put, $"conversations/{id}/name", new RenameRoomDTO(name), "Não foi possível renomear a sala.");
+    public Task<Result> UpdateRoomAsync(long id, string name, string? description) =>
+        ChangeRoomAsync(id, HttpMethod.Put, $"conversations/{id}", new UpdateRoomDTO(name, description), "Não foi possível salvar a sala.");
 
     public Task<Result> TransferRoomAsync(long id, string userId) =>
         ChangeRoomAsync(id, HttpMethod.Put, $"conversations/{id}/owner", new TransferRoomDTO(userId), "Não foi possível transferir a sala.");

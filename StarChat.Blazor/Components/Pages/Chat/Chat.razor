@@ -139,7 +139,7 @@ else if (_roleBanner == RoleBanner.Demoted)
                              AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight" Disabled="@(_switchingConversation || !IsConnected)">
                         @if (room.CanManageRoom)
                         {
-                            <MudMenuItem Icon="@Icons.Material.Filled.Edit" OnClick="() => RenameRoomAsync(room)">Renomear sala</MudMenuItem>
+                            <MudMenuItem Icon="@Icons.Material.Filled.Edit" OnClick="() => EditRoomAsync(room)">Editar sala</MudMenuItem>
                             <MudMenuItem Icon="@Icons.Material.Filled.SwapHoriz" OnClick="() => TransferRoomAsync(room)">Transferir posse</MudMenuItem>
                         }
                         @if (room.Kind == ConversationKind.Direct)
@@ -167,6 +167,10 @@ else if (_roleBanner == RoleBanner.Demoted)
                     <MudButton Size="Size.Small" Disabled="@_openingMessage" OnClick="() => OpenUnreadAsync(firstMention, true)">Ir para menção</MudButton>
                 }
             </div>
+            @if (ActiveConversation?.Description is { } description)
+            {
+                <MudText Typo="Typo.body2" Class="conversation-description">@description</MudText>
+            }
             @if (ActiveConversation is { Blocked: true } blocked)
             {
                 <MudAlert Severity="Severity.Info" Dense="true" Class="mb-2">

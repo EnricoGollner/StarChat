@@ -1,9 +1,13 @@
+@using StarChat.Core.Data.DTOs.Chat
 @inject StarChat.Blazor.Services.ChatService ChatService
 
 <MudDialog>
     <DialogContent>
         <MudTextField T="string" @bind-Value="_name" Label="Nome da sala" Immediate="true" Counter="80" MaxLength="80"
-                      Disabled="_saving" AutoFocus="true" OnKeyDown="OnKeyDownAsync" />
+                      Disabled="_saving" AutoFocus="true" />
+        <MudTextField T="string" @bind-Value="_description" Label="Descrição (opcional)" Immediate="true" Lines="3"
+                      Counter="ConversationDTO.MaxDescriptionLength" MaxLength="ConversationDTO.MaxDescriptionLength" Disabled="_saving"
+                      HelperText="Aparece no topo da conversa. Deixe em branco para não mostrar nada." Class="mt-3" />
         @if (_error != null)
         {
             <MudAlert Severity="Severity.Error" Class="mt-3">@_error</MudAlert>
@@ -25,21 +29,25 @@
     [Parameter]
     public string CurrentName { get; set; } = string.Empty;
 
+    [Parameter]
+    public string? CurrentDescription { get; set; }
+
     private string _name = string.Empty;
+    private string? _description;
     private string? _error;
     private bool _saving;
 
-    private bool CanSave => !_saving && !string.IsNullOrWhiteSpace(_name) && _name.Trim() != CurrentName;
+    private bool Changed => _name.Trim() != CurrentName
+        || ConversationDTO.NormalizeDescription(_description) != ConversationDTO.NormalizeDescription(CurrentDescription);
+    private bool CanSave => !_saving && !string.IsNullOrWhiteSpace(_name) && Changed;
 
-    protected override void OnInitialized() => _name = CurrentName;
+    protected override void OnInitialized()
+    {
+        _name = CurrentName;
+        _description = CurrentDescription;
+    }
 
     private void Cancel() => Dialog.Cancel();
-
-    private async Task OnKeyDownAsync(KeyboardEventArgs e)
-    {
-        if (e.Key == "Enter")
-            await SaveAsync();
-    }
 
     private async Task SaveAsync()
     {
@@ -50,7 +58,7 @@
         _error = null;
         try
         {
-            var result = await ChatService.RenameRoomAsync(ConversationId, _name.Trim());
+            var result = await ChatService.UpdateRoomAsync(ConversationId, _name.Trim(), ConversationDTO.NormalizeDescription(_description));
             if (result.Success)
                 Dialog.Close(DialogResult.Ok(true));
             else

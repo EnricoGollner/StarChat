@@ -297,16 +297,17 @@ public partial class Chat
             Snackbar.Add(result.Errors[0], Severity.Error);
     }
 
-    private async Task RenameRoomAsync(ConversationDTO room)
+    private async Task EditRoomAsync(ConversationDTO room)
     {
-        var dialog = await DialogService.ShowAsync<RenameRoomDialog>("Renomear sala", new DialogParameters
+        var dialog = await DialogService.ShowAsync<EditRoomDialog>("Editar sala", new DialogParameters
         {
-            [nameof(RenameRoomDialog.ConversationId)] = room.Id,
-            [nameof(RenameRoomDialog.CurrentName)] = room.Name
-        }, new DialogOptions { CloseOnEscapeKey = true, CloseButton = true, FullWidth = true, MaxWidth = MaxWidth.ExtraSmall });
+            [nameof(EditRoomDialog.ConversationId)] = room.Id,
+            [nameof(EditRoomDialog.CurrentName)] = room.Name,
+            [nameof(EditRoomDialog.CurrentDescription)] = room.Description
+        }, new DialogOptions { CloseOnEscapeKey = true, CloseButton = true, FullWidth = true, MaxWidth = MaxWidth.Small });
 
         if (await TrackConversationDialogAsync(dialog) is { Canceled: false })
-            Snackbar.Add("Sala renomeada.", Severity.Success);
+            Snackbar.Add("Sala atualizada.", Severity.Success);
     }
 
     private async Task TransferRoomAsync(ConversationDTO room)

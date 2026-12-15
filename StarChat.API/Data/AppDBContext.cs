@@ -52,6 +52,7 @@ namespace StarChat.API.Data
         {
             var conversation = modelBuilder.Entity<ChatConversation>();
             conversation.Property(c => c.Name).HasMaxLength(80);
+            conversation.Property(c => c.Description).HasMaxLength(ConversationDTO.MaxDescriptionLength);
             conversation.HasIndex(c => c.DirectKey).IsUnique();
             conversation.HasOne<ApplicationUser>().WithMany().HasForeignKey(c => c.OwnerId).OnDelete(DeleteBehavior.SetNull);
             conversation.HasMany(c => c.Members).WithOne().HasForeignKey(m => m.ConversationId);

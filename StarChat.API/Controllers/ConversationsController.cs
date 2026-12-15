@@ -53,12 +53,13 @@ public sealed class ConversationsController(ConversationService conversations, I
     public async Task<IActionResult> SetMember(long id, UpdateRoomMemberDTO request, CancellationToken cancellationToken) =>
         await conversations.ModifyMember(id, UserId, request, cancellationToken) ? NoContent() : NotFound();
 
-    [HttpPut("{id:long:min(1)}/name")]
-    public async Task<IActionResult> RenameRoom(long id, RenameRoomDTO request, CancellationToken cancellationToken)
+    [HttpPut("{id:long:min(1)}")]
+    public async Task<IActionResult> UpdateRoom(long id, UpdateRoomDTO request, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(request.Name))
             return BadRequest(APIResponse<object>.Fail("Informe o nome da sala."));
-        return await conversations.RenameRoom(id, UserId, IsAdmin, request.Name, cancellationToken) ? NoContent() : NotFound();
+        return await conversations.UpdateRoom(id, UserId, IsAdmin, request.Name, request.Description, cancellationToken)
+            ? NoContent() : NotFound();
     }
 
     [HttpPut("{id:long:min(1)}/owner")]

@@ -88,6 +88,13 @@
     font-size: .75rem;
 }
 
+.conversation-description {
+    margin: -.25rem 0 .5rem;
+    color: var(--mud-palette-text-secondary);
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+}
+
 .conversation-toolbar {
     display: flex;
     align-items: center;

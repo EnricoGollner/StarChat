@@ -38,7 +38,7 @@ public sealed class ConversationService(AppDBContext context)
                 ? conversation.Members.Where(m => m.UserId != userId).Select(m => m.UserId).FirstOrDefault() : null
             select new
             {
-                conversation.Id, conversation.Name, conversation.Kind, conversation.OwnerId, ReadId = readId,
+                conversation.Id, conversation.Name, conversation.Description, conversation.Kind, conversation.OwnerId, ReadId = readId,
                 DirectName = conversation.Members.Where(m => m.UserId != userId).Select(m => m.User.DisplayName).FirstOrDefault(),
                 Unread = unread.Count(), Mentions = mentions.Count(),
                 FirstUnread = unread.Min(m => (long?)m.Id), FirstMention = mentions.Min(m => (long?)m.Id),
@@ -53,7 +53,7 @@ public sealed class ConversationService(AppDBContext context)
                 c.ReadId, c.Unread, c.Mentions, c.FirstUnread, c.FirstMention,
                 c.Id != ConversationDTO.GeneralId && c.Kind != ConversationKind.Direct && (c.OwnerId == userId || admin),
                 c.Kind == ConversationKind.Restricted && c.OwnerId != userId,
-                c.BlockedByMe || c.BlockedMe, c.BlockedByMe)).ToList();
+                c.BlockedByMe || c.BlockedMe, c.BlockedByMe, c.Kind == ConversationKind.Direct ? null : c.Description)).ToList();
     }
 
     public async Task<List<ConversationUserDTO>> Directory(string userId, long? conversationId, CancellationToken cancellationToken)
@@ -74,7 +74,8 @@ public sealed class ConversationService(AppDBContext context)
     public async Task<long?> CreateRoom(string userId, CreateRoomDTO request, CancellationToken cancellationToken)
     {
         string name = request.Name.Trim();
-        if (name.Length == 0)
+        string? description = ConversationDTO.NormalizeDescription(request.Description);
+        if (name.Length == 0 || description?.Length > ConversationDTO.MaxDescriptionLength)
             return null;
 
         var ids = (request.MemberIds ?? []).Where(id => id != userId).Distinct().ToList();
@@ -90,6 +91,7 @@ public sealed class ConversationService(AppDBContext context)
         var room = new ChatConversation
         {
             Name = name,
+            Description = description,
             Kind = request.Restricted ? ConversationKind.Restricted : ConversationKind.Public,
             OwnerId = userId,
             Members = [new() { UserId = userId }]
@@ -159,14 +161,17 @@ public sealed class ConversationService(AppDBContext context)
         return true;
     }
 
-    public async Task<bool> RenameRoom(long id, string userId, bool admin, string name, CancellationToken cancellationToken)
+    /// <summary>Troca o nome e a descrição da sala. Descrição vazia apaga a atual.</summary>
+    public async Task<bool> UpdateRoom(long id, string userId, bool admin, string name, string? description, CancellationToken cancellationToken)
     {
         name = name.Trim();
-        if (name.Length is 0 or > 80)
+        description = ConversationDTO.NormalizeDescription(description);
+        if (name.Length is 0 or > 80 || description?.Length > ConversationDTO.MaxDescriptionLength)
             return false;
 
         return await context.ChatConversations.Where(c => c.Id == id).Where(ManagedBy(userId, admin))
-            .ExecuteUpdateAsync(setters => setters.SetProperty(c => c.Name, name), cancellationToken) > 0;
+            .ExecuteUpdateAsync(setters => setters.SetProperty(c => c.Name, name).SetProperty(c => c.Description, description),
+                cancellationToken) > 0;
     }
 
     /// <summary>Passa a sala para outra pessoa. Na sala restrita, o novo dono precisa já participar dela.</summary>
