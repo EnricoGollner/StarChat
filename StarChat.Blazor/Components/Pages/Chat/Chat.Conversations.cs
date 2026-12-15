@@ -171,6 +171,9 @@ public partial class Chat
                 Snackbar.Add(result.Errors[0], Severity.Error);
             }
             BuildChatGroups();
+            // Encerra o carregamento antes de rolar: o render que consome o pedido de rolagem já precisa conter as mensagens,
+            // senão a rolagem é gasta sobre o indicador de carregamento e a lista aparece depois, em outra posição.
+            _switchingConversation = false;
             await ScrollToBottom();
         }
         finally
