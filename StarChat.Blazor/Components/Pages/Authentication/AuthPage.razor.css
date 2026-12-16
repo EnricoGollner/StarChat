@@ -1,0 +1,370 @@
+/*
+ * Página de entrada e cadastro.
+ * O cartão tem os dois formulários lado a lado; o céu (.auth-sky) cobre o cartão inteiro e o clip-path recorta só o painel.
+ * Ao trocar de modo o recorte estica até quase cobrir o cartão e encolhe do outro lado, com a borda curva acompanhando.
+ */
+
+.auth {
+    --sky-ink: #0b1434;
+    --sky-deep: #142252;
+    --sky-glow: #26407f;
+    --star: #fff4e4;
+    --ease-sweep: cubic-bezier(0.76, 0, 0.24, 1);
+    --sweep: 1s;
+
+    /* Recortes do painel: à esquerda no login, à direita no cadastro. A borda interna é curva, como uma onda. */
+    --clip-login: inset(0 44% 0 0 round 0 14% 5% 0 / 0 66% 20% 0);
+    --clip-login-wide: inset(0 8% 0 0 round 0 14% 5% 0 / 0 66% 20% 0);
+    --clip-register: inset(0 0 0 44% round 14% 0 0 5% / 66% 0 0 20%);
+    --clip-register-wide: inset(0 0 0 8% round 14% 0 0 5% / 66% 0 0 20%);
+
+    min-height: 100vh;
+    min-height: 100dvh;
+    display: grid;
+    place-items: center;
+    padding: 24px;
+    background:
+        radial-gradient(1px 1px at 12% 18%, rgba(255, 244, 228, 0.7), transparent 60%),
+        radial-gradient(1px 1px at 78% 12%, rgba(255, 244, 228, 0.55), transparent 60%),
+        radial-gradient(1.5px 1.5px at 88% 64%, rgba(255, 244, 228, 0.6), transparent 60%),
+        radial-gradient(1px 1px at 34% 86%, rgba(255, 244, 228, 0.5), transparent 60%),
+        radial-gradient(1px 1px at 6% 72%, rgba(255, 244, 228, 0.45), transparent 60%),
+        radial-gradient(1.5px 1.5px at 56% 6%, rgba(255, 244, 228, 0.5), transparent 60%),
+        radial-gradient(90% 70% at 15% 0%, #1b2d63 0%, transparent 60%),
+        radial-gradient(70% 60% at 100% 100%, #102c4f 0%, transparent 65%),
+        #0a1129;
+}
+
+/* Cartão */
+
+.auth-card {
+    position: relative;
+    width: min(1040px, 100%);
+    height: min(660px, calc(100dvh - 48px));
+    min-height: 560px;
+    border-radius: 28px;
+    overflow: hidden;
+    background: var(--mud-palette-surface);
+    box-shadow: 0 40px 120px rgba(2, 5, 20, 0.65), 0 0 0 1px rgba(255, 244, 228, 0.06);
+    animation: auth-card-in 0.8s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes auth-card-in {
+    from { opacity: 0; transform: translateY(24px) scale(0.98); }
+    to { opacity: 1; transform: none; }
+}
+
+/* Formulários */
+
+.auth-pane {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 44%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 40px 56px;
+    overflow-y: auto;
+    transition: opacity 0.45s ease 0.5s, transform 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.45s;
+}
+
+.auth-pane--register { left: 0; }
+.auth-pane--login { right: 0; }
+
+.auth[data-mode="login"] .auth-pane--register,
+.auth[data-mode="register"] .auth-pane--login {
+    opacity: 0;
+    transition-delay: 0s;
+}
+
+.auth[data-mode="login"] .auth-pane--register { transform: translateX(-24px); }
+.auth[data-mode="register"] .auth-pane--login { transform: translateX(24px); }
+
+.auth-pane ::deep .auth-form {
+    width: 100%;
+    max-width: 360px;
+}
+
+.auth-pane ::deep .auth-form__title {
+    margin: 0;
+    font-family: "Fredoka", "Roboto", sans-serif;
+    font-weight: 600;
+    font-size: 2.25rem;
+    line-height: 1.1;
+    letter-spacing: -0.01em;
+    color: var(--mud-palette-text-primary);
+}
+
+.auth-pane ::deep .auth-form__lead {
+    margin: 6px 0 20px;
+    font-size: 0.95rem;
+    color: var(--mud-palette-text-secondary);
+}
+
+.auth-pane ::deep .auth-form__submit {
+    min-height: 48px;
+    border-radius: 999px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    text-transform: none;
+    font-size: 1rem;
+}
+
+/* Céu */
+
+.auth-sky {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    color: var(--star);
+    background:
+        radial-gradient(60% 70% at 18% 12%, var(--sky-glow) 0%, transparent 70%),
+        radial-gradient(60% 70% at 82% 12%, var(--sky-glow) 0%, transparent 70%),
+        linear-gradient(180deg, var(--sky-deep) 0%, var(--sky-ink) 100%);
+    clip-path: var(--clip-login);
+}
+
+.auth[data-mode="register"] .auth-sky { clip-path: var(--clip-register); }
+
+.auth[data-animate][data-mode="register"] .auth-sky { animation: auth-sweep-register var(--sweep) var(--ease-sweep) both; }
+.auth[data-animate][data-mode="login"] .auth-sky { animation: auth-sweep-login var(--sweep) var(--ease-sweep) both; }
+
+@keyframes auth-sweep-register {
+    0% { clip-path: var(--clip-login); }
+    48% { clip-path: var(--clip-login-wide); }
+    100% { clip-path: var(--clip-register); }
+}
+
+@keyframes auth-sweep-login {
+    0% { clip-path: var(--clip-register); }
+    48% { clip-path: var(--clip-register-wide); }
+    100% { clip-path: var(--clip-login); }
+}
+
+.auth-sky__canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+}
+
+/* Planeta: o balão com estrela do logo. Ao trocar de modo ele rola junto com o painel até o outro lado. */
+.auth-planet {
+    position: absolute;
+    width: 240px;
+    height: 240px;
+    left: 4%;
+    bottom: -70px;
+    filter: drop-shadow(0 0 48px rgba(244, 119, 90, 0.4));
+    transition: left var(--sweep) var(--ease-sweep), rotate var(--sweep) var(--ease-sweep);
+    animation: auth-drift 9s ease-in-out infinite;
+}
+
+.auth[data-mode="register"] .auth-planet {
+    left: calc(96% - 240px);
+    rotate: 1turn;
+}
+
+.auth-moon {
+    position: absolute;
+    top: 13%;
+    left: 33%;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #ffffff 0%, #cfdaf5 45%, #7f93c4 100%);
+    box-shadow: 0 0 24px rgba(207, 218, 245, 0.35);
+    transition: left var(--sweep) var(--ease-sweep);
+}
+
+.auth[data-mode="register"] .auth-moon { left: calc(67% - 30px); }
+
+@keyframes auth-drift {
+    0%, 100% { translate: 0 0; }
+    50% { translate: 0 -10px; }
+}
+
+/* Marca e textos do painel */
+
+.auth-brand {
+    position: absolute;
+    top: 32px;
+    left: 6%;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-family: "Fredoka", "Roboto", sans-serif;
+    font-weight: 600;
+    font-size: 1.15rem;
+    transition: left var(--sweep) var(--ease-sweep);
+}
+
+.auth-brand img {
+    width: 32px;
+    height: 32px;
+}
+
+.auth[data-mode="register"] .auth-brand { left: 62%; }
+
+.auth-copy {
+    position: absolute;
+    top: 22%;
+    width: 30%;
+    transition: opacity 0.4s ease 0.55s, transform 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.55s;
+}
+
+.auth-copy--login { left: 6%; }
+.auth-copy--register { left: 62%; }
+
+.auth[data-mode="login"] .auth-copy--register,
+.auth[data-mode="register"] .auth-copy--login {
+    opacity: 0;
+    transform: translateY(12px);
+    transition-delay: 0s;
+    pointer-events: none;
+}
+
+.auth-copy__title {
+    margin: 0;
+    font-family: "Fredoka", "Roboto", sans-serif;
+    font-weight: 600;
+    font-size: clamp(2.25rem, 3.6vw, 3.25rem);
+    line-height: 1.02;
+    letter-spacing: -0.015em;
+    color: var(--star);
+    text-wrap: balance;
+}
+
+.auth-copy__text {
+    margin: 16px 0 28px;
+    max-width: 30ch;
+    font-size: 1rem;
+    line-height: 1.55;
+    color: rgba(255, 244, 228, 0.72);
+}
+
+.auth-copy__switch {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin: 0;
+    font-size: 0.9rem;
+    color: rgba(255, 244, 228, 0.72);
+}
+
+.auth-switch {
+    min-height: 44px;
+    padding: 0 22px;
+    border: 1.5px solid rgba(255, 244, 228, 0.55);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--star);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.15s ease;
+}
+
+.auth-switch:hover {
+    background: rgba(255, 244, 228, 0.1);
+    border-color: var(--star);
+    transform: translateY(-1px);
+}
+
+.auth-switch:active { transform: translateY(1px); }
+
+.auth-switch:focus-visible {
+    outline: 2px solid var(--star);
+    outline-offset: 3px;
+}
+
+/* Celular e janelas estreitas: o céu vira uma faixa no topo e só o formulário ativo aparece. */
+@media (max-width: 860px) {
+    .auth {
+        padding: 0;
+        place-items: stretch;
+    }
+
+    .auth-card {
+        height: auto;
+        min-height: 100dvh;
+        border-radius: 0;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .auth-sky,
+    .auth[data-mode="register"] .auth-sky,
+    .auth[data-animate] .auth-sky {
+        position: relative;
+        order: -1;
+        height: 260px;
+        flex: none;
+        animation: none;
+        clip-path: none;
+        border-radius: 0 0 50% 50% / 0 0 32px 32px;
+    }
+
+    .auth-pane {
+        position: static;
+        width: 100%;
+        padding: 28px 24px 40px;
+        overflow: visible;
+    }
+
+    .auth[data-mode="login"] .auth-pane--register,
+    .auth[data-mode="register"] .auth-pane--login {
+        display: none;
+    }
+
+    .auth-brand,
+    .auth[data-mode="register"] .auth-brand { top: 20px; left: 24px; }
+
+    .auth-copy,
+    .auth-copy--register {
+        top: 68px;
+        left: 24px;
+        width: calc(100% - 150px);
+    }
+
+    .auth-copy__title { font-size: 2rem; }
+    .auth-copy__text { display: none; }
+    .auth-copy__switch { margin-top: 16px; }
+
+    .auth-planet,
+    .auth[data-mode="register"] .auth-planet {
+        width: 140px;
+        height: 140px;
+        left: auto;
+        right: 12px;
+        bottom: -20px;
+        rotate: none;
+    }
+
+    .auth-moon,
+    .auth[data-mode="register"] .auth-moon {
+        top: 26px;
+        left: auto;
+        right: 150px;
+        width: 18px;
+        height: 18px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .auth-card,
+    .auth-planet,
+    .auth[data-animate] .auth-sky {
+        animation: none;
+    }
+
+    .auth-pane,
+    .auth-copy,
+    .auth-planet,
+    .auth-moon,
+    .auth-brand {
+        transition: none;
+    }
+}

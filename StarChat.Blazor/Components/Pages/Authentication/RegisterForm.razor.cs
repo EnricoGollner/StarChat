@@ -1,11 +1,13 @@
 ﻿using Microsoft.AspNetCore.Components;
+using Microsoft.JSInterop;
 using MudBlazor;
 using StarChat.Blazor.Services;
 using StarChat.Core.Data.DTOs.Authentication;
 
 namespace StarChat.Blazor.Components.Pages.Authentication
 {
-    public partial class Register
+    /// <summary>Formulário de cadastro, exibido pela <see cref="AuthPage"/>.</summary>
+    public partial class RegisterForm
     {
         [Inject]
         private AuthService AuthService { get; set; } = null!;
@@ -14,6 +16,10 @@ namespace StarChat.Blazor.Components.Pages.Authentication
 
         [Inject]
         private ISnackbar Snackbar { get; set; } = null!;
+
+        /// <summary>Indica se este formulário é o visível na página; só ele recebe o foco ao abrir.</summary>
+        [Parameter]
+        public bool Active { get; set; }
 
         private bool _loading = false;
         private List<string> errors = [];
@@ -41,8 +47,24 @@ namespace StarChat.Blazor.Components.Pages.Authentication
 
         protected override async Task OnAfterRenderAsync(bool firstRender)
         {
-            if (firstRender)
+            if (firstRender && Active)
+                await FocusAsync();
+        }
+
+        /// <summary>Limpa os avisos de validação; usado quando o formulário sai de vista, para não voltar com erros de campos que só perderam o foco.</summary>
+        public void ResetValidation() => form.ResetValidation();
+
+        /// <summary>Coloca o foco no nome de usuário.</summary>
+        public async Task FocusAsync()
+        {
+            try
+            {
                 await userNameTextField.FocusAsync();
+            }
+            catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException)
+            {
+                // Circuito desconectado antes de aplicar o foco.
+            }
         }
 
         private async Task RegisterUser()

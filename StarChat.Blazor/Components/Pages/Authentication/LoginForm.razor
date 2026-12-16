@@ -1,0 +1,58 @@
+﻿<div class="auth-form">
+    <h2 class="auth-form__title">Entrar</h2>
+    <p class="auth-form__lead">Use seu nome de usuário e senha.</p>
+
+    <MudForm @ref="form" Model="@model" Class="gap-2">
+        <MudTextField @ref="userNameTextField"
+                      @bind-Value="model.UserName"
+                      For="() => model.UserName"
+                      Label="Nome de usuário"
+                      Variant="Variant.Outlined"
+                      Required=true
+                      RequiredError="O nome de usuário é obrigatório" />
+        <MudTextField @bind-Value="model.Password"
+                      For="() => model.Password"
+                      Label="Senha"
+                      InputType="@PasswordInput"
+                      Variant="Variant.Outlined"
+                      Adornment="Adornment.End"
+                      AdornmentIcon="@PasswordIcon" OnAdornmentClick="TogglePassword" AdornmentAriaLabel="Exibir senha"
+                      Required=true
+                      RequiredError="A senha é obrigatória" />
+
+        <MudCheckBox @bind-Value="rememberMe"
+                     T="bool"
+                     Class="mb-3"
+                     Color="Color.Primary"
+                     Label="Lembrar usuário" />
+
+        <MudButton Class="auth-form__submit"
+                   Variant="Variant.Filled"
+                   Color="@Color.Primary"
+                   FullWidth="true"
+                   OnClick="LoginUser"
+                   Disabled="@_loading">
+            @if (_loading)
+            {
+                <MudProgressCircular Class="ms-n1" Size="Size.Small" Indeterminate="true" />
+                <span class="ms-2">Entrando...</span>
+            }
+            else
+            {
+                <span>Entrar</span>
+            }
+        </MudButton>
+    </MudForm>
+
+    @if (errors.Any())
+    {
+        <MudAlert Severity="Severity.Error" Class="mt-4 anim-shake">
+            <MudList T="string" class="mb-0">
+                @foreach (var error in errors)
+                {
+                    <MudText>@error</MudText>
+                }
+            </MudList>
+        </MudAlert>
+    }
+</div>

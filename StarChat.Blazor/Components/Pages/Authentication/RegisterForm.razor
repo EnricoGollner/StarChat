@@ -1,0 +1,78 @@
+﻿@using MudBlazor
+@using StarChat.Core.Data.DTOs.Authentication
+
+<div class="auth-form">
+    <h2 class="auth-form__title">Criar conta</h2>
+    <p class="auth-form__lead">Escolha como você vai aparecer no chat.</p>
+
+    <MudForm @ref="form" Model="@model" Class="gap-2">
+        <MudTextField @ref="@userNameTextField"
+                      @bind-Value="model.UserName"
+                      For="() => model.UserName"
+                      Label="Nome de usuário"
+                      Variant="Variant.Outlined"
+                      Required="true"
+                      RequiredError="O nome de usuário é obrigatório" />
+
+        <MudTextField @bind-Value="model.DisplayName"
+                      For="() => model.DisplayName"
+                      Label="Nome de exibição (opcional)"
+                      HelperText="Se ficar vazio, usa o nome de usuário."
+                      Variant="Variant.Outlined"
+                      MaxLength="UserNameRules.MaxLength" />
+
+        <MudTextField @bind-Value="model.Password"
+                      For="() => model.Password"
+                      Label="Senha"
+                      InputType="@PasswordInput"
+                      Variant="Variant.Outlined"
+                      Adornment="Adornment.End"
+                      AdornmentIcon="@PasswordIcon"
+                      OnAdornmentClick="TogglePassword"
+                      AdornmentAriaLabel="Exibir senha"
+                      Required="true"
+                      RequiredError="A senha é obrigatória" />
+
+        <MudTextField @bind-Value="model.ConfirmPassword"
+                      For="() => model.ConfirmPassword"
+                      Class="mb-3"
+                      Label="Confirmação de senha"
+                      InputType="@ConfirmPasswordInput"
+                      Variant="Variant.Outlined"
+                      Adornment="Adornment.End"
+                      AdornmentIcon="@ConfirmPasswordIcon"
+                      OnAdornmentClick="ToggleConfirmPassword"
+                      AdornmentAriaLabel="Exibir confirmação de senha"
+                      Required="true"
+                      RequiredError="A confirmação de senha é obrigatória" />
+
+        <MudButton Class="auth-form__submit"
+                   Variant="Variant.Filled"
+                   Color="Color.Primary"
+                   FullWidth="true"
+                   OnClick="RegisterUser"
+                   Disabled="@_loading">
+            @if (_loading)
+            {
+                <MudProgressCircular Class="ms-n1" Size="Size.Small" Indeterminate="true" />
+                <span class="ms-2">Criando conta...</span>
+            }
+            else
+            {
+                <span>Criar conta</span>
+            }
+        </MudButton>
+    </MudForm>
+
+    @if (errors.Any())
+    {
+        <MudAlert Severity="Severity.Error" Class="mt-4 anim-shake">
+            <MudList T="string" class="mb-0">
+                @foreach (var error in errors)
+                {
+                    <MudText>@error</MudText>
+                }
+            </MudList>
+        </MudAlert>
+    }
+</div>

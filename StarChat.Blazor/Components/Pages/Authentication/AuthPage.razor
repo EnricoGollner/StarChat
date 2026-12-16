@@ -1,0 +1,58 @@
+@page "/"
+@page "/cadastro"
+
+<PageTitle>@(_isRegister ? "Criar conta no StarChat" : "Entrar no StarChat")</PageTitle>
+
+<div class="auth" data-mode="@Mode" data-animate="@(_animate ? "true" : null)">
+    <div class="auth-card">
+        <section class="auth-pane auth-pane--register" inert="@(!_isRegister)" aria-label="Criar conta">
+            <RegisterForm @ref="_registerForm" Active="_isRegister" />
+        </section>
+
+        <section class="auth-pane auth-pane--login" inert="@_isRegister" aria-label="Entrar">
+            <LoginForm @ref="_loginForm" Active="!_isRegister" />
+        </section>
+
+        @* O céu cobre o cartão inteiro e o clip-path recorta o painel; ao trocar de modo ele estica e varre para o outro lado. *@
+        <div class="auth-sky">
+            <canvas @ref="_canvas" class="auth-sky__canvas" aria-hidden="true"></canvas>
+
+            <svg class="auth-planet" viewBox="0 0 200 200" aria-hidden="true" focusable="false">
+                <defs>
+                    <radialGradient id="auth-planet-fill" cx="0.62" cy="0.4" r="0.7" fx="0.66" fy="0.3">
+                        <stop offset="0" stop-color="#ffd3c5" />
+                        <stop offset="0.35" stop-color="#f4775a" />
+                        <stop offset="0.78" stop-color="#b9462f" />
+                        <stop offset="1" stop-color="#7c2a1b" />
+                    </radialGradient>
+                </defs>
+                <path fill="url(#auth-planet-fill)" d="M108 8a84 84 0 1 1-46 154l-38 18c-9 4-16-3-12-12l17-37A84 84 0 0 1 108 8z" />
+                <path fill="#fff7ef" d="M108 46l11 32h34l-27 20 10 32-28-20-28 20 10-32-27-20h34z" />
+            </svg>
+            <span class="auth-moon" aria-hidden="true"></span>
+
+            <div class="auth-brand">
+                <img src="images/star_chat_logo_icon.png" alt="" />
+                <span>StarChat</span>
+            </div>
+
+            <div class="auth-copy auth-copy--login" inert="@_isRegister">
+                <h1 class="auth-copy__title">Bem-vindo de volta</h1>
+                <p class="auth-copy__text">Suas salas e conversas continuam onde você parou.</p>
+                <p class="auth-copy__switch">
+                    <span>Primeira vez aqui?</span>
+                    <button type="button" class="auth-switch" @onclick="ShowRegister">Criar conta</button>
+                </p>
+            </div>
+
+            <div class="auth-copy auth-copy--register" inert="@(!_isRegister)">
+                <h1 class="auth-copy__title">Que bom ter você aqui</h1>
+                <p class="auth-copy__text">Crie sua conta e entre nas conversas da sua rede.</p>
+                <p class="auth-copy__switch">
+                    <span>Já tem uma conta?</span>
+                    <button type="button" class="auth-switch" @onclick="ShowLogin">Entrar</button>
+                </p>
+            </div>
+        </div>
+    </div>
+</div>

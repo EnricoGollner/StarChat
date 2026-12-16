@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Components;
+﻿using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage;
 using Microsoft.JSInterop;
 using MudBlazor;
@@ -7,7 +7,8 @@ using StarChat.Core.Data.DTOs.Authentication;
 
 namespace StarChat.Blazor.Components.Pages.Authentication
 {
-    public partial class Login
+    /// <summary>Formulário de entrada, exibido pela <see cref="AuthPage"/>.</summary>
+    public partial class LoginForm
     {
         [Inject]
         private AuthService AuthService { get; set; } = null!;
@@ -18,6 +19,10 @@ namespace StarChat.Blazor.Components.Pages.Authentication
 
         [Inject]
         private ProtectedLocalStorage Storage { get; set; } = null!;
+
+        /// <summary>Indica se este formulário é o visível na página; só ele recebe o foco ao abrir.</summary>
+        [Parameter]
+        public bool Active { get; set; }
 
         private const string RememberKey = "RememberedCredentials";
         private bool rememberMe;
@@ -52,6 +57,16 @@ namespace StarChat.Blazor.Components.Pages.Authentication
             }
 
             await LoadRememberedCredentialsAsync();
+            if (Active)
+                await FocusAsync();
+        }
+
+        /// <summary>Limpa os avisos de validação; usado quando o formulário sai de vista, para não voltar com erros de campos que só perderam o foco.</summary>
+        public void ResetValidation() => form.ResetValidation();
+
+        /// <summary>Coloca o foco no nome de usuário.</summary>
+        public async Task FocusAsync()
+        {
             try
             {
                 await userNameTextField.FocusAsync();
