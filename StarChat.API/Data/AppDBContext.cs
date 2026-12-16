@@ -43,6 +43,7 @@ namespace StarChat.API.Data
                 user.Property(u => u.AvatarKey).HasMaxLength(300);
                 user.Property(u => u.BannerKey).HasMaxLength(300);
                 user.Property(u => u.AccentColor).HasMaxLength(7);
+                user.Property(u => u.AppAccentColor).HasMaxLength(7);
                 user.Property(u => u.StatusText).HasMaxLength(StarChat.Core.Data.DTOs.Authentication.UpdateStatusDTO.MaxTextLength);
             });
 

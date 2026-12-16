@@ -37,6 +37,8 @@ namespace StarChat.Blazor.Components.Pages.Chat
         public IJSRuntime JSRuntime { get; set; } = null!;
         [Inject]
         public IDialogService DialogService { get; set; } = null!;
+        [Inject]
+        public AppThemeState ThemeState { get; set; } = null!;
 
         #endregion
 
@@ -114,6 +116,9 @@ namespace StarChat.Blazor.Components.Pages.Chat
                 currentUser.UserName = me.UserName;
                 currentUser.DisplayName = me.DisplayName;
             }
+
+            // A aparência da conta vale sobre a cópia do navegador (que pode ser de outro usuário ou de outra época).
+            await ThemeState.LoadFromAccountAsync();
 
             string? token = await AuthService.GetValidTokenAsync();
             if (string.IsNullOrEmpty(token))

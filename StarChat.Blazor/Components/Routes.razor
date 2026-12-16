@@ -2,6 +2,7 @@
 @using StarChat.Blazor.Components.Layout
 @using StarChat.Blazor.Services
 @inject ClientInfo ClientInfo
+@inject AppThemeState ThemeState
 
 <CascadingAuthenticationState>
     <Router AppAssembly="typeof(Program).Assembly">
@@ -20,10 +21,15 @@
     [Parameter]
     public string? ClientIp { get; set; }
 
-    /// <summary>Grava o IP no serviço do circuito antes de criar as páginas (e os serviços que elas injetam).</summary>
+    /// <summary>Cookie de aparência do app lido pelo App.razor, para o layout já renderizar com o tema e a cor certos.</summary>
+    [Parameter]
+    public string? AppearanceCookie { get; set; }
+
+    /// <summary>Grava o IP e a aparência nos serviços do circuito antes de criar as páginas (e os serviços que elas injetam).</summary>
     protected override void OnInitialized()
     {
         if (!string.IsNullOrEmpty(ClientIp))
             ClientInfo.IpAddress = ClientIp;
+        ThemeState.InitializeFromCookie(AppearanceCookie);
     }
 }

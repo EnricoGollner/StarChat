@@ -21,6 +21,12 @@ namespace StarChat.Data
         /// <summary>Cor de destaque do perfil (#RRGGBB), ou null.</summary>
         public string? AccentColor { get; set; }
 
+        /// <summary>Tema do app escolhido pelo usuário, ou null se ele nunca escolheu (vale o escuro).</summary>
+        public StarChat.Core.Data.DTOs.Authentication.AppThemeMode? AppTheme { get; set; }
+
+        /// <summary>Cor do app (#RRGGBB), ou null para a padrão. Diferente de <see cref="AccentColor"/>, que é a cor do cartão de perfil.</summary>
+        public string? AppAccentColor { get; set; }
+
         /// <summary>Status de presença escolhido pelo usuário (o padrão é online).</summary>
         public StarChat.Core.Data.DTOs.Authentication.UserStatus Status { get; set; }
 

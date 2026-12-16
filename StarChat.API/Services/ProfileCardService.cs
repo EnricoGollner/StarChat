@@ -102,6 +102,29 @@ namespace StarChat.API.Services
             return Result.Ok();
         }
 
+        public async Task<AppAppearanceDTO?> GetAppearanceAsync(string userId, CancellationToken cancellationToken = default) =>
+            await context.Users.AsNoTracking().Where(u => u.Id == userId)
+                .Select(u => new AppAppearanceDTO { Theme = u.AppTheme, Accent = u.AppAccentColor })
+                .FirstOrDefaultAsync(cancellationToken);
+
+        public async Task<Result> SetAppearanceAsync(string userId, AppAppearanceDTO appearance, CancellationToken cancellationToken = default)
+        {
+            if (appearance.Theme is { } theme && !Enum.IsDefined(theme))
+                return Result.Fail("Tema inválido.");
+
+            if (appearance.Accent != null && !AccentColorRegex().IsMatch(appearance.Accent))
+                return Result.Fail("A cor precisa estar no formato #RRGGBB.");
+
+            ApplicationUser? user = await context.Users.FirstOrDefaultAsync(u => u.Id == userId, cancellationToken);
+            if (user == null)
+                return Result.Fail(AvatarService.UserNotFoundMessage);
+
+            user.AppTheme = appearance.Theme;
+            user.AppAccentColor = appearance.Accent?.ToUpperInvariant();
+            await context.SaveChangesAsync(cancellationToken);
+            return Result.Ok();
+        }
+
         [GeneratedRegex(UpdateAccentColorDTO.Pattern)]
         private static partial Regex AccentColorRegex();
 

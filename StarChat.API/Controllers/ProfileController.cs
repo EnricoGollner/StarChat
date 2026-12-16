@@ -110,6 +110,27 @@ namespace StarChat.API.Controllers
             return result.Success ? NoContent() : BadRequest(APIResponse<object>.Fail(result.Errors[0]));
         }
 
+        /// <summary>Tema e cor do app guardados na conta do usuário autenticado, para valer em qualquer dispositivo.</summary>
+        [HttpGet("appearance")]
+        public async Task<ActionResult<APIResponse<AppAppearanceDTO>>> GetAppearance(CancellationToken cancellationToken)
+        {
+            AppAppearanceDTO? appearance = string.IsNullOrEmpty(CurrentUserId) ? null : await cards.GetAppearanceAsync(CurrentUserId, cancellationToken);
+            return appearance == null
+                ? Unauthorized(APIResponse<AppAppearanceDTO>.Fail("Usuário não autenticado."))
+                : Ok(APIResponse<AppAppearanceDTO>.Success(appearance));
+        }
+
+        /// <summary>Grava o tema e a cor do app (null volta à cor padrão) na conta do usuário autenticado.</summary>
+        [HttpPut("appearance")]
+        public async Task<IActionResult> SetAppearance([FromBody] AppAppearanceDTO dto, CancellationToken cancellationToken)
+        {
+            if (string.IsNullOrEmpty(CurrentUserId))
+                return Unauthorized(APIResponse<object>.Fail("Usuário não autenticado."));
+
+            Result result = await cards.SetAppearanceAsync(CurrentUserId, dto, cancellationToken);
+            return result.Success ? NoContent() : BadRequest(APIResponse<object>.Fail(result.Errors[0]));
+        }
+
         /// <summary>Define o status (online, ausente, não perturbe, invisível) e o texto de status do usuário autenticado.</summary>
         [HttpPut("status")]
         [EnableRateLimiting(ProfileStatusRateLimit.Name)]

@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Components.Web;
 using MudBlazor;
 using StarChat.Blazor.Services;
 using StarChat.Core;
+using StarChat.Core.Data.DTOs.Authentication;
 
 namespace StarChat.Blazor.Components.Pages.Chat.Dialogs
 {
@@ -123,6 +124,17 @@ namespace StarChat.Blazor.Components.Pages.Chat.Dialogs
             }
 
             _bannerUrl = null;
+        }
+
+        /// <summary>Troca o tema do app na hora; se a conta não aceitar, a escolha vale só neste navegador e o usuário é avisado.</summary>
+        private async Task SetThemeMode(AppThemeMode mode) => WarnIfNotSaved(await ThemeState.SetModeAsync(mode));
+
+        private async Task SetAppAccent(string? color) => WarnIfNotSaved(await ThemeState.SetAccentAsync(color));
+
+        private void WarnIfNotSaved(Result result)
+        {
+            if (!result.Success)
+                Snackbar.Add($"{result.Errors[0]} A escolha vale só neste navegador por enquanto.", Severity.Warning);
         }
 
         private Task SetAccentColor(ChangeEventArgs e) => SaveAccentColor(e.Value as string);

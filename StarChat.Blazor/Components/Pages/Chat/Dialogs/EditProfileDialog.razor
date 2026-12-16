@@ -74,19 +74,19 @@
                 <MudAlert Severity="Severity.Error" Dense="true" Class="mt-2 anim-shake">@_bannerError</MudAlert>
             }
             <div class="profile-banner-actions mt-2">
-                <MudSelect T="StarChat.Blazor.Services.AppThemeMode" Value="ThemeState.Mode" ValueChanged="ThemeState.SetModeAsync"
-                           Label="Tema (só neste navegador)" Variant="Variant.Outlined" Dense="true" Class="mb-2" Style="max-width: 16rem">
-                    <MudSelectItem Value="StarChat.Blazor.Services.AppThemeMode.Dark">Escuro</MudSelectItem>
-                    <MudSelectItem Value="StarChat.Blazor.Services.AppThemeMode.Light">Claro</MudSelectItem>
-                    <MudSelectItem Value="StarChat.Blazor.Services.AppThemeMode.System">Seguir o sistema</MudSelectItem>
+                <MudSelect T="AppThemeMode" Value="ThemeState.Mode" ValueChanged="SetThemeMode"
+                           Label="Tema" Variant="Variant.Outlined" Dense="true" Class="mb-2" Style="max-width: 16rem">
+                    <MudSelectItem Value="AppThemeMode.Dark">Escuro</MudSelectItem>
+                    <MudSelectItem Value="AppThemeMode.Light">Claro</MudSelectItem>
+                    <MudSelectItem Value="AppThemeMode.System">Seguir o sistema</MudSelectItem>
                 </MudSelect>
                 <label class="profile-accent-picker">
-                    <span>Cor do app (só neste navegador)</span>
-                    <input type="color" value="@(ThemeState.Accent ?? StarChat.Blazor.Services.AppThemeState.DefaultAccent)" @onchange="e => ThemeState.SetAccentAsync(e.Value as string)" aria-label="Cor do app" />
+                    <span>Cor do app</span>
+                    <input type="color" value="@(ThemeState.Accent ?? StarChat.Blazor.Services.AppThemeState.DefaultAccent)" @onchange="e => SetAppAccent(e.Value as string)" aria-label="Cor do app" />
                 </label>
                 @if (ThemeState.Accent != null)
                 {
-                    <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="() => ThemeState.SetAccentAsync(null)">Cor padrão</MudButton>
+                    <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="() => SetAppAccent(null)">Cor padrão</MudButton>
                 }
             </div>
         </section>
