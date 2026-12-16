@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore;
+using StarChat.API.Data;
 using StarChat.API.Data.Entities.Chat;
+using StarChat.API.Utils;
 using StarChat.Core.Data.DTOs;
 using StarChat.Core.Data.DTOs.Chat;
 
@@ -14,14 +16,15 @@ namespace StarChat.API.Services
 
             if (!string.IsNullOrWhiteSpace(filter.Text))
             {
-                string term = filter.Text.Trim().ToLowerInvariant();
-                query = query.Where(m => (m.Content != null && m.Content.ToLower().Contains(term))
-                    || m.Attachments.Any(a => a.FileName.ToLower().Contains(term)));
+                // Sem acentos e sem maiúsculas dos dois lados: "nao" encontra "não" e "acao" encontra "Ação".
+                string term = SearchText.Normalize(filter.Text);
+                query = query.Where(m => (m.Content != null && AppDBContext.Unaccent(m.Content).ToLower().Contains(term))
+                    || m.Attachments.Any(a => AppDBContext.Unaccent(a.FileName).ToLower().Contains(term)));
             }
             if (!string.IsNullOrWhiteSpace(filter.Author))
             {
-                string author = filter.Author.Trim().ToLowerInvariant();
-                query = query.Where(m => (m.User!.DisplayName ?? ChatMessageResponseDTO.DeletedUserDisplayName).ToLower().Contains(author));
+                string author = SearchText.Normalize(filter.Author);
+                query = query.Where(m => AppDBContext.Unaccent(m.User!.DisplayName ?? ChatMessageResponseDTO.DeletedUserDisplayName).ToLower().Contains(author));
             }
             if (filter.From is { } from)
                 query = query.Where(m => m.SentAt >= from.UtcDateTime);

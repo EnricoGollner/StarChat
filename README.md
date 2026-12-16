@@ -128,7 +128,7 @@ Alternativa na máquina do Docker: `docker compose cp starchat.proxy:/data/caddy
 - **Conversas:** o histórico anterior fica na sala **Geral**. Use **Sala** para criar uma sala pública ou restrita. Em uma sala restrita, quem a criou pode adicionar ou remover pessoas em **Participantes**. Use **Direta** para conversar em particular com uma pessoa.
 - **Menções e não lidas:** use **@** no campo de mensagem para escolher alguém da conversa. A lista de conversas mostra os contadores e os atalhos **Ir para não lidas** e **Ir para menção** abrem a mensagem no histórico.
 - **Fixadas e galeria:** use o alfinete para destacar uma mensagem quando tiver permissão. Na barra da conversa, **Fixadas** reúne os destaques e **Galeria** reúne mídias, arquivos e links com atalhos para as mensagens de origem.
-- **Busca:** use **Buscar** para pesquisar mensagens e nomes de arquivos. Filtre por autor, período ou tipo de anexo e abra um resultado para ver a mensagem no contexto.
+- **Busca:** use **Buscar** para pesquisar mensagens e nomes de arquivos, sem diferenciar acentos nem maiúsculas ("nao" encontra "Não"). Filtre por autor, período ou tipo de anexo e abra um resultado para ver a mensagem no contexto.
 - **Respostas:** clique na citação para ir à mensagem original. Use **Voltar às mensagens recentes** para retomar a conversa atual.
 - **Edição e reações:** use o lápis para corrigir o texto de uma mensagem sua. Abra **Reagir** para escolher um emoji e clique em uma reação sua para removê-la.
 - **Reconexão:** quando a conexão volta, o chat consulta o histórico para recuperar as mensagens que chegaram durante a interrupção e sincronizar o histórico carregado.
@@ -247,7 +247,6 @@ Os dados ficam em volumes do Docker: `pg_data` (banco), `storage_data` (anexos),
 
 ## Limitações conhecidas
 
-- **Busca:** diferencia acentos ("nao" não encontra "não").
 - **Sons:** digitar exatamente o texto de um som (por exemplo `🔔 Sino`) também o faz tocar.
 - **Aparência:** o tema e a cor do app ficam no navegador, não na conta. Quem usa o tema claro vê o escuro por um instante ao abrir o app.
 - **Chamadas:** não há registro de chamadas perdidas na conversa, só o aviso na hora. Celulares em geral não compartilham a tela.
