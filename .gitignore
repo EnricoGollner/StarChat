@@ -371,3 +371,6 @@ key-*.xml
 
 # Certificado raiz do Caddy exportado localmente
 caddy-root.crt
+
+# Estado de sessão dos hooks do graphify (local, muda a cada sessão)
+graphify-out/cache/hook_sessions/

@@ -19,7 +19,7 @@ Contexto: StarChat é um chat em grupo na LAN (Blazor Server + API .NET + Postgr
 | 4 | Tela e câmera | Implementada; falta testar entre dois dispositivos |
 | 5 | Canal de voz por sala (mesh) | Implementado; falta testar entre dispositivos |
 
-Importante antes de continuar: há alterações de outra frente de trabalho no mesmo repositório (miniaturas, silenciar conversas, encaminhar, convites de sala, threads, limites de taxa). O `git status` mistura tudo. Separe por assunto antes de commitar. As migrações novas (`AddUserStatus`, `AddProfileBannerAndAccent` e as das outras frentes) ainda não foram commitadas.
+Tudo o que está neste plano já foi commitado (último commit: `871ec1a`, chamadas e canal de voz), inclusive as migrações.
 
 ## O que foi feito nesta sessão
 
