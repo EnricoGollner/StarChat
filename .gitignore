@@ -374,3 +374,6 @@ caddy-root.crt
 
 # Estado de sessão dos hooks do graphify (local, muda a cada sessão)
 graphify-out/cache/hook_sessions/
+
+# Skills locais do Claude Code (bundle de terceiros, não versionado)
+.claude/skills/
