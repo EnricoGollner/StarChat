@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using StarChat.Blazor.Services;
+using StarChat.Core.Data.DTOs.Authentication;
 
 namespace StarChat.Tests.Services;
 
@@ -85,5 +86,39 @@ public class VoiceRoomRegistryTests
 
         Assert.Equal(1, changes);
         Assert.True(Assert.Single(_voice.Participants(1)).Muted);
+    }
+
+    [Fact]
+    public void Join_RefusesInvisibleWithoutTouchingTheChannel()
+    {
+        int changes = 0;
+        _voice.Join(1, _ana, "ana", "Ana");
+        _voice.Changed += (_, _) => changes++;
+
+        Assert.Equal(VoiceJoinResult.Invisible, _voice.Join(1, _bia, "bia", "Bia", UserStatus.Invisible));
+        // A recusa também não tira a pessoa de um canal em que já estivesse por outra aba.
+        Assert.Equal(VoiceJoinResult.Invisible, _voice.Join(2, _caio, "ana", "Ana", UserStatus.Invisible));
+
+        Assert.Equal(_ana, Assert.Single(_voice.Participants(1)).SessionId);
+        Assert.Empty(_voice.Participants(2));
+        Assert.Equal(0, changes);
+        Assert.Equal(VoiceJoinResult.Joined, _voice.Join(1, _bia, "bia", "Bia", UserStatus.Away));
+    }
+
+    [Fact]
+    public void SetUserStatus_InvisibleRemovesThePersonFromTheChannel()
+    {
+        List<(long, int)> changes = [];
+        _voice.Join(1, _ana, "ana", "Ana");
+        _voice.Join(1, _bia, "bia", "Bia");
+        _voice.Changed += (room, participants) => changes.Add((room, participants.Count));
+
+        _voice.SetUserStatus("ana", UserStatus.DoNotDisturb);
+        Assert.Empty(changes);
+
+        _voice.SetUserStatus("ana", UserStatus.Invisible);
+        Assert.Equal("bia", Assert.Single(_voice.Participants(1)).UserId);
+        Assert.Null(_voice.RoomOf(_ana));
+        Assert.Equal((1L, 1), Assert.Single(changes));
     }
 }
