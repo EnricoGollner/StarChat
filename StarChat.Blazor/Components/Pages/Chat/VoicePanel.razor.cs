@@ -20,6 +20,8 @@ public partial class VoicePanel : IAsyncDisposable
     private IReadOnlyList<VoiceParticipant> _participants = [];
     private bool _busy;
     private bool _muted;
+    /// <summary>Entrou sem microfone (HTTP): ouve os outros, mas não envia áudio.</summary>
+    private bool _listenOnly;
     /// <summary>Esta aba pediu para sair: não precisa avisar que saiu.</summary>
     private bool _leaving;
     private DotNetObjectReference<VoicePanel>? _reference;
@@ -45,12 +47,14 @@ public partial class VoicePanel : IAsyncDisposable
             if (_roomId != null)
                 await LeaveAsync();
 
-            if (!await PrepareMicrophoneAsync())
+            var mode = await PrepareMicrophoneAsync();
+            if (mode == null)
                 return;
 
             _roomId = roomId;
             _roomName = roomName;
-            _muted = false;
+            _listenOnly = mode == "listen";
+            _muted = _listenOnly;
             _leaving = false;
             var result = await ChatService.JoinVoiceAsync(roomId);
             if (!result.Success)
@@ -59,6 +63,13 @@ public partial class VoicePanel : IAsyncDisposable
                 await CloseMediaAsync();
                 Snackbar.Add(string.Join("\n", result.Errors), Severity.Warning);
                 return;
+            }
+
+            if (_listenOnly)
+            {
+                // Avisa os outros de que esta aba não fala.
+                ChatService.SetVoiceMuted(true);
+                Snackbar.Add("Você entrou só para ouvir: o navegador libera o microfone apenas em HTTPS.", Severity.Info);
             }
 
             _participants = ChatService.GetVoiceParticipants(roomId);
@@ -84,6 +95,9 @@ public partial class VoicePanel : IAsyncDisposable
 
     private async Task ToggleMuteAsync()
     {
+        if (_listenOnly)
+            return;
+
         _muted = !_muted;
         await InvokeJsAsync("starChatVoice.setMuted", _muted);
         ChatService.SetVoiceMuted(_muted);
@@ -137,7 +151,8 @@ public partial class VoicePanel : IAsyncDisposable
         Snackbar.Add(name != null ? $"A conexão de voz com {name} falhou." : "Uma conexão de voz falhou.", Severity.Error);
     });
 
-    private async Task<bool> PrepareMicrophoneAsync()
+    /// <summary>Devolve "ok" (com microfone), "listen" (só ouvir) ou null se não deu para entrar.</summary>
+    private async Task<string?> PrepareMicrophoneAsync()
     {
         _reference ??= DotNetObjectReference.Create(this);
         string result;
@@ -151,16 +166,16 @@ public partial class VoicePanel : IAsyncDisposable
             result = "nomic";
         }
 
-        if (result == "ok")
-            return true;
+        if (result is "ok" or "listen")
+            return result;
 
         Snackbar.Add(result switch
         {
-            "insecure" => "O canal de voz precisa de HTTPS e de um navegador atualizado.",
+            "unsupported" => "Este navegador não suporta o canal de voz. Atualize o navegador.",
             "denied" => "Permita o uso do microfone para entrar no canal de voz.",
             _ => "Não foi possível acessar o microfone.",
         }, Severity.Error);
-        return false;
+        return null;
     }
 
     private void Reset()
@@ -169,6 +184,7 @@ public partial class VoicePanel : IAsyncDisposable
         _roomName = null;
         _participants = [];
         _muted = false;
+        _listenOnly = false;
     }
 
     private Task CloseMediaAsync() => InvokeJsAsync("starChatVoice.close");

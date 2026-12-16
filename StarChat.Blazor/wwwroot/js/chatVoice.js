@@ -24,6 +24,14 @@ window.starChatVoice = (() => {
         if (session === current) current.receiver.invokeMethodAsync("OnLocalSignal", peerId, JSON.stringify(message)).catch(() => { });
     };
 
+    // Contexto de áudio e medidor de quem fala: usados tanto pelo microfone local quanto pelos remotos.
+    function startMeters(current) {
+        const Ctor = window.AudioContext || window.webkitAudioContext;
+        current.meterContext = new Ctor();
+        current.meterContext.resume().catch(() => { });
+        current.meterTimer = setInterval(() => updateLevels(current), 100);
+    }
+
     function watchLevel(current, stream, elementId) {
         const analyser = current.meterContext.createAnalyser();
         analyser.fftSize = 512;
@@ -52,7 +60,9 @@ window.starChatVoice = (() => {
         const pc = new RTCPeerConnection({ iceServers: [] });
         peer = { pc, chain: Promise.resolve(), candidates: [] };
         current.peers.set(peerId, peer);
-        current.stream.getTracks().forEach(track => pc.addTrack(track, current.stream));
+        // Sem microfone, a conexão é só de recepção: ouve os outros sem enviar áudio.
+        if (current.stream) current.stream.getTracks().forEach(track => pc.addTrack(track, current.stream));
+        else pc.addTransceiver("audio", { direction: "recvonly" });
 
         pc.onicecandidate = event => { if (event.candidate) send(current, peerId, { candidate: event.candidate }); };
         pc.ontrack = event => {
@@ -94,12 +104,18 @@ window.starChatVoice = (() => {
     }
 
     return {
-        // Pede o microfone. Retorna "ok", "insecure", "denied" ou "nomic".
+        // Pede o microfone. Retorna "ok", "listen" (sem microfone: só ouve), "unsupported", "denied" ou "nomic".
         async prepare(receiver) {
             close();
-            if (!navigator.mediaDevices?.getUserMedia || !window.RTCPeerConnection) return "insecure";
+            if (!window.RTCPeerConnection) return "unsupported";
 
             const current = session = { receiver, peers: new Map(), meters: [] };
+            // Fora de contexto seguro (HTTP) o navegador não entrega o microfone; a pessoa só ouve.
+            if (!navigator.mediaDevices?.getUserMedia) {
+                startMeters(current);
+                return "listen";
+            }
+
             try {
                 const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
                 if (session !== current) {
@@ -112,11 +128,8 @@ window.starChatVoice = (() => {
                 return error.name === "NotAllowedError" ? "denied" : "nomic";
             }
 
-            const Ctor = window.AudioContext || window.webkitAudioContext;
-            current.meterContext = new Ctor();
-            current.meterContext.resume().catch(() => { });
+            startMeters(current);
             watchLevel(current, current.stream, "voice-local");
-            current.meterTimer = setInterval(() => updateLevels(current), 100);
             return "ok";
         },
 
