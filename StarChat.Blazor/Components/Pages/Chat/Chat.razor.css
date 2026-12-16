@@ -72,6 +72,14 @@
     overflow-wrap: anywhere;
 }
 
+.conversation-voice {
+    display: inline-flex;
+    align-items: center;
+    gap: .1rem;
+    font-size: .75rem;
+    color: var(--mud-palette-success);
+}
+
 .conversation-typing {
     font-size: .75rem;
     font-style: italic;

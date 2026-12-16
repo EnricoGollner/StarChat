@@ -1,6 +1,6 @@
 # Plano de melhorias estilo Discord
 
-Registro do que foi planejado, do que já foi feito e do que falta. Atualizado em 2026-12-15 (itens menores concluídos).
+Registro do que foi planejado, do que já foi feito e do que falta. Atualizado em 2026-12-16 (chamada de voz, câmera e tela, canal de voz por sala).
 
 Contexto: StarChat é um chat em grupo na LAN (Blazor Server + API .NET + PostgreSQL + storage S3, atrás do Caddy com HTTPS interno). O `ChatEventBus` (em memória, singleton) distribui eventos entre circuitos; a API valida e grava, o Blazor só publica no barramento depois da confirmação da API.
 
@@ -14,10 +14,10 @@ Contexto: StarChat é um chat em grupo na LAN (Blazor Server + API .NET + Postgr
 | 1 | Banner e cor de destaque do perfil + cartão de perfil | Feito (commit `c481592`) |
 | 1 | Tema por usuário (claro/escuro e cor de destaque) | Cor de destaque feita (fatia 3); claro/escuro **falta** |
 | 1 | Ícone e cor das salas | Feito (fatia 4) |
-| 2 | Chat estilo Discord | Parcialmente existente por outras frentes (ver abaixo) |
-| 3 | Chamada de voz 1:1 | Não iniciado |
-| 4 | Tela e câmera | Não iniciado |
-| 5 | Canal de voz por sala (mesh) | Não iniciado, opcional |
+| 2 | Chat estilo Discord | Feito (conferido no código em 2026-12-16) |
+| 3 | Chamada de voz 1:1 | Implementada; falta testar entre dois dispositivos |
+| 4 | Tela e câmera | Implementada; falta testar entre dois dispositivos |
+| 5 | Canal de voz por sala (mesh) | Implementado; falta testar entre dispositivos |
 
 Importante antes de continuar: há alterações de outra frente de trabalho no mesmo repositório (miniaturas, silenciar conversas, encaminhar, convites de sala, threads, limites de taxa). O `git status` mistura tudo. Separe por assunto antes de commitar. As migrações novas (`AddUserStatus`, `AddProfileBannerAndAccent` e as das outras frentes) ainda não foram commitadas.
 
@@ -73,24 +73,34 @@ Feitas (2026-12-15, não testadas no navegador; build e 399 testes passando):
 
 Faltam: nenhum item menor.
 
-### Fase 2: chat estilo Discord
-Já existem (feitos por outras frentes, conferir no código): reações, editar/apagar, fixadas, respostas, threads, encaminhar, silenciar conversa, notificações, busca. Verificar o que ainda falta de: menções com destaque e notificação, marcação de não lidas com contador, pré-visualização de links (cuidado com SSRF), busca full-text no Postgres.
+### Fase 2: chat estilo Discord (feita)
+Conferido no código em 2026-12-16: reações, editar/apagar, fixadas, respostas, threads, encaminhar, silenciar, notificações, menções com destaque e notificação, contadores de não lidas, pré-visualização de links e busca. A busca usa `LIKE` (sem full-text e sensível a acentos: "nao" não acha "não"); trocar só se incomodar.
 
-### Fase 3: chamada de voz 1:1 (maior risco técnico)
-- WebRTC; o Blazor Server serve só para sinalização (SDP/ICE) pelo `ChatEventBus` ou um hub SignalR dedicado. A mídia não passa pelo servidor.
-- HTTPS interno do Caddy já resolve o contexto seguro exigido por `getUserMedia`. Na LAN não precisa de TURN, STUN é opcional.
-- Passos: módulo JS de WebRTC via `IJSRuntime`; estado da chamada em memória (como o `TypingTracker`); UI de chamada (tocando, aceitar, recusar, ocupado); mute e indicador de fala (Web Audio).
-- Riscos: se o circuito SignalR cair a sinalização para (a mídia continua); testar entre dois dispositivos reais com a CA do Caddy instalada.
+### Fase 3: chamada de voz 1:1 (implementada em 2026-12-16)
+- Botão "Ligar" no cabeçalho da conversa direta. `CallRegistry` (singleton em memória) guarda o estado e repassa SDP/ICE; `ChatService.Calls.cs` confirma a conversa direta e o bloqueio na API; UI em `CallPanel.razor`; WebRTC em `wwwroot/js/chatCall.js` (sem STUN/TURN).
+- Atender, recusar, cancelar, desistir após 30 s, ocupado, Não perturbe e invisível recusam, mudo, indicador de fala, duração. Encerra ao sair do chat, ser banido/desconectado ou bloquear.
+- Testes: `CallRegistryTests.cs`. A negociação e o áudio do `chatCall.js` foram verificados em um harness local com duas janelas e tom sintético.
+- **Falta testar no app, entre dois dispositivos reais** (HTTPS com a CA do Caddy): microfone real, toque, atender/recusar, queda de aba. Se o circuito SignalR cair, a sinalização para, mas o áudio continua.
+- Não há registro de chamadas perdidas na conversa (só o aviso na hora).
 
-### Fase 4: tela e câmera
-- Reaproveita a conexão da fase 3 adicionando tracks de vídeo (`getDisplayMedia`, `getUserMedia`).
-- Áudio do sistema só funciona bem em Chrome/Edge.
+### Fase 4: tela e câmera (implementada em 2026-12-16)
+- Botões de câmera e de compartilhar tela na barra da chamada; vídeo na própria barra (duplo clique no recebido abre em tela cheia).
+- Uma faixa de vídeo negociada junto com o áudio e trocada com `replaceTrack`: **câmera ou tela, uma de cada vez**. O áudio da tela é misturado ao microfone (Chrome/Edge); o áudio do sistema inteiro é excluído para não gerar eco.
+- Os cliques são tratados direto em `chatCall.js`, porque compartilhar a tela exige o clique do usuário no navegador. Celulares em geral não compartilham a tela.
+- Vídeo verificado no harness local com mídia sintética. **Falta testar no app com câmera e tela reais**, inclusive a aparência da barra.
 
-### Fase 5 (opcional): canal de voz por sala
-- Mesh de até ~4 a 6 pessoas; acima disso só um SFU resolve. Só fazer se a fase 3 estiver estável e o uso pedir.
+### Fase 5: canal de voz por sala (implementado em 2026-12-16)
+- Botão "Voz" no cabeçalho de salas (públicas e restritas, inclusive a Geral; conversas diretas não têm). Mostra quantos estão no canal e, no tooltip, quem. A lista de conversas mostra um fone com o número de pessoas.
+- `VoiceRoomRegistry` (singleton em memória) guarda quem está em cada canal e repassa SDP/ICE só entre abas do mesmo canal; `ChatService.Voice.cs` confirma na API que a pessoa enxerga a sala; UI em `VoicePanel.razor` (barra no canto inferior direito); WebRTC em `wwwroot/js/chatVoice.js`.
+- Mesh: uma conexão por participante, **até 6 pessoas** (`MaxParticipants`). Quem entra oferece a conexão a quem já estava; quem estava só responde, então não há ofertas cruzadas. Só áudio (sem câmera nem tela no canal).
+- Mudo visível para todos, indicador de fala por pessoa. Uma pessoa fica em um canal só e por uma aba só: entrar em outra sala ou por outra aba tira a entrada anterior.
+- Sai do canal ao: sair do chat ou fechar a aba, ser banido/desconectado, sair da sala, ser removido dos participantes, a sala ser excluída, atender uma chamada 1:1. Não dá para ligar estando no canal, nem entrar no canal durante uma chamada.
+- Testes: `VoiceRoomRegistryTests.cs`. A negociação do `chatVoice.js` foi verificada em um harness local com três abas e tom sintético (conectar, sair, mudo, reentrar).
+- **Falta testar no app, entre dispositivos reais**, e ouvir a qualidade com 4 a 6 pessoas.
+- Limites conhecidos: quem está invisível aparece no canal se entrar nele. Perder o acesso à sala por outro caminho além dos listados acima (ex.: a sala mudar de pública para restrita) não tira a pessoa do canal na hora. Se uma conexão entre duas pessoas falhar, aparece um aviso, mas não há nova tentativa automática (sair e entrar de novo resolve).
 
 ### Fora de escopo por ora
-Servidores/guilds com cargos e permissões granulares, bots, E2EE, SFU para chamadas grandes.
+Servidores/guilds com cargos e permissões granulares, bots, E2EE, SFU para canais com mais de 6 pessoas.
 
 ## Como subir o app para testar
 
@@ -100,7 +110,7 @@ Servidores/guilds com cargos e permissões granulares, bots, E2EE, SFU para cham
 
 Atenção: `./scripts/up.ps1 --build ...` não funciona (o script trata `--build` como nome do host). Use `-ComposeArgs`. O app fica em `https://<STARCHAT_HOST do .env>` (hoje `192.168.172.46`), e a CA do Caddy precisa estar confiada no dispositivo (ver README). A API aplica as migrações ao iniciar; se entrar em loop com "pending model changes", há alteração de modelo sem migração (rodar `dotnet ef migrations add` em `StarChat.API`).
 
-Testes: `dotnet test StarChat.slnx` (399 passando no último teste).
+Testes: `dotnet test StarChat.slnx` (418 passando no último teste).
 
 ## Lições da sessão
 - O `ChatEventBus` e os `partial class ChatService` seguem o padrão de arquivos `ChatService.<Assunto>.cs`; mantive esse padrão.

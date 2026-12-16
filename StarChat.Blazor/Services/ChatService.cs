@@ -23,6 +23,8 @@ namespace StarChat.Blazor.Services
         private readonly HttpClient _httpClient;
         private readonly NavigationManager _navigationManager;
         private readonly ISnackbar _snackbar;
+        private readonly CallRegistry _calls;
+        private readonly VoiceRoomRegistry _voice;
 
         /// <summary>Identifica esta instância (este circuito) na presença do barramento.</summary>
         private readonly Guid _sessionId = Guid.NewGuid();
@@ -53,8 +55,10 @@ namespace StarChat.Blazor.Services
         public bool IsConnected => _joinedUserId != null;
 
         public ChatService(AuthService authService, UserAdminService userAdminService, ChatEventBus eventBus, IHttpClientFactory httpClientFactory, ClientInfo clientInfo, NavigationManager navigationManager, ISnackbar snackbar,
-            AvatarCache? avatars = null)
+            AvatarCache? avatars = null, CallRegistry? calls = null, VoiceRoomRegistry? voice = null)
         {
+            _calls = calls ?? new CallRegistry(Microsoft.Extensions.Logging.Abstractions.NullLogger<CallRegistry>.Instance);
+            _voice = voice ?? new VoiceRoomRegistry(Microsoft.Extensions.Logging.Abstractions.NullLogger<VoiceRoomRegistry>.Instance);
             Avatars = avatars ?? new AvatarCache();
             _authService = authService;
             _userAdminService = userAdminService;
@@ -87,6 +91,10 @@ namespace StarChat.Blazor.Services
             _eventBus.UserConnectionChanged += HandleUserConnectionChanged;
             _eventBus.TypingChanged += HandleTypingChanged;
             _eventBus.ThreadChanged += HandleThreadChanged;
+            _calls.Changed += HandleCallChanged;
+            _calls.Signal += HandleCallSignal;
+            _voice.Changed += HandleVoiceChanged;
+            _voice.Signal += HandleVoiceSignal;
             _subscribed = true;
 
             return Task.CompletedTask;
@@ -115,6 +123,10 @@ namespace StarChat.Blazor.Services
             _eventBus.UserConnectionChanged -= HandleUserConnectionChanged;
             _eventBus.TypingChanged -= HandleTypingChanged;
             _eventBus.ThreadChanged -= HandleThreadChanged;
+            _calls.Changed -= HandleCallChanged;
+            _calls.Signal -= HandleCallSignal;
+            _voice.Changed -= HandleVoiceChanged;
+            _voice.Signal -= HandleVoiceSignal;
             _subscribed = false;
         }
 
@@ -159,13 +171,21 @@ namespace StarChat.Blazor.Services
                 OnUserDeleted?.Invoke(userId);
 
             if (userId == _joinedUserId)
+            {
+                _calls.DropSession(_sessionId);
+                _voice.Leave(_sessionId);
                 OnAccountRemoved?.Invoke(reason, banned);
+            }
         }
 
         private void HandleSessionsDisconnected(string userId, long sessionVersion)
         {
             if (userId == _joinedUserId && _joinedSessionVersion < sessionVersion)
+            {
+                _calls.DropSession(_sessionId);
+                _voice.Leave(_sessionId);
                 OnSessionsDisconnected?.Invoke();
+            }
         }
 
         private void HandleUserConnectionChanged(string displayName, bool joined)
@@ -717,6 +737,8 @@ namespace StarChat.Blazor.Services
         /// <summary>Sai do chat (some da lista de conectados se era a última aba) e para de receber eventos. Pode ser chamado mais de uma vez.</summary>
         public void LeaveChat()
         {
+            _calls.DropSession(_sessionId);
+            _voice.Leave(_sessionId);
             Unsubscribe();
 
             if (_joinedUserId == null)

@@ -11,6 +11,9 @@
 
 <PageTitle>StarChat</PageTitle>
 
+<CallPanel @ref="_callPanel" />
+<VoicePanel @ref="_voicePanel" />
+
 @if (_banned)
 {
     <div class="ban-overlay" role="alert">
@@ -114,6 +117,12 @@ else if (_roleBanner == RoleBanner.Demoted)
                                              Icon="@RoomIcons.For(conversation)" Style="@(conversation.Color != null ? $"color:{conversation.Color}" : null)" />
                                 }
                                 <span class="conversation-name">@conversation.Name</span>
+                                @if (VoiceParticipants(conversation) is { Count: > 0 } inVoice)
+                                {
+                                    <span class="conversation-voice" title="@VoiceNames(inVoice)" aria-label="@VoiceNames(inVoice)">
+                                        <MudIcon Icon="@Icons.Material.Filled.Headset" Size="Size.Small" />@inVoice.Count
+                                    </span>
+                                }
                                 @if (conversation.Muted)
                                 {
                                     <MudIcon Icon="@Icons.Material.Filled.NotificationsOff" Size="Size.Small" Class="conversation-muted-icon"
@@ -160,6 +169,21 @@ else if (_roleBanner == RoleBanner.Demoted)
                         </MudTooltip>
                     }
                 </MudText>
+                @if (ActiveConversation is { Kind: not ConversationKind.Direct } voiceRoom)
+                {
+                    var inVoice = VoiceParticipants(voiceRoom);
+                    bool joined = _voicePanel?.RoomId == voiceRoom.Id;
+                    <MudTooltip Text="@VoiceNames(inVoice)">
+                        <MudButton Size="Size.Small" StartIcon="@(joined ? Icons.Material.Filled.HeadsetOff : Icons.Material.Filled.Headset)"
+                                   Color="@(joined ? Color.Error : Color.Default)" Disabled="@(_switchingConversation || !IsConnected)"
+                                   OnClick="() => ToggleVoiceAsync(voiceRoom)">@(joined ? "Sair da voz" : inVoice.Count > 0 ? $"Voz ({inVoice.Count})" : "Voz")</MudButton>
+                    </MudTooltip>
+                }
+                @if (ActiveConversation is { Kind: ConversationKind.Direct, Blocked: false } callTarget)
+                {
+                    <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.Call" Disabled="@(_switchingConversation || !IsConnected)"
+                               OnClick="() => _callPanel!.StartAsync(callTarget.Id)">Ligar</MudButton>
+                }
                 <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.PushPin" Disabled="@(_switchingConversation || !IsConnected)"
                            OnClick="() => ShowConversationContentAsync(true)">Fixadas</MudButton>
                 <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.PermMedia" Disabled="@(_switchingConversation || !IsConnected)"

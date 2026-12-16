@@ -80,7 +80,11 @@ public partial class ChatService
         var result = await PutConversationAsync($"conversations/{id}/members", new UpdateRoomMemberDTO(userId, include),
             "Não foi possível alterar os participantes.");
         if (result.Success)
+        {
+            if (!include)
+                _voice.RemoveUser(id, userId);
             _eventBus.PublishConversationChanged(id, false);
+        }
         return result;
     }
 
@@ -119,15 +123,34 @@ public partial class ChatService
     public Task<Result> TransferRoomAsync(long id, string userId) =>
         ChangeRoomAsync(id, HttpMethod.Put, $"conversations/{id}/owner", new TransferRoomDTO(userId), "Não foi possível transferir a sala.");
 
-    public Task<Result> SetBlockAsync(long id, bool blocked) =>
-        ChangeRoomAsync(id, HttpMethod.Put, $"conversations/{id}/block", new SetBlockDTO(blocked),
+    public async Task<Result> SetBlockAsync(long id, bool blocked)
+    {
+        var result = await ChangeRoomAsync(id, HttpMethod.Put, $"conversations/{id}/block", new SetBlockDTO(blocked),
             blocked ? "Não foi possível bloquear esta pessoa." : "Não foi possível desbloquear esta pessoa.");
+        if (result.Success && blocked && _joinedUserId is { } userId)
+        {
+            var conversations = await GetConversationsAsync();
+            if (conversations.Data?.FirstOrDefault(c => c.Id == id)?.DirectUserId is { } peerId)
+                _calls.EndBetween(userId, peerId);
+        }
+        return result;
+    }
 
-    public Task<Result> LeaveRoomAsync(long id) =>
-        ChangeRoomAsync<object?>(id, HttpMethod.Delete, $"conversations/{id}/membership", null, "Não foi possível sair da sala.");
+    public async Task<Result> LeaveRoomAsync(long id)
+    {
+        var result = await ChangeRoomAsync<object?>(id, HttpMethod.Delete, $"conversations/{id}/membership", null, "Não foi possível sair da sala.");
+        if (result.Success && _joinedUserId is { } userId)
+            _voice.RemoveUser(id, userId);
+        return result;
+    }
 
-    public Task<Result> DeleteRoomAsync(long id) =>
-        ChangeRoomAsync<object?>(id, HttpMethod.Delete, $"conversations/{id}", null, "Não foi possível excluir a sala.");
+    public async Task<Result> DeleteRoomAsync(long id)
+    {
+        var result = await ChangeRoomAsync<object?>(id, HttpMethod.Delete, $"conversations/{id}", null, "Não foi possível excluir a sala.");
+        if (result.Success)
+            _voice.CloseRoom(id);
+        return result;
+    }
 
     /// <summary>Altera a sala na API e, se deu certo, avisa os circuitos para relerem a lista (quem perdeu o acesso sai da sala).</summary>
     private async Task<Result> ChangeRoomAsync<T>(long id, HttpMethod method, string url, T request, string fallback)

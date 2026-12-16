@@ -1,0 +1,48 @@
+@using MudBlazor
+@using StarChat.Blazor.Services
+
+@if (_call is { } call)
+{
+    <section class="call-panel" aria-label="Chamada de voz">
+        @if (call.State == CallState.Ringing && !Outgoing)
+        {
+            <MudIcon Icon="@Icons.Material.Filled.RingVolume" Color="Color.Primary" />
+            <span role="alert"><strong>@call.CallerName</strong> está chamando…</span>
+            <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Success" Disabled="_busy"
+                       StartIcon="@Icons.Material.Filled.Call" OnClick="AcceptAsync">Atender</MudButton>
+            <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Error"
+                       StartIcon="@Icons.Material.Filled.CallEnd" OnClick="HangUp">Recusar</MudButton>
+        }
+        else if (call.State == CallState.Ringing)
+        {
+            <span role="status">Chamando <strong>@call.CalleeName</strong>…</span>
+            <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Error"
+                       StartIcon="@Icons.Material.Filled.CallEnd" OnClick="HangUp">Cancelar</MudButton>
+        }
+        else
+        {
+            <div class="call-videos">
+                <video id="call-video-remote" autoplay playsinline muted hidden aria-label="Vídeo recebido" title="Clique duas vezes para tela cheia"></video>
+                <video id="call-video-local" autoplay playsinline muted hidden aria-label="Seu vídeo"></video>
+            </div>
+            <span id="call-local" class="call-party">Você</span>
+            <span id="call-remote" class="call-party">@(Outgoing ? call.CalleeName : call.CallerName)</span>
+            <span class="call-time">@((DateTime.UtcNow - _answeredAt).ToString(@"mm\:ss"))</span>
+            <MudIconButton Icon="@(_muted ? Icons.Material.Filled.MicOff : Icons.Material.Filled.Mic)" Size="Size.Small"
+                           Color="@(_muted ? Color.Error : Color.Default)" aria-label="@(_muted ? "Ativar microfone" : "Silenciar microfone")"
+                           aria-pressed="@(_muted ? "true" : "false")" OnClick="ToggleMuteAsync" />
+            <MudIconButton Icon="@(_localVideo == "camera" ? Icons.Material.Filled.VideocamOff : Icons.Material.Filled.Videocam)" Size="Size.Small"
+                           Color="@(_localVideo == "camera" ? Color.Primary : Color.Default)" data-call-video="camera"
+                           aria-label="@(_localVideo == "camera" ? "Desligar câmera" : "Ligar câmera")" />
+            <MudIconButton Icon="@(_localVideo == "screen" ? Icons.Material.Filled.StopScreenShare : Icons.Material.Filled.ScreenShare)" Size="Size.Small"
+                           Color="@(_localVideo == "screen" ? Color.Primary : Color.Default)" data-call-video="screen"
+                           aria-label="@(_localVideo == "screen" ? "Parar de compartilhar a tela" : "Compartilhar tela")" />
+            @if (_remoteVideo == "screen")
+            {
+                <span role="status">Compartilhando a tela com você</span>
+            }
+            <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Error"
+                       StartIcon="@Icons.Material.Filled.CallEnd" OnClick="HangUp">Desligar</MudButton>
+        }
+    </section>
+}

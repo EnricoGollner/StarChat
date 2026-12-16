@@ -1,0 +1,30 @@
+@using MudBlazor
+@using StarChat.Blazor.Services
+
+@if (_roomId != null)
+{
+    <section class="voice-panel" aria-label="Canal de voz">
+        <MudIcon Icon="@Icons.Material.Filled.Headset" Color="Color.Primary" Size="Size.Small" />
+        <span class="voice-room">Voz em <strong>@_roomName</strong></span>
+        @if (_participants.Count == 0)
+        {
+            <span role="status">Entrando…</span>
+        }
+        @foreach (var participant in _participants)
+        {
+            bool me = ChatService.IsMe(participant);
+            <span @key="participant.SessionId" id="@(me ? "voice-local" : $"voice-{participant.SessionId}")" class="voice-party">
+                @(me ? "Você" : participant.DisplayName)
+                @if (me ? _muted : participant.Muted)
+                {
+                    <MudIcon Icon="@Icons.Material.Filled.MicOff" Size="Size.Small" Color="Color.Error" aria-label="microfone desligado" />
+                }
+            </span>
+        }
+        <MudIconButton Icon="@(_muted ? Icons.Material.Filled.MicOff : Icons.Material.Filled.Mic)" Size="Size.Small"
+                       Color="@(_muted ? Color.Error : Color.Default)" aria-label="@(_muted ? "Ativar microfone" : "Silenciar microfone")"
+                       aria-pressed="@(_muted ? "true" : "false")" OnClick="ToggleMuteAsync" />
+        <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Error"
+                   StartIcon="@Icons.Material.Filled.CallEnd" OnClick="LeaveAsync">Sair</MudButton>
+    </section>
+}

@@ -1,0 +1,56 @@
+.call-panel {
+    position: fixed;
+    top: .75rem;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 1500;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: .75rem;
+    max-width: calc(100vw - 1rem);
+    padding: .5rem .9rem;
+    border-radius: .75rem;
+    border: 1px solid var(--mud-palette-lines-default);
+    background: var(--mud-palette-surface);
+    color: var(--mud-palette-text-primary);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .45);
+}
+
+.call-party {
+    padding: .15rem .6rem;
+    border-radius: 1rem;
+    border: 2px solid transparent;
+}
+
+.call-party.speaking {
+    border-color: var(--mud-palette-success);
+}
+
+.call-time {
+    font-variant-numeric: tabular-nums;
+}
+
+.call-videos {
+    flex-basis: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: center;
+    gap: .5rem;
+}
+
+.call-videos video {
+    border-radius: .5rem;
+    background: #000;
+}
+
+#call-video-remote {
+    width: min(40rem, 90vw);
+    max-height: 60vh;
+}
+
+#call-video-local {
+    width: 10rem;
+}

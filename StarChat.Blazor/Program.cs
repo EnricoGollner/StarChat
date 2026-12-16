@@ -58,6 +58,8 @@ builder.Services.AddHttpClient("BaseClient", client =>
 
 // Todos os circuitos rodam neste processo: o tempo real do chat é um barramento em memória compartilhado.
 builder.Services.AddSingleton<ChatEventBus>();
+builder.Services.AddSingleton<CallRegistry>();
+builder.Services.AddSingleton<VoiceRoomRegistry>();
 // IP do navegador do circuito, enviado à API no cabeçalho X-Client-IP (preenchido em Routes a partir do App.razor).
 builder.Services.AddScoped<ClientInfo>();
 builder.Services.AddScoped<AuthService>();

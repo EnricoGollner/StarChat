@@ -44,6 +44,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
 
         private AuthenticationState? authState;
         // Valor inicial não nulo: o Blazor renderiza no primeiro await de OnInitializedAsync, antes de o usuário ser carregado.
+        private CallPanel? _callPanel;
         private UserDTO currentUser = new() { Id = string.Empty, UserName = string.Empty, DisplayName = string.Empty };
 
         private List<ChatMessage> Messages = [];
@@ -93,6 +94,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
             ChatService.OnAccountRemoved += OnAccountRemoved;
             ChatService.OnSessionsDisconnected += OnSessionsDisconnected;
             ChatService.OnTypingChanged += OnTypingChanged;
+            ChatService.OnVoiceChanged += OnVoiceChanged;
             InitializeThreads();
 
             authState = await AuthStateProvider.GetAuthenticationStateAsync();
@@ -133,6 +135,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
             var resultJoin = await ChatService.JoinChatAsync();
             if (!resultJoin.Success)
                 Snackbar.Add(string.Join("\n", resultJoin.Errors), Severity.Error);
+            _callPanel?.ShowRingingCall();
             await LoadNotificationPreferenceAsync();
             await InitializeStatusAsync();
             await LoadSoundPreferenceAsync();
@@ -1071,6 +1074,7 @@ namespace StarChat.Blazor.Components.Pages.Chat
             ChatService.OnAccountRemoved -= OnAccountRemoved;
             ChatService.OnSessionsDisconnected -= OnSessionsDisconnected;
             ChatService.OnTypingChanged -= OnTypingChanged;
+            ChatService.OnVoiceChanged -= OnVoiceChanged;
             DisposeThreads();
             DisposeTypingTimer();
             StopTyping();

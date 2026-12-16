@@ -1,0 +1,36 @@
+.voice-panel {
+    position: fixed;
+    right: 1rem;
+    bottom: 1rem;
+    z-index: 1400;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem;
+    max-width: min(28rem, calc(100vw - 2rem));
+    padding: .5rem .9rem;
+    border-radius: .75rem;
+    border: 1px solid var(--mud-palette-lines-default);
+    background: var(--mud-palette-surface);
+    color: var(--mud-palette-text-primary);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .45);
+}
+
+.voice-room {
+    flex-basis: 100%;
+    font-size: .85rem;
+}
+
+.voice-party {
+    display: inline-flex;
+    align-items: center;
+    gap: .2rem;
+    padding: .15rem .6rem;
+    border-radius: 1rem;
+    border: 2px solid transparent;
+    background: var(--mud-palette-background-gray);
+}
+
+.voice-party.speaking {
+    border-color: var(--mud-palette-success);
+}
