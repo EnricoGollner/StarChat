@@ -33,8 +33,7 @@
 
     private void OnThemeChanged()
     {
-        _darkPalette.Primary = ThemeState.Accent ?? StarChat.Blazor.Services.AppThemeState.DefaultAccent;
-        _theme = new() { PaletteLight = _darkPalette, LayoutProperties = new LayoutProperties() };
+        _theme = BuildTheme();
         _ = InvokeAsync(StateHasChanged);
     }
 
@@ -42,17 +41,22 @@
     {
         base.OnInitialized();
         ThemeState.Changed += OnThemeChanged;
-
-        _theme = new()
-        {
-            PaletteLight = _darkPalette,
-            LayoutProperties = new LayoutProperties()
-        };
+        _theme = BuildTheme();
     }
 
-    private readonly PaletteLight _darkPalette = new()
+    /// <summary>
+    /// O CSS próprio do app usa as variáveis do MudBlazor, então os dois temas passam como paleta "clara" do MudBlazor e só
+    /// a paleta é trocada (sem o modo escuro do MudBlazor, que tem outras cores padrão).
+    /// </summary>
+    private MudTheme BuildTheme()
     {
-        Primary = "#F4775A",
+        PaletteLight palette = ThemeState.IsLight ? LightPalette() : DarkPalette();
+        palette.Primary = ThemeState.Accent ?? StarChat.Blazor.Services.AppThemeState.DefaultAccent;
+        return new() { PaletteLight = palette, LayoutProperties = new LayoutProperties() };
+    }
+
+    private static PaletteLight DarkPalette() => new()
+    {
         PrimaryContrastText = "#1a1a27",
         Surface = "#1e1e2d",
         Background = "#1a1a27",
@@ -79,6 +83,34 @@
         Divider = "#292838",
         OverlayLight = "#1e1e2d80",
     };
+
+    /// <summary>Mesmos tons do escuro, invertidos; as cores de estado são mais fortes para manter o contraste no fundo branco.</summary>
+    private static PaletteLight LightPalette() => new()
+    {
+        PrimaryContrastText = "#ffffff",
+        Surface = "#ffffff",
+        Background = "#f4f4f8",
+        BackgroundGray = "#e9e9f0",
+        AppbarText = "#4d4b5e",
+        AppbarBackground = "rgba(255,255,255,0.8)",
+        DrawerBackground = "#ffffff",
+        ActionDefault = "#5e5c74",
+        ActionDisabled = "#0000004d",
+        ActionDisabledBackground = "#0000001f",
+        TextPrimary = "#24232f",
+        TextSecondary = "#5f5d70",
+        TextDisabled = "#00000061",
+        DrawerIcon = "#5f5d70",
+        DrawerText = "#5f5d70",
+        GrayLight = "#e2e2ea",
+        GrayLighter = "#f0f0f5",
+        Info = "#2f6fe0",
+        Success = "#1e9e4f",
+        Warning = "#c27c00",
+        Error = "#d92846",
+        LinesDefault = "#dcdce4",
+        TableLines = "#dcdce4",
+        Divider = "#e4e4ea",
+        OverlayLight = "#ffffff80",
+    };
 }
-
-

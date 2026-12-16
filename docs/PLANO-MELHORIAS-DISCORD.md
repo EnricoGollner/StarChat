@@ -1,6 +1,6 @@
 # Plano de melhorias estilo Discord
 
-Registro do que foi planejado, do que já foi feito e do que falta. Atualizado em 2026-12-16 (chamada de voz, câmera e tela, canal de voz por sala).
+Registro do que foi planejado, do que já foi feito e do que falta. Atualizado em 2026-12-16 (chamadas, canal de voz por sala e tema claro/escuro).
 
 Contexto: StarChat é um chat em grupo na LAN (Blazor Server + API .NET + PostgreSQL + storage S3, atrás do Caddy com HTTPS interno). O `ChatEventBus` (em memória, singleton) distribui eventos entre circuitos; a API valida e grava, o Blazor só publica no barramento depois da confirmação da API.
 
@@ -12,7 +12,7 @@ Contexto: StarChat é um chat em grupo na LAN (Blazor Server + API .NET + Postgr
 | 1 | Status e presença (Online, Ausente, Não perturbe, Invisível, texto de status) | Feito (commit `c481592`) |
 | 1 | Sons enviáveis (lista fixa, tocam ao chegar) | Feito (commit `c481592`) |
 | 1 | Banner e cor de destaque do perfil + cartão de perfil | Feito (commit `c481592`) |
-| 1 | Tema por usuário (claro/escuro e cor de destaque) | Cor de destaque feita (fatia 3); claro/escuro **falta** |
+| 1 | Tema por usuário (claro/escuro e cor de destaque) | Feito (fatia 3); tela do chat no tema claro ainda não vista |
 | 1 | Ícone e cor das salas | Feito (fatia 4) |
 | 2 | Chat estilo Discord | Feito (conferido no código em 2026-12-16) |
 | 3 | Chamada de voz 1:1 | Implementada; falta testar entre dois dispositivos |
@@ -53,10 +53,14 @@ Tudo o que está neste plano já foi commitado (último commit: `871ec1a`, chama
 
 ## O que falta fazer
 
-### Fatia 3: tema por usuário (parcial, feita em 2026-12-15, não testada no navegador)
-- Feita: cor de destaque do app por usuário, guardada no `localStorage` (vale só naquele navegador). `AppThemeState` (escopo do circuito) + `wwwroot/js/appTheme.js`; o `MainLayout` reaplica a cor primária do `MudThemeProvider`; o seletor fica em `EditProfileDialog` ("Cor do app").
-- Falta: tema claro/escuro. O app só tem tema escuro e CSS próprio com cores fixas; um tema claro exige revisar o CSS. Se quiser a cor valendo em qualquer dispositivo, guardar no perfil (banco).
-- Detalhe: a cor é lida só depois da primeira renderização, então pode haver um breve flash da cor padrão ao abrir.
+### Fatia 3: tema por usuário (feita em 2026-12-15 e 2026-12-16)
+- Cor de destaque do app por usuário, guardada no `localStorage` (vale só naquele navegador). `AppThemeState` (escopo do circuito) + `wwwroot/js/appTheme.js`; o seletor fica em `EditProfileDialog` ("Cor do app").
+- Tema **Escuro** (padrão), **Claro** ou **Seguir o sistema**, no mesmo diálogo e também só naquele navegador (`starchat.appTheme` no `localStorage`). No modo do sistema, o app acompanha a troca na hora (`matchMedia`).
+- Como funciona: os dois temas passam ao `MudThemeProvider` como `PaletteLight` (o `MainLayout` troca a paleta inteira, sem usar o modo escuro do MudBlazor). O CSS próprio já usava as variáveis `--mud-palette-*`; o que dependia do fundo escuro usa `--app-tint` e `--app-float-shadow`, definidas em `css/animations.css` conforme o `data-theme` que o `appTheme.js` marca no `<html>`.
+- Ficam escuros de propósito nos dois temas: visualizador de mídia, fundo de vídeo e as telas de banido/excluído.
+- Conferido no navegador: tela de login nos dois temas e a troca ao vivo no modo do sistema. **Falta ver a tela do chat e os diálogos no tema claro** (precisa estar logado).
+- Detalhe: o tema é lido só depois da primeira renderização, então quem usa o tema claro vê um breve flash do escuro ao abrir. A logo (imagem) tem o texto lilás claro, com pouco contraste no fundo branco.
+- Se quiser a aparência valendo em qualquer dispositivo, guardar no perfil (banco).
 
 ### Fatia 4: ícone e cor das salas (feita em 2026-12-15, não testada no navegador)
 - `ChatConversation.Icon` (chave de uma lista fixa, `RoomAppearance.Icons`) e `Color` (#RRGGBB); migração `AddRoomIconAndColor`. `PUT conversations/{id}` aceita `Icon` e `Color`; valores inválidos voltam ao padrão. Conversas diretas nunca têm.
@@ -110,7 +114,7 @@ Servidores/guilds com cargos e permissões granulares, bots, E2EE, SFU para cana
 
 Atenção: `./scripts/up.ps1 --build ...` não funciona (o script trata `--build` como nome do host). Use `-ComposeArgs`. O app fica em `https://<STARCHAT_HOST do .env>` (hoje `192.168.172.46`), e a CA do Caddy precisa estar confiada no dispositivo (ver README). A API aplica as migrações ao iniciar; se entrar em loop com "pending model changes", há alteração de modelo sem migração (rodar `dotnet ef migrations add` em `StarChat.API`).
 
-Testes: `dotnet test StarChat.slnx` (418 passando no último teste).
+Testes: `dotnet test StarChat.slnx` (430 passando no último teste).
 
 ## Lições da sessão
 - O `ChatEventBus` e os `partial class ChatService` seguem o padrão de arquivos `ChatService.<Assunto>.cs`; mantive esse padrão.

@@ -1,5 +1,16 @@
 /* Animações globais do StarChat. Ficam fora do CSS isolado para alcançar os componentes do MudBlazor. */
 
+/* Valores que mudam com o tema (o appTheme.js marca data-theme no <html>). As cores da paleta vêm do MudBlazor. */
+:root {
+    --app-tint: white;
+    --app-float-shadow: 0 8px 24px rgba(0, 0, 0, .45);
+}
+
+:root[data-theme="light"] {
+    --app-tint: black;
+    --app-float-shadow: 0 8px 24px rgba(0, 0, 0, .18);
+}
+
 @keyframes sc-fade-up {
     from { opacity: 0; transform: translateY(24px); }
     to { opacity: 1; transform: translateY(0); }

@@ -13,7 +13,7 @@
     border: 1px solid var(--mud-palette-lines-default);
     background: var(--mud-palette-surface);
     color: var(--mud-palette-text-primary);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, .45);
+    box-shadow: var(--app-float-shadow);
 }
 
 .voice-room {

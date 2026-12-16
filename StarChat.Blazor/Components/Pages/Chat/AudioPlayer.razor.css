@@ -1,5 +1,5 @@
 .audio-card {
-    --audio-accent: color-mix(in srgb, var(--mud-palette-primary) 72%, white);
+    --audio-accent: color-mix(in srgb, var(--mud-palette-primary) 72%, var(--app-tint, white));
     --audio-track: color-mix(in srgb, var(--mud-palette-text-secondary) 62%, transparent);
     display: flex;
     align-items: center;
@@ -23,7 +23,7 @@
 }
 
 .audio-card ::deep .audio-play-button:not(:disabled):hover {
-    background: color-mix(in srgb, var(--audio-accent) 85%, white);
+    background: color-mix(in srgb, var(--audio-accent) 85%, var(--app-tint, white));
 }
 
 .audio-card ::deep .audio-play-button:disabled {
