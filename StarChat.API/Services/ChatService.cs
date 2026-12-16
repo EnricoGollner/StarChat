@@ -7,6 +7,7 @@ using StarChat.Core;
 using StarChat.Core.Data.DTOs;
 using StarChat.Core.Data.DTOs.Chat;
 using StarChat.Core.Entities;
+using StarChat.Core.Sounds;
 using System.Collections.Concurrent;
 
 namespace StarChat.API.Services
@@ -14,6 +15,8 @@ namespace StarChat.API.Services
     public partial class ChatService(AppDBContext context, IFileStorageService s3Service, ILogger<ChatService> logger) : IChatService
     {
         public const string AttachmentNotFoundMessage = "Anexo não encontrado.";
+        public const string UnknownSoundMessage = "Som desconhecido.";
+        public const string SoundWithAttachmentsMessage = "Envie um som por mensagem, sem anexos.";
 
         public async Task<Result<ChatMessageResponseDTO>> SaveMessage(
             string userId,
@@ -23,8 +26,21 @@ namespace StarChat.API.Services
             bool isSticker = false,
             long? replyToMessageId = null,
             long conversationId = ConversationDTO.GeneralId,
-            long? threadRootId = null)
+            long? threadRootId = null,
+            string? soundKey = null)
         {
+            // Um som vai sozinho, com o texto do catálogo (o que quem lê vê); a chave é o que faz tocar.
+            ChatSound? sound = null;
+            if (soundKey != null)
+            {
+                sound = SoundCatalog.FromId(soundKey);
+                if (sound == null)
+                    return Result<ChatMessageResponseDTO>.Fail(UnknownSoundMessage);
+                if (files.Count > 0 || isSticker)
+                    return Result<ChatMessageResponseDTO>.Fail(SoundWithAttachmentsMessage);
+                textMessage = sound.MessageText;
+            }
+
             // Chaves que chegaram ao storage; preenchida pelos uploads em paralelo.
             var uploadedS3Keys = new ConcurrentQueue<string>();
             var prepared = new List<PreparedUpload>(files.Count);
@@ -73,6 +89,7 @@ namespace StarChat.API.Services
                     UserId = userId,
                     Content = textMessage,
                     IsSticker = isSticker,
+                    SoundKey = sound?.Id,
                     ReplyToMessageId = replyToMessageId,
                     ThreadRootId = threadRootId,
                     SentAt = DateTime.UtcNow,
@@ -91,6 +108,7 @@ namespace StarChat.API.Services
                     MentionedUserIds = message.Mentions.Select(mention => mention.UserId).ToList(),
                     Text = message.Content,
                     IsSticker = message.IsSticker,
+                    SoundKey = message.SoundKey,
                     ReplyTo = replyTo,
                     ThreadRootId = threadRootId,
                     SentAt = message.SentAt,
@@ -391,6 +409,7 @@ namespace StarChat.API.Services
                     MentionedUserIds = m.Mentions.Select(mention => mention.UserId).ToList(),
                     Text = m.Content,
                     IsSticker = m.IsSticker,
+                    SoundKey = m.SoundKey,
                     Forwarded = m.Forwarded,
                     ThreadRootId = m.ThreadRootId,
                     ReplyTo = m.ReplyToMessage == null ? null : new ChatMessageReferenceDTO(

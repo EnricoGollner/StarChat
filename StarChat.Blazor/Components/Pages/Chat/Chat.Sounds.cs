@@ -7,8 +7,8 @@ using StarChat.Core.Sounds;
 namespace StarChat.Blazor.Components.Pages.Chat;
 
 /// <summary>
-/// Sons da lista fixa (<see cref="SoundCatalog"/>): são enviados como uma mensagem de texto comum ("🔔 Sino") e tocam
-/// assim que a mensagem chega, em quem está vendo o chat. Mensagens do histórico nunca tocam.
+/// Sons da lista fixa (<see cref="SoundCatalog"/>): são enviados pelo seletor com o campo SoundKey (o texto "🔔 Sino" é só o que se lê)
+/// e tocam assim que a mensagem chega, em quem está vendo o chat. Texto digitado igual ao do som e mensagens do histórico nunca tocam.
 /// </summary>
 public partial class Chat
 {
@@ -52,7 +52,7 @@ public partial class Chat
         _loading = true;
         try
         {
-            using var content = new MultipartFormDataContent { { new StringContent(sound.MessageText), "textMessage" } };
+            using var content = new MultipartFormDataContent { { new StringContent(sound.Id), "soundKey" } };
             var result = await ChatService.SendMessage(content, _activeConversationId);
             if (!result.Success)
                 Snackbar.Add(result.Errors[0], Severity.Error);
@@ -74,7 +74,7 @@ public partial class Chat
             || (message.UserId != currentUser.Id && IsConversationMuted(message.ConversationId)))
             return;
 
-        if (SoundCatalog.FromMessageText(message.Text) is not { } sound)
+        if (message.Sound is not { } sound)
             return;
 
         try

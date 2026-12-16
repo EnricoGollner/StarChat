@@ -1,3 +1,4 @@
+using StarChat.Blazor.Data.Entity;
 using StarChat.Core.Sounds;
 
 namespace StarChat.Tests.Services;
@@ -5,21 +6,23 @@ namespace StarChat.Tests.Services;
 public class SoundCatalogTests
 {
     [Fact]
-    public void Ids_AreUniqueAndMessageTextsRoundTrip()
+    public void Ids_AreUniqueAndFitTheColumn()
     {
         Assert.Equal(SoundCatalog.All.Count, SoundCatalog.All.Select(s => s.Id).Distinct().Count());
         foreach (ChatSound sound in SoundCatalog.All)
-            Assert.Equal(sound, SoundCatalog.FromMessageText(sound.MessageText));
+        {
+            Assert.Equal(sound, SoundCatalog.FromId(sound.Id));
+            Assert.InRange(sound.Id.Length, 1, SoundCatalog.MaxIdLength);
+        }
     }
 
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("oi")]
-    [InlineData("🔔 Sino e mais texto")]
-    public void FromMessageText_ReturnsNullForRegularText(string? text) => Assert.Null(SoundCatalog.FromMessageText(text));
-
     [Fact]
-    public void FromMessageText_IgnoresSurroundingWhitespace() =>
-        Assert.Equal("sino", SoundCatalog.FromMessageText("  " + SoundCatalog.FromId("sino")!.MessageText + "\n")?.Id);
+    public void Message_PlaysOnlyBySoundKey()
+    {
+        ChatSound bell = SoundCatalog.FromId("sino")!;
+
+        Assert.Null(new ChatMessage { Text = bell.MessageText, DisplayName = "ana" }.Sound);
+        Assert.Equal(bell, new ChatMessage { Text = bell.MessageText, SoundKey = "sino", DisplayName = "ana" }.Sound);
+        Assert.Null(new ChatMessage { SoundKey = "trombeta", DisplayName = "ana" }.Sound);
+    }
 }

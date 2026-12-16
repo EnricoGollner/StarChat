@@ -36,7 +36,8 @@ namespace StarChat.API.Controllers
         public async Task<ActionResult<APIResponse<object>>> SaveMessage(
             [FromForm] string? textMessage, [FromForm] List<IFormFile> files, CancellationToken cancellationToken,
             [FromForm] bool isSticker = false, [FromForm] long? replyToMessageId = null,
-            [FromQuery] long conversationId = ConversationDTO.GeneralId, [FromForm] long? threadRootId = null)
+            [FromQuery] long conversationId = ConversationDTO.GeneralId, [FromForm] long? threadRootId = null,
+            [FromForm] string? soundKey = null)
         {
             var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
 
@@ -47,7 +48,7 @@ namespace StarChat.API.Controllers
             if (await conversations.IsBlocked(conversationId, userId, cancellationToken))
                 return ConversationBlocked();
 
-            if (string.IsNullOrWhiteSpace(textMessage) && files.Count == 0)
+            if (string.IsNullOrWhiteSpace(textMessage) && files.Count == 0 && soundKey == null)
                 return BadRequest(APIResponse<object>.Fail("Mensagem vazia e sem anexos."));
 
             if (isSticker && (files.Count != 1 || !string.IsNullOrWhiteSpace(textMessage)))
@@ -71,7 +72,7 @@ namespace StarChat.API.Controllers
             }
 
             var result = await chatService.SaveMessage(
-                userId, isSticker ? null : textMessage, files, cancellationToken, isSticker, replyToMessageId, conversationId, threadRootId);
+                userId, isSticker ? null : textMessage, files, cancellationToken, isSticker, replyToMessageId, conversationId, threadRootId, soundKey);
 
             if (!result.Success)
                 return BadRequest(APIResponse<object>.Fail(result.Errors[0]));

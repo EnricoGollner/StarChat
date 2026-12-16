@@ -12,6 +12,8 @@
         public List<string> MentionedUserIds { get; set; } = [];
         public string? Text { get; set; }
         public bool IsSticker { get; set; }
+        /// <summary>Id do som da lista fixa, quando a mensagem foi enviada pelo seletor de sons. Só ele toca o som; o texto é apenas o que se lê.</summary>
+        public string? SoundKey { get; set; }
         /// <summary>Mensagem encaminhada de outra conversa.</summary>
         public bool Forwarded { get; set; }
         public ChatMessageReferenceDTO? ReplyTo { get; set; }
