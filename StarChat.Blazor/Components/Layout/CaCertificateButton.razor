@@ -1,0 +1,15 @@
+@inject NavigationManager Navigation
+
+<MudButton Href="@_url" Target="_blank" Rel="noopener" Variant="Variant.Text" Size="Size.Small"
+           StartIcon="@Icons.Material.Filled.Download">Instalar certificado da rede</MudButton>
+
+@code {
+    private string _url = string.Empty;
+
+    protected override void OnInitialized()
+    {
+        // O /ca.crt também é servido por HTTP pelo proxy. O link usa HTTP para funcionar mesmo quando a página está em HTTPS sem confiança.
+        var host = new Uri(Navigation.BaseUri).Host;
+        _url = new UriBuilder("http", host, 80, "/ca.crt").Uri.AbsoluteUri;
+    }
+}

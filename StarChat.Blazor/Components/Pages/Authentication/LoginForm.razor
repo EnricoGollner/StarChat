@@ -1,4 +1,6 @@
-﻿<div class="auth-form">
+﻿@using StarChat.Blazor.Components.Layout
+
+<div class="auth-form">
     <h2 class="auth-form__title">Entrar</h2>
     <p class="auth-form__lead">Use seu nome de usuário e senha.</p>
 
@@ -55,4 +57,8 @@
             </MudList>
         </MudAlert>
     }
+
+    <div class="d-flex justify-center mt-4">
+        <CaCertificateButton />
+    </div>
 </div>
