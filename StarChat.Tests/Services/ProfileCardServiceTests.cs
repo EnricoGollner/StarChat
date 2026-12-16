@@ -8,6 +8,7 @@ using StarChat.API.Data;
 using StarChat.API.Services;
 using StarChat.API.Services.Interfaces;
 using StarChat.API.Utils;
+using StarChat.Core.Data.DTOs.Authentication;
 using StarChat.Core.Entities;
 using StarChat.Data;
 
@@ -127,5 +128,58 @@ public sealed class ProfileCardServiceTests : IDisposable
         Assert.NotNull(card!.Banner);
         Assert.Equal("#FF8800", card.AccentColor);
         Assert.Null(await _service.GetAsync("nao-existe"));
+    }
+
+    [Fact]
+    public async Task GetAppearanceAsync_comeca_vazia_e_null_para_usuario_inexistente()
+    {
+        var appearance = await _service.GetAppearanceAsync("u1");
+
+        Assert.Null(appearance!.Theme);
+        Assert.Null(appearance.Accent);
+        Assert.Null(await _service.GetAppearanceAsync("nao-existe"));
+    }
+
+    [Fact]
+    public async Task SetAppearanceAsync_grava_tema_e_cor_sem_mexer_na_cor_do_cartao()
+    {
+        await _service.SetAccentColorAsync("u1", "#FF8800");
+
+        var result = await _service.SetAppearanceAsync("u1", new AppAppearanceDTO { Theme = AppThemeMode.Light, Accent = "#a1b2c3" });
+
+        Assert.True(result.Success);
+        var appearance = await _service.GetAppearanceAsync("u1");
+        Assert.Equal(AppThemeMode.Light, appearance!.Theme);
+        Assert.Equal("#A1B2C3", appearance.Accent);
+        Assert.Equal("#FF8800", (await _service.GetAsync("u1"))!.AccentColor);
+    }
+
+    [Fact]
+    public async Task SetAppearanceAsync_cor_null_volta_a_padrao()
+    {
+        await _service.SetAppearanceAsync("u1", new AppAppearanceDTO { Theme = AppThemeMode.System, Accent = "#A1B2C3" });
+
+        await _service.SetAppearanceAsync("u1", new AppAppearanceDTO { Theme = AppThemeMode.System });
+
+        Assert.Null((await _service.GetAppearanceAsync("u1"))!.Accent);
+    }
+
+    [Theory]
+    [InlineData((AppThemeMode)7, null)]
+    [InlineData(AppThemeMode.Dark, "red")]
+    public async Task SetAppearanceAsync_recusa_tema_ou_cor_invalidos(AppThemeMode theme, string? accent)
+    {
+        var result = await _service.SetAppearanceAsync("u1", new AppAppearanceDTO { Theme = theme, Accent = accent });
+
+        Assert.False(result.Success);
+        Assert.Null(_context.Users.AsNoTracking().Single().AppTheme);
+    }
+
+    [Fact]
+    public async Task SetAppearanceAsync_usuario_inexistente_falha()
+    {
+        var result = await _service.SetAppearanceAsync("nao-existe", new AppAppearanceDTO { Theme = AppThemeMode.Light });
+
+        Assert.False(result.Success);
     }
 }

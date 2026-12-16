@@ -654,6 +654,13 @@ namespace StarChat.API.Migrations
                     b.Property<int>("AccessFailedCount")
                         .HasColumnType("integer");
 
+                    b.Property<string>("AppAccentColor")
+                        .HasMaxLength(7)
+                        .HasColumnType("character varying(7)");
+
+                    b.Property<int?>("AppTheme")
+                        .HasColumnType("integer");
+
                     b.Property<string>("AvatarKey")
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)");

@@ -163,7 +163,7 @@ Alternativa na máquina do Docker: `docker compose cp starchat.proxy:/data/caddy
 - **Perfil:** em **Editar perfil**, troque a foto, a capa e a cor de destaque. Clique em alguém na lista de conectados ou no avatar
   de uma mensagem para ver o cartão de perfil.
 - **Aparência:** também em **Editar perfil**, escolha o tema (**Escuro**, **Claro** ou **Seguir o sistema**) e a cor do app.
-  A escolha vale só naquele navegador.
+  A escolha fica na conta e vale em qualquer dispositivo.
 - **Salas:** ao criar ou editar uma sala, escolha um ícone e uma cor para ela.
 - **Chamadas:** numa conversa direta, use **Ligar** para uma chamada de voz. Durante a chamada dá para ligar a câmera ou
   compartilhar a tela (um de cada vez); clique duas vezes no vídeo recebido para vê-lo em tela cheia.
@@ -249,7 +249,8 @@ Os dados ficam em volumes do Docker: `pg_data` (banco), `storage_data` (anexos),
 
 - **Busca:** diferencia acentos ("nao" não encontra "não").
 - **Sons:** digitar exatamente o texto de um som (por exemplo `🔔 Sino`) também o faz tocar.
-- **Aparência:** o tema e a cor do app ficam no navegador, não na conta. Quem usa o tema claro vê o escuro por um instante ao abrir o app.
+- **Aparência:** num navegador onde a conta ainda não entrou, a tela de entrada usa o tema escuro e o tema da conta só vale depois
+  de entrar. No modo **Seguir o sistema**, se o tema do sistema mudou desde a última visita, o anterior aparece por um instante.
 - **Chamadas:** não há registro de chamadas perdidas na conversa, só o aviso na hora. Celulares em geral não compartilham a tela.
   Se a conexão com o servidor cair, a sinalização para, mas o áudio que já estava passando continua.
 - **Canal de voz:** só áudio, até 6 pessoas (cada pessoa se conecta a todas as outras; mais que isso exigiria um servidor de mídia).
