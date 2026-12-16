@@ -213,6 +213,21 @@
     word-break: break-word;
 }
 
+/* Registro de chamada não atendida: discreto, sem cara de mensagem digitada. */
+.chat-call-log {
+    margin-top: 7px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    font-size: .875em;
+    color: var(--mud-palette-text-secondary);
+}
+
+.chat-call-log-missed {
+    color: var(--mud-palette-error);
+}
+
 ::deep .chat-text .chat-link {
     color: inherit;
     text-decoration: underline;

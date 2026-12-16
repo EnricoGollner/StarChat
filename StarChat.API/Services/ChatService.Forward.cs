@@ -8,6 +8,7 @@ namespace StarChat.API.Services;
 public partial class ChatService
 {
     public const string ForwardPollMessage = "Enquetes não podem ser encaminhadas.";
+    public const string ForwardCallMessage = "Registros de chamada não podem ser encaminhados.";
     public const string ForwardSourceUnavailableMessage = "A mensagem original não está mais disponível.";
 
     /// <summary>
@@ -25,6 +26,7 @@ public partial class ChatService
                 m.Content,
                 m.IsSticker,
                 HasPoll = m.Poll != null,
+                IsCall = m.CallOutcome != null,
                 Files = m.Attachments.OrderBy(a => a.Id).Select(a => new
                     { a.FileName, a.ContentType, a.Size, a.StorageKey, a.ThumbnailKey, a.DurationMs, a.Waveform }).ToList()
             }).SingleOrDefaultAsync(cancellationToken);
@@ -33,6 +35,8 @@ public partial class ChatService
 
         if (source.HasPoll)
             return Result<ChatMessageResponseDTO>.Fail(ForwardPollMessage);
+        if (source.IsCall)
+            return Result<ChatMessageResponseDTO>.Fail(ForwardCallMessage);
 
         var copiedKeys = new List<string>();
         try

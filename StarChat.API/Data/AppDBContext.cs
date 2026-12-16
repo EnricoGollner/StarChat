@@ -91,6 +91,7 @@ namespace StarChat.API.Data
 
             var message = modelBuilder.Entity<ChatMessage>();
             message.HasIndex(m => new { m.ConversationId, m.Id });
+            message.HasIndex(m => m.CallId).IsUnique();
             message.Property(m => m.ConversationId).HasDefaultValue(ConversationDTO.GeneralId);
             message.HasMany(m => m.Mentions).WithOne().HasForeignKey(m => m.MessageId);
 

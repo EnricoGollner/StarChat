@@ -435,6 +435,7 @@ namespace StarChat.API.Services
                             VoterIds = o.Votes.Select(v => v.UserId).ToList()
                         }).ToList()
                     },
+                    Call = m.CallOutcome,
                     UserId = m.UserId,
                     DisplayName = m.User!.DisplayName ?? ChatMessageResponseDTO.DeletedUserDisplayName,
                     Avatar = AvatarURL(s3Service, m.User!.AvatarKey),

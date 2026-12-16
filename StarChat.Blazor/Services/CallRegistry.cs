@@ -1,3 +1,5 @@
+using StarChat.Core.Data.DTOs.Chat;
+
 namespace StarChat.Blazor.Services;
 
 public enum CallState { Ringing, Active, Ended }
@@ -6,8 +8,18 @@ public enum CallEndReason { None, HungUp, Declined, Canceled, Unanswered, Failed
 
 /// <param name="CalleeSessionId">Aba que atendeu; null enquanto a chamada está tocando.</param>
 /// <param name="EndedBy">Sessão que encerrou, para ela não exibir aviso sobre a própria ação.</param>
+/// <param name="ConversationId">Conversa direta de onde partiu a ligação, onde fica o registro se ninguém atender.</param>
 public sealed record CallInfo(Guid Id, Guid CallerSessionId, string CallerId, string CallerName, string CalleeId, string CalleeName,
-    CallState State = CallState.Ringing, Guid? CalleeSessionId = null, CallEndReason Reason = CallEndReason.None, Guid? EndedBy = null);
+    CallState State = CallState.Ringing, Guid? CalleeSessionId = null, CallEndReason Reason = CallEndReason.None, Guid? EndedBy = null,
+    long ConversationId = 0)
+{
+    /// <summary>
+    /// Como a chamada fica registrada na conversa: recusada, ou perdida (cancelada, sem resposta no prazo ou a aba de quem ligou
+    /// fechou). Null enquanto não termina ou quando foi atendida.
+    /// </summary>
+    public CallOutcome? Unanswered => State != CallState.Ended || CalleeSessionId != null || Reason == CallEndReason.None ? null
+        : Reason == CallEndReason.Declined ? CallOutcome.Declined : CallOutcome.Missed;
+}
 
 /// <summary>
 /// Chamadas de voz 1:1 em memória (singleton, como o <see cref="ChatEventBus"/>). O servidor só faz a sinalização do WebRTC
@@ -27,7 +39,7 @@ public class CallRegistry(ILogger<CallRegistry> logger)
     public event Action<Guid, Guid, string>? Signal;
 
     /// <summary>Começa a tocar. Retorna null se um dos dois já está em uma chamada (ou se for para si mesmo).</summary>
-    public CallInfo? Start(Guid callerSessionId, string callerId, string callerName, string calleeId, string calleeName)
+    public CallInfo? Start(Guid callerSessionId, string callerId, string callerName, string calleeId, string calleeName, long conversationId = 0)
     {
         CallInfo call;
         lock (_lock)
@@ -35,7 +47,7 @@ public class CallRegistry(ILogger<CallRegistry> logger)
             if (callerId == calleeId || _calls.Values.Any(c => Involves(c, callerId) || Involves(c, calleeId)))
                 return null;
 
-            call = new(Guid.NewGuid(), callerSessionId, callerId, callerName, calleeId, calleeName);
+            call = new(Guid.NewGuid(), callerSessionId, callerId, callerName, calleeId, calleeName, ConversationId: conversationId);
             _calls[call.Id] = call;
         }
 

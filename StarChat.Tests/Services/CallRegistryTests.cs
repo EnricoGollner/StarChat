@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using StarChat.Blazor.Services;
+using StarChat.Core.Data.DTOs.Chat;
 
 namespace StarChat.Tests.Services;
 
@@ -77,5 +78,46 @@ public class CallRegistryTests
 
         _calls.DropSession(_bia);
         Assert.Equal((CallState.Ended, CallEndReason.Disconnected), (last.State, last.Reason));
+    }
+
+    [Theory]
+    [InlineData("recusa", CallOutcome.Declined)]
+    [InlineData("cancela", CallOutcome.Missed)]
+    [InlineData("sem resposta", CallOutcome.Missed)]
+    [InlineData("aba fechada", CallOutcome.Missed)]
+    public void Unanswered_CallIsLoggedOnceInItsConversation(string how, CallOutcome expected)
+    {
+        List<CallInfo> changes = [];
+        _calls.Changed += changes.Add;
+        var call = _calls.Start(_ana, "ana", "Ana", "bia", "Bia", conversationId: 42)!;
+        Assert.Null(call.Unanswered);
+
+        switch (how)
+        {
+            case "recusa": _calls.End(call.Id, _other, "bia"); break;
+            case "cancela": _calls.End(call.Id, _ana, "ana"); break;
+            case "sem resposta": _calls.End(call.Id, _ana, "ana", CallEndReason.Unanswered); break;
+            default: _calls.DropSession(_ana); break;
+        }
+
+        // A aba que ligou recebe um único fim de chamada, com a conversa onde o registro vai.
+        CallInfo ended = Assert.Single(changes, c => c.State == CallState.Ended);
+        Assert.Equal((expected, 42L, _ana), (ended.Unanswered, ended.ConversationId, ended.CallerSessionId));
+        Assert.False(_calls.End(call.Id, _ana, "ana"));
+        Assert.Single(changes, c => c.State == CallState.Ended);
+    }
+
+    [Fact]
+    public void Answered_CallIsNotLogged()
+    {
+        CallInfo? last = null;
+        _calls.Changed += c => last = c;
+        var call = Ring();
+        _calls.Accept(call.Id, _bia, "bia");
+        Assert.Null(last!.Unanswered);
+
+        _calls.End(call.Id, _bia, "bia");
+        Assert.Equal(CallState.Ended, last.State);
+        Assert.Null(last.Unanswered);
     }
 }

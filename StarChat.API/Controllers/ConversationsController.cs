@@ -115,6 +115,22 @@ public sealed class ConversationsController(ConversationService conversations, I
             : NotFound(APIResponse<object>.Fail(result.Errors[0]));
     }
 
+    /// <summary>Quem ligou registra a chamada não atendida na conversa direta. O texto da mensagem é do servidor.</summary>
+    [HttpPost("{id:long:min(1)}/calls")]
+    [EnableRateLimiting(ChatMessageRateLimitPolicy.Name)]
+    [ProducesResponseType<APIResponse<object>>(StatusCodes.Status429TooManyRequests)]
+    public async Task<ActionResult<APIResponse<ChatMessageResponseDTO>>> RecordCall(long id, RecordCallDTO request, CancellationToken cancellationToken)
+    {
+        if (!await conversations.CanAccess(id, UserId, cancellationToken))
+            return NotFound(APIResponse<object>.Fail("Conversa não encontrada."));
+        if (await conversations.IsBlocked(id, UserId, cancellationToken))
+            return StatusCode(StatusCodes.Status403Forbidden, APIResponse<object>.Fail("Não é possível enviar mensagens nesta conversa."));
+
+        var result = await chat.RecordCall(UserId, id, request, cancellationToken);
+        return result.Success ? Ok(APIResponse<ChatMessageResponseDTO>.Success(result.Data!))
+            : BadRequest(APIResponse<object>.Fail(result.Errors[0]));
+    }
+
     [HttpGet("{id:long:min(1)}/threads")]
     public async Task<ActionResult<APIResponse<List<ThreadSummaryDTO>>>> Threads(long id, CancellationToken cancellationToken)
     {
