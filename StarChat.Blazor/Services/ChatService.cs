@@ -461,6 +461,7 @@ namespace StarChat.Blazor.Services
             Revision = message.Revision,
             Reactions = [.. message.Reactions],
             Poll = message.Poll,
+            Call = message.Call,
         };
 
         public ChatMessageAttachment ToChatAttachment(ChatMessageAttachmentResponseDTO attachment, long conversationId) => new()

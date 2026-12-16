@@ -235,6 +235,12 @@ namespace StarChat.API.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
+                    b.Property<Guid?>("CallId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("CallOutcome")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Content")
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
@@ -272,6 +278,9 @@ namespace StarChat.API.Migrations
                         .HasColumnType("text");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CallId")
+                        .IsUnique();
 
                     b.HasIndex("ReplyToMessageId");
 

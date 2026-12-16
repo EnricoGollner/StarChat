@@ -41,6 +41,12 @@ namespace StarChat.API.Data.Entities.Chat
         /// <summary>Enquete, quando a mensagem é uma enquete.</summary>
         public ChatPoll? Poll { get; set; }
 
+        /// <summary>Registro de chamada não atendida da conversa direta (o autor é quem ligou). O texto é gerado pelo servidor.</summary>
+        public StarChat.Core.Data.DTOs.Chat.CallOutcome? CallOutcome { get; set; }
+
+        /// <summary>Id da chamada registrada: único, para a mesma chamada não ser gravada duas vezes.</summary>
+        public Guid? CallId { get; set; }
+
         public string? UserId { get; set; }
 
         [JsonIgnore]

@@ -14,6 +14,8 @@ namespace StarChat.API.Services.Interfaces
             CancellationToken cancellationToken, long conversationId = ConversationDTO.GeneralId);
         /// <summary>Copia a mensagem (texto e anexos) para outra conversa, marcada como encaminhada.</summary>
         Task<Result<ChatMessageResponseDTO>> ForwardMessage(string userId, long sourceConversationId, long messageId, long targetConversationId, CancellationToken cancellationToken);
+        /// <summary>Registra na conversa direta uma chamada não atendida (uma vez por chamada), como mensagem de quem ligou.</summary>
+        Task<Result<ChatMessageResponseDTO>> RecordCall(string userId, long conversationId, RecordCallDTO request, CancellationToken cancellationToken);
         /// <summary>Cria uma enquete como mensagem da conversa.</summary>
         Task<Result<ChatMessageResponseDTO>> CreatePoll(string userId, CreatePollDTO request, CancellationToken cancellationToken, long conversationId = ConversationDTO.GeneralId);
         /// <summary>Define as opções votadas pelo usuário (troca o voto; vazio remove).</summary>

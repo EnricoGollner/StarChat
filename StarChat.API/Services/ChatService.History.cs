@@ -61,7 +61,7 @@ namespace StarChat.API.Services
             var message = context.ChatMessages.Where(m => m.Id == id && m.UserId == userId && m.ConversationId == conversationId);
             DateTime editedAt = DateTime.UtcNow;
             int changed = await message
-                .Where(m => !m.IsSticker && m.Poll == null && m.Content != null && m.Content != "" && m.Content != text)
+                .Where(m => !m.IsSticker && m.Poll == null && m.CallOutcome == null && m.Content != null && m.Content != "" && m.Content != text)
                 .ExecuteUpdateAsync(setters => setters.SetProperty(m => m.Content, text)
                     .SetProperty(m => m.EditedAt, editedAt)
                     .SetProperty(m => m.Revision, m => m.Revision + 1), cancellationToken);

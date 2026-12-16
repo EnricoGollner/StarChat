@@ -19,6 +19,8 @@
         public long? ThreadRootId { get; set; }
         /// <summary>Enquete, quando a mensagem é uma enquete (o texto traz a pergunta).</summary>
         public Chat.PollDTO? Poll { get; set; }
+        /// <summary>Registro de chamada não atendida, quando a mensagem é um (o autor é quem ligou).</summary>
+        public CallOutcome? Call { get; set; }
         public DateTime SentAt { get; set; }
         public DateTime? EditedAt { get; set; }
         public long Revision { get; set; }

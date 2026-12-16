@@ -1,4 +1,5 @@
 using StarChat.Core;
+using StarChat.Core.Data.DTOs;
 using StarChat.Core.Data.DTOs.Authentication;
 using StarChat.Core.Data.DTOs.Chat;
 using StarChat.Core.Entities;
@@ -13,10 +14,35 @@ public partial class ChatService
     /// <summary>Sinal do WebRTC destinado a esta aba: id da chamada e conteúdo.</summary>
     public event Action<Guid, string>? OnCallSignal;
 
+    /// <summary>
+    /// Token de quem ligou, guardado ao ligar: o registro da chamada não atendida precisa sair mesmo quando a aba fecha enquanto toca,
+    /// e aí o armazenamento do navegador já não responde. A chamada toca no máximo 30 s, menos que a validade do token.
+    /// </summary>
+    private string? _callToken;
+
     private void HandleCallChanged(CallInfo call)
     {
+        // Só a aba que ligou registra a chamada não atendida: uma única gravação, mesmo com várias abas de cada lado.
+        if (call.CallerSessionId == _sessionId && call.State == CallState.Ended)
+        {
+            if (call.Unanswered is { } outcome && Interlocked.Exchange(ref _callToken, null) is { } token)
+                _ = RecordCallAsync(call, outcome, token);
+            else
+                _callToken = null;
+        }
+
         if (call.CallerSessionId == _sessionId || (_joinedUserId != null && call.CalleeId == _joinedUserId))
             OnCallChanged?.Invoke(call);
+    }
+
+    /// <summary>Grava na conversa direta a chamada não atendida (a API gera o texto) e avisa as abas das duas pessoas.</summary>
+    private async Task RecordCallAsync(CallInfo call, CallOutcome outcome, string token)
+    {
+        using var body = JsonContent.Create(new RecordCallDTO(call.Id, outcome));
+        var result = await RequestChatDataAsync<ChatMessageResponseDTO>(HttpMethod.Post, $"conversations/{call.ConversationId}/calls", token,
+            "Não foi possível registrar a chamada.", body);
+        if (result.Success)
+            PublishSavedMessage(result.Data!);
     }
 
     private void HandleCallSignal(Guid target, Guid callId, string payload)
@@ -54,7 +80,10 @@ public partial class ChatService
         if (peer.Status == UserStatus.DoNotDisturb)
             return Result<CallInfo>.Fail($"{peer.DisplayName} está em Não perturbe.");
 
-        CallInfo? call = _calls.Start(_sessionId, me.Id, me.DisplayName, peerId, peer.DisplayName);
+        _callToken = await GetValidTokenAsync();
+        CallInfo? call = _calls.Start(_sessionId, me.Id, me.DisplayName, peerId, peer.DisplayName, conversationId);
+        if (call == null)
+            _callToken = null;
         return call != null ? Result<CallInfo>.Ok(call) : Result<CallInfo>.Fail($"{peer.DisplayName} está em outra chamada, ou você já está em uma.");
     }
 

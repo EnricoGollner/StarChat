@@ -495,7 +495,19 @@ else if (_roleBanner == RoleBanner.Demoted)
                                             </div>
                                         }
 
-                                        @if (message.Poll is { } poll)
+                                        @if (message.Call is { } callOutcome)
+                                        {
+                                            <div class="chat-call-log @(callOutcome == CallOutcome.Declined || isMine ? null : "chat-call-log-missed")">
+                                                <MudIcon Icon="@(isMine ? Icons.Material.Filled.CallMade : Icons.Material.Filled.PhoneMissed)" Size="Size.Small" aria-hidden="true" />
+                                                <span>@CallLogText(message, callOutcome, isMine)</span>
+                                                @if (CanCallBack(message, isMine))
+                                                {
+                                                    <MudButton Size="Size.Small" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Call"
+                                                               OnClick="() => _callPanel!.StartAsync(message.ConversationId)">Ligar de volta</MudButton>
+                                                }
+                                            </div>
+                                        }
+                                        else if (message.Poll is { } poll)
                                         {
                                             <PollView Poll="poll" MessageId="message.Id" ConversationId="message.ConversationId"
                                                       CurrentUserId="@currentUser.Id" CanClose="isMine" Disabled="@(!IsConnected)" />
@@ -562,11 +574,14 @@ else if (_roleBanner == RoleBanner.Demoted)
                                                                aria-label="Responder em thread" title="Responder em thread"
                                                                Disabled="@(!IsConnected)"
                                                                OnClick="() => OpenThreadAsync(message)" />
-                                                <MudIconButton Icon="@Icons.Material.Filled.Shortcut" Size="Size.Small"
-                                                               aria-label="Encaminhar mensagem" title="Encaminhar"
-                                                               Disabled="@(!IsConnected || _forwarding)"
-                                                               OnClick="() => ForwardMessageAsync(message)" />
-                                                @if (!string.IsNullOrWhiteSpace(message.Text))
+                                                @if (message.Call == null)
+                                                {
+                                                    <MudIconButton Icon="@Icons.Material.Filled.Shortcut" Size="Size.Small"
+                                                                   aria-label="Encaminhar mensagem" title="Encaminhar"
+                                                                   Disabled="@(!IsConnected || _forwarding)"
+                                                                   OnClick="() => ForwardMessageAsync(message)" />
+                                                }
+                                                @if (!string.IsNullOrWhiteSpace(message.Text) && message.Call == null)
                                                 {
                                                     <ClipboardButton Text="@message.Text" Size="Size.Small" />
                                                     @if (isMine && !message.IsSticker && message.Poll == null)

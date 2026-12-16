@@ -31,6 +31,9 @@ namespace StarChat.Blazor.Data.Entity
         /// <summary>Enquete, quando a mensagem é uma enquete (o texto traz a pergunta).</summary>
         public PollDTO? Poll { get; set; }
 
+        /// <summary>Registro de chamada não atendida (o autor é quem ligou).</summary>
+        public CallOutcome? Call { get; set; }
+
         public string? UserId { get; set; }
 
         public string DisplayName { get; set; } = null!;
