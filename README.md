@@ -12,6 +12,7 @@ anexos (imagens, PDF, ZIP...), aviso de quem entra e sai e um perfil de administ
 - [Administrador](#administrador)
 - [Configuração (.env)](#configuração-env)
 - [Dia a dia](#dia-a-dia)
+- [Limitações conhecidas](#limitações-conhecidas)
 - [Problemas comuns](#problemas-comuns)
 - [Segurança](#segurança)
 - [Desenvolvimento e testes](#desenvolvimento-e-testes)
@@ -154,6 +155,20 @@ Alternativa na máquina do Docker: `docker compose cp starchat.proxy:/data/caddy
   clique abre a conversa. Requerem HTTPS, e a escolha fica salva no navegador, por conta. Para salas e conversas diretas,
   a notificação avisa que há mensagens novas, sem mostrar o texto.
 - **Sessão:** o login dura 8 horas e é renovado sozinho enquanto você usa o chat.
+- **Status:** no painel "Logado como", escolha **Online**, **Ausente**, **Não perturbe** ou **Invisível** e, se quiser, um texto de
+  status. Depois de 5 minutos sem uso em todas as abas, você aparece como Ausente. Não perturbe silencia notificações, sons e
+  chamadas; quem está Invisível não aparece na lista de conectados.
+- **Sons:** escolha um som da lista (buzina, aplausos, sino...) para enviar; ele toca para quem estiver com o chat aberto quando
+  a mensagem chega. O navegador só libera o áudio depois de um clique ou tecla na página.
+- **Perfil:** em **Editar perfil**, troque a foto, a capa e a cor de destaque. Clique em alguém na lista de conectados ou no avatar
+  de uma mensagem para ver o cartão de perfil.
+- **Aparência:** também em **Editar perfil**, escolha o tema (**Escuro**, **Claro** ou **Seguir o sistema**) e a cor do app.
+  A escolha vale só naquele navegador.
+- **Salas:** ao criar ou editar uma sala, escolha um ícone e uma cor para ela.
+- **Chamadas:** numa conversa direta, use **Ligar** para uma chamada de voz. Durante a chamada dá para ligar a câmera ou
+  compartilhar a tela (um de cada vez); clique duas vezes no vídeo recebido para vê-lo em tela cheia.
+- **Canal de voz:** em uma sala, use **Voz** para entrar no canal de voz dela (até 6 pessoas). A lista de conversas mostra
+  quantas pessoas estão em cada canal. Chamadas e canais de voz precisam de HTTPS para o navegador liberar o microfone.
 
 ## Administrador
 
@@ -219,6 +234,7 @@ novo endereço e os links de anexos passam a usá-lo. A CA continua a mesma, ent
 ```bash
 docker compose up -d                       # iniciar (usa o STARCHAT_HOST do .env)
 ./scripts/up.sh                             # iniciar detectando o IP da máquina (Windows: ./scripts/up.ps1)
+./scripts/up.ps1 -ComposeArgs '--build','starchat.api','starchat.blazor'   # Windows: reconstruir só API e Blazor
 docker compose down                        # parar (os dados continuam nos volumes)
 docker compose logs -f starchat.api        # ver logs (troque pelo serviço desejado)
 docker compose ps                          # estado dos serviços
@@ -228,6 +244,18 @@ git pull && docker compose up -d --build   # atualizar para uma versão nova
 Os dados ficam em volumes do Docker: `pg_data` (banco), `storage_data` (anexos), `caddy_data` (a CA) e `dp_keys`
 (chaves de sessão do Blazor). **`docker compose down -v` apaga todos eles**, incluindo o histórico do chat. Os backups automáticos
 (veja [Backup e restauração](#backup-e-restauração)) ficam fora desses volumes e não são apagados.
+
+## Limitações conhecidas
+
+- **Busca:** diferencia acentos ("nao" não encontra "não").
+- **Sons:** digitar exatamente o texto de um som (por exemplo `🔔 Sino`) também o faz tocar.
+- **Aparência:** o tema e a cor do app ficam no navegador, não na conta. Quem usa o tema claro vê o escuro por um instante ao abrir o app.
+- **Chamadas:** não há registro de chamadas perdidas na conversa, só o aviso na hora. Celulares em geral não compartilham a tela.
+  Se a conexão com o servidor cair, a sinalização para, mas o áudio que já estava passando continua.
+- **Canal de voz:** só áudio, até 6 pessoas (cada pessoa se conecta a todas as outras; mais que isso exigiria um servidor de mídia).
+  Se a conexão com uma pessoa falhar, aparece um aviso, mas não há nova tentativa automática: saia e entre de novo.
+  Quem está Invisível aparece no canal se entrar nele.
+- **Chamadas e canal de voz não usam STUN/TURN:** funcionam entre dispositivos da mesma rede local.
 
 ## Problemas comuns
 
@@ -240,6 +268,8 @@ Os dados ficam em volumes do Docker: `pg_data` (banco), `storage_data` (anexos),
 | Erro de senha no banco depois de trocar `POSTGRES_PASSWORD` | O Postgres só aplica a senha ao criar o volume. Troque com `ALTER USER` ou recrie o volume (apaga os dados) |
 | Não consigo entrar como administrador | Confira `ADMIN_USERNAME`/`ADMIN_PASSWORD` no `.env` e reinicie a API. Se o usuário já existia com outra senha, vale a senha antiga. Se o administrador principal já foi criado (ou renomeado), o `.env` é ignorado: entre com o nome e a senha atuais dele |
 | Erro 429 no login | Muitas tentativas em pouco tempo (limite global de 30 por minuto). Aguarde um minuto |
+| `ports are not available` na porta do banco ao subir | Outro Postgres da máquina já usa a porta publicada pelo `starchat.db`. Pare o outro ou troque a porta do host em `docker-compose.yml`; os serviços do StarChat usam a rede interna e não dependem dela |
+| Chamada ou canal de voz sem microfone | Abra o chat por `https://` e permita o microfone no navegador |
 
 ## Segurança
 
@@ -290,6 +320,10 @@ Observações:
   (`Jwt:SecretKey`, `Jwt:Issuer`, `Jwt:Audience`; na API também `ConnectionStrings:Database`, `AWS:S3:*` e,
   opcionalmente, `Admin:UserName`/`Admin:Password`). Será preciso ter PostgreSQL e um storage S3 acessíveis.
 - Imagens são comprimidas com SkiaSharp (licença permissiva).
+- No `up.ps1`, argumentos para o `docker compose` vão em `-ComposeArgs`: `./scripts/up.ps1 --build` não funciona (o script
+  trata `--build` como nome do host).
+- A API aplica as migrações ao iniciar. Se ela reiniciar em loop com "pending model changes", há mudança de modelo sem
+  migração: rode `dotnet ef migrations add <Nome>` em `StarChat.API`.
 
 ## Backup e restauração
 
