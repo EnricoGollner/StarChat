@@ -16,6 +16,10 @@ namespace StarChat.API.Data.Entities.Chat
 
         public bool IsSticker { get; set; }
 
+        /// <summary>Id do som da lista fixa (<see cref="StarChat.Core.Sounds.SoundCatalog"/>) quando a mensagem foi enviada pelo seletor de sons.</summary>
+        [MaxLength(StarChat.Core.Sounds.SoundCatalog.MaxIdLength)]
+        public string? SoundKey { get; set; }
+
         /// <summary>Mensagem encaminhada de outra conversa (o conteúdo e os anexos são cópias).</summary>
         public bool Forwarded { get; set; }
         public long ConversationId { get; set; } = StarChat.Core.Data.DTOs.Chat.ConversationDTO.GeneralId;

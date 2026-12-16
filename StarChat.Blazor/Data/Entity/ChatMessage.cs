@@ -1,4 +1,5 @@
 ﻿using StarChat.Core.Data.DTOs.Chat;
+using StarChat.Core.Sounds;
 using System.ComponentModel.DataAnnotations;
 
 namespace StarChat.Blazor.Data.Entity
@@ -14,6 +15,12 @@ namespace StarChat.Blazor.Data.Entity
         public string? Text { get; set; }
 
         public bool IsSticker { get; set; }
+
+        /// <summary>Id do som da lista fixa, quando a mensagem foi enviada pelo seletor de sons.</summary>
+        public string? SoundKey { get; set; }
+
+        /// <summary>Som que a mensagem toca ao chegar: só o campo <see cref="SoundKey"/> conta, nunca um texto digitado igual ao do som.</summary>
+        public ChatSound? Sound => SoundCatalog.FromId(SoundKey);
 
         /// <summary>Mensagem encaminhada de outra conversa.</summary>
         public bool Forwarded { get; set; }

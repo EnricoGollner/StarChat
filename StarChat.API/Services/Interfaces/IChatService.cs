@@ -9,7 +9,8 @@ namespace StarChat.API.Services.Interfaces
     public interface IChatService
     {
         Task<Result<ChatMessageResponseDTO>> SaveMessage(string userId, string? textMessage, List<IFormFile> files,
-            CancellationToken cancellationToken, bool isSticker = false, long? replyToMessageId = null, long conversationId = ConversationDTO.GeneralId, long? threadRootId = null);
+            CancellationToken cancellationToken, bool isSticker = false, long? replyToMessageId = null, long conversationId = ConversationDTO.GeneralId, long? threadRootId = null,
+            string? soundKey = null);
         Task<Result<ChatMessageResponseDTO>> SaveStickerMessage(string userId, long stickerId, long? replyToMessageId,
             CancellationToken cancellationToken, long conversationId = ConversationDTO.GeneralId);
         /// <summary>Copia a mensagem (texto e anexos) para outra conversa, marcada como encaminhada.</summary>

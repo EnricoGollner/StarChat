@@ -3,13 +3,16 @@ namespace StarChat.Core.Sounds
     /// <summary>Um efeito sonoro da lista fixa. O som em si é sintetizado no navegador (chatSounds.js) a partir do <see cref="Id"/>.</summary>
     public sealed record ChatSound(string Id, string Label, string Emoji)
     {
-        /// <summary>Texto da mensagem que dispara o som. É o que aparece no histórico e nas respostas, sem precisar de campo novo no banco.</summary>
+        /// <summary>Texto que acompanha a mensagem do som: é o que aparece no histórico e nas respostas. Não dispara o som (quem dispara é o SoundKey).</summary>
         public string MessageText => $"{Emoji} {Label}";
     }
 
     /// <summary>Lista fixa de sons que o usuário pode enviar no chat e que tocam em quem os recebe.</summary>
     public static class SoundCatalog
     {
+        /// <summary>Tamanho máximo de um <see cref="ChatSound.Id"/>, que é o tamanho da coluna SoundKey da mensagem.</summary>
+        public const int MaxIdLength = 32;
+
         public static IReadOnlyList<ChatSound> All { get; } =
         [
             new("buzina", "Buzina", "📯"),
@@ -23,10 +26,6 @@ namespace StarChat.Core.Sounds
             new("pop", "Pop", "🫧"),
             new("sirene", "Sirene", "🚓"),
         ];
-
-        /// <summary>Som cujo texto de mensagem é exatamente <paramref name="text"/>, ou null se a mensagem é um texto comum.</summary>
-        public static ChatSound? FromMessageText(string? text) =>
-            text == null ? null : All.FirstOrDefault(s => string.Equals(s.MessageText, text.Trim(), StringComparison.Ordinal));
 
         public static ChatSound? FromId(string? id) => All.FirstOrDefault(s => s.Id == id);
     }

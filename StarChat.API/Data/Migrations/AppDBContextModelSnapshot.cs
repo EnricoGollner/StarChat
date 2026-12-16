@@ -265,6 +265,10 @@ namespace StarChat.API.Migrations
                     b.Property<DateTime>("SentAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("SoundKey")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
                     b.Property<long?>("ThreadRootId")
                         .HasColumnType("bigint");
 

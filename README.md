@@ -159,7 +159,7 @@ Alternativa na máquina do Docker: `docker compose cp starchat.proxy:/data/caddy
   status. Depois de 5 minutos sem uso em todas as abas, você aparece como Ausente. Não perturbe silencia notificações, sons e
   chamadas; quem está Invisível não aparece na lista de conectados.
 - **Sons:** escolha um som da lista (buzina, aplausos, sino...) para enviar; ele toca para quem estiver com o chat aberto quando
-  a mensagem chega. O navegador só libera o áudio depois de um clique ou tecla na página.
+  a mensagem chega. Só toca o som enviado pelo seletor: digitar o texto dele (`🔔 Sino`) não toca. O navegador só libera o áudio depois de um clique ou tecla na página.
 - **Perfil:** em **Editar perfil**, troque a foto, a capa e a cor de destaque. Clique em alguém na lista de conectados ou no avatar
   de uma mensagem para ver o cartão de perfil.
 - **Aparência:** também em **Editar perfil**, escolha o tema (**Escuro**, **Claro** ou **Seguir o sistema**) e a cor do app.
@@ -248,7 +248,6 @@ Os dados ficam em volumes do Docker: `pg_data` (banco), `storage_data` (anexos),
 ## Limitações conhecidas
 
 - **Busca:** diferencia acentos ("nao" não encontra "não").
-- **Sons:** digitar exatamente o texto de um som (por exemplo `🔔 Sino`) também o faz tocar.
 - **Aparência:** o tema e a cor do app ficam no navegador, não na conta. Quem usa o tema claro vê o escuro por um instante ao abrir o app.
 - **Chamadas:** não há registro de chamadas perdidas na conversa, só o aviso na hora. Celulares em geral não compartilham a tela.
   Se a conexão com o servidor cair, a sinalização para, mas o áudio que já estava passando continua.

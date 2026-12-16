@@ -453,6 +453,7 @@ namespace StarChat.Blazor.Services
             DisplayName = message.DisplayName,
             Text = message.Text,
             IsSticker = message.IsSticker,
+            SoundKey = message.SoundKey,
             Forwarded = message.Forwarded,
             ReplyTo = message.ReplyTo,
             Attachments = message.Attachments.Select(a => ToChatAttachment(a, message.ConversationId)).ToList(),

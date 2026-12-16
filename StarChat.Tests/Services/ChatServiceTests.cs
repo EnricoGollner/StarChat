@@ -12,6 +12,7 @@ using StarChat.API.Services.Interfaces;
 using StarChat.API.Utils;
 using StarChat.Core.Data.DTOs.Chat;
 using StarChat.Core.Entities;
+using StarChat.Core.Sounds;
 using StarChat.Data;
 using StarChat.Tests.Utils;
 
@@ -361,6 +362,48 @@ namespace StarChat.Tests.Services
             Assert.Equal(text, result.Data!.Text);
             Assert.Equal("ana", result.Data.DisplayName);
             Assert.Equal(1, await _context.ChatMessages.CountAsync());
+        }
+
+        [Fact]
+        public async Task SaveMessage_com_som_grava_a_chave_e_o_texto_do_catalogo()
+        {
+            var result = await _service.SaveMessage("u1", "texto ignorado", [], default, soundKey: "sino");
+
+            Assert.True(result.Success);
+            Assert.Equal("sino", result.Data!.SoundKey);
+            Assert.Equal(SoundCatalog.FromId("sino")!.MessageText, result.Data.Text);
+            var saved = await _service.GetMessageById(result.Data.Id, default);
+            Assert.Equal("sino", saved!.SoundKey);
+            Assert.Equal("sino", Assert.Single(await _service.GetMessages(null, 10, default)).SoundKey);
+        }
+
+        [Fact]
+        public async Task SaveMessage_com_texto_igual_ao_de_um_som_nao_vira_som()
+        {
+            var result = await _service.SaveMessage("u1", SoundCatalog.FromId("sino")!.MessageText, [], default);
+
+            Assert.True(result.Success);
+            Assert.Null(result.Data!.SoundKey);
+        }
+
+        [Fact]
+        public async Task SaveMessage_recusa_som_desconhecido()
+        {
+            var result = await _service.SaveMessage("u1", null, [], default, soundKey: "trombeta");
+
+            Assert.False(result.Success);
+            Assert.Equal(ChatService.UnknownSoundMessage, result.Errors[0]);
+            Assert.Equal(0, await _context.ChatMessages.CountAsync());
+        }
+
+        [Fact]
+        public async Task SaveMessage_recusa_som_com_anexo()
+        {
+            var result = await _service.SaveMessage("u1", null, [File("a.txt", "text/plain", [65])], default, soundKey: "sino");
+
+            Assert.False(result.Success);
+            Assert.Equal(ChatService.SoundWithAttachmentsMessage, result.Errors[0]);
+            await _storage.DidNotReceiveWithAnyArgs().UploadFileAsync(default!, default!, default!, default);
         }
 
         [Fact]
