@@ -1,9 +1,14 @@
+using StarChat.Core.Data.DTOs.Authentication;
+
 namespace StarChat.Blazor.Services;
 
 /// <param name="SessionId">Aba (circuito) que está no canal; é por ela que a sinalização é entregue.</param>
 public sealed record VoiceParticipant(Guid SessionId, string UserId, string DisplayName, bool Muted = false);
 
-public enum VoiceJoinResult { Joined, Full }
+/// <summary>
+/// <see cref="Invisible"/>: quem está Invisível não entra, porque a voz e o nome no canal revelariam que está online.
+/// </summary>
+public enum VoiceJoinResult { Joined, Full, Invisible }
 
 /// <summary>
 /// Canais de voz das salas em memória (singleton, como o <see cref="CallRegistry"/>). Cada sala tem um canal em mesh: cada
@@ -25,9 +30,13 @@ public class VoiceRoomRegistry(ILogger<VoiceRoomRegistry> logger)
 
     /// <summary>
     /// Entra no canal da sala. Uma pessoa fica em um canal só, por uma aba só: entrar de novo tira a entrada anterior.
+    /// Quem está Invisível é recusado (veja <see cref="VoiceJoinResult.Invisible"/>).
     /// </summary>
-    public VoiceJoinResult Join(long roomId, Guid sessionId, string userId, string displayName)
+    public VoiceJoinResult Join(long roomId, Guid sessionId, string userId, string displayName, UserStatus status = UserStatus.Online)
     {
+        if (status == UserStatus.Invisible)
+            return VoiceJoinResult.Invisible;
+
         List<(long, IReadOnlyList<VoiceParticipant>)> changed;
         lock (_lock)
         {
@@ -51,6 +60,13 @@ public class VoiceRoomRegistry(ILogger<VoiceRoomRegistry> logger)
 
     /// <summary>Tira a pessoa do canal da sala (ex.: deixou de participar da sala).</summary>
     public void RemoveUser(long roomId, string userId) => RemoveAndPublish(p => p.UserId == userId, roomId);
+
+    /// <summary>O status do usuário mudou: ficar Invisível tira todas as abas dele dos canais, como se tivesse saído.</summary>
+    public void SetUserStatus(string userId, UserStatus status)
+    {
+        if (status == UserStatus.Invisible)
+            RemoveAndPublish(p => p.UserId == userId);
+    }
 
     /// <summary>Esvazia o canal (ex.: a sala foi excluída).</summary>
     public void CloseRoom(long roomId) => RemoveAndPublish(_ => true, roomId);

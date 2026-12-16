@@ -252,8 +252,9 @@ Os dados ficam em volumes do Docker: `pg_data` (banco), `storage_data` (anexos),
 - **Chamadas:** não há registro de chamadas perdidas na conversa, só o aviso na hora. Celulares em geral não compartilham a tela.
   Se a conexão com o servidor cair, a sinalização para, mas o áudio que já estava passando continua.
 - **Canal de voz:** só áudio, até 6 pessoas (cada pessoa se conecta a todas as outras; mais que isso exigiria um servidor de mídia).
-  Se a conexão com uma pessoa falhar, aparece um aviso, mas não há nova tentativa automática: saia e entre de novo.
-  Quem está Invisível aparece no canal se entrar nele.
+  Se a conexão com uma pessoa cair, o canal tenta refazê-la sozinho (até 3 vezes, o que leva cerca de meio minuto) e só então
+  avisa; depois do aviso, saia e entre de novo. Enquanto isso, o áudio dessa pessoa fica mudo.
+  Quem está **Invisível** não entra no canal (a voz revelaria que está online): troque o status antes. Ficar Invisível tira a pessoa do canal.
 - **Chamadas e canal de voz não usam STUN/TURN:** funcionam entre dispositivos da mesma rede local.
 
 ## Problemas comuns

@@ -28,6 +28,7 @@ public partial class ChatService
             var body = await response.Content.ReadFromJsonAsync<APIResponse<UpdateStatusDTO>>();
             UpdateStatusDTO saved = body?.Data ?? new UpdateStatusDTO { Status = status, StatusText = statusText };
             _eventBus.SetStatus(_joinedUserId, saved.Status, saved.StatusText);
+            _voice.SetUserStatus(_joinedUserId, saved.Status);
             return Result.Ok();
         }
         catch (Exception)

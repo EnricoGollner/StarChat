@@ -1,4 +1,5 @@
 using StarChat.Core;
+using StarChat.Core.Data.DTOs.Authentication;
 using StarChat.Core.Data.DTOs.Chat;
 
 namespace StarChat.Blazor.Services;
@@ -24,6 +25,9 @@ public partial class ChatService
     /// <summary>Sala cujo canal de voz esta aba ocupa.</summary>
     public long? CurrentVoiceRoom => _voice.RoomOf(_sessionId);
 
+    /// <summary>Quem está Invisível não entra no canal de voz (o registro também recusa); serve para avisar antes de pedir o microfone.</summary>
+    public bool IsInvisible => CurrentPresence?.Status == UserStatus.Invisible;
+
     public bool IsMe(VoiceParticipant participant) => participant.SessionId == _sessionId;
 
     /// <summary>
@@ -43,11 +47,18 @@ public partial class ChatService
         if (conversations.Data!.FirstOrDefault(c => c.Id == conversationId) is not { Kind: not ConversationKind.Direct })
             return Result<IReadOnlyList<VoiceParticipant>>.Fail("Esta conversa não tem canal de voz.");
 
-        if (_voice.Join(conversationId, _sessionId, me.Id, me.DisplayName) == VoiceJoinResult.Full)
-            return Result<IReadOnlyList<VoiceParticipant>>.Fail($"O canal de voz está cheio (até {VoiceRoomRegistry.MaxParticipants} pessoas).");
+        switch (_voice.Join(conversationId, _sessionId, me.Id, me.DisplayName, me.Status))
+        {
+            case VoiceJoinResult.Full:
+                return Result<IReadOnlyList<VoiceParticipant>>.Fail($"O canal de voz está cheio (até {VoiceRoomRegistry.MaxParticipants} pessoas).");
+            case VoiceJoinResult.Invisible:
+                return Result<IReadOnlyList<VoiceParticipant>>.Fail(InvisibleVoiceMessage);
+        }
 
         return Result<IReadOnlyList<VoiceParticipant>>.Ok([.. _voice.Participants(conversationId).Where(p => p.SessionId != _sessionId)]);
     }
+
+    public const string InvisibleVoiceMessage = "Você está Invisível: troque o status para entrar no canal de voz.";
 
     public void LeaveVoice() => _voice.Leave(_sessionId);
 

@@ -40,6 +40,11 @@ public partial class VoicePanel : IAsyncDisposable
     {
         if (_busy || _roomId == roomId)
             return;
+        if (ChatService.IsInvisible)
+        {
+            Snackbar.Add(ChatService.InvisibleVoiceMessage, Severity.Info);
+            return;
+        }
 
         _busy = true;
         try
@@ -73,7 +78,9 @@ public partial class VoicePanel : IAsyncDisposable
             }
 
             _participants = ChatService.GetVoiceParticipants(roomId);
-            await InvokeJsAsync("starChatVoice.connect", result.Data!.Select(p => p.SessionId).ToArray());
+            // A própria sessão serve à regra de quem refaz a oferta quando uma conexão cai.
+            Guid? self = _participants.FirstOrDefault(ChatService.IsMe)?.SessionId;
+            await InvokeJsAsync("starChatVoice.connect", self, result.Data!.Select(p => p.SessionId).ToArray());
         }
         finally
         {
@@ -116,9 +123,9 @@ public partial class VoicePanel : IAsyncDisposable
             if (_busy && !_leaving)
                 return;
 
-            // Tirado do canal: deixou a sala, a sala foi excluída, entrou por outra aba ou atendeu uma chamada.
+            // Tirado do canal: deixou a sala, a sala foi excluída, entrou por outra aba, atendeu uma chamada ou ficou Invisível.
             if (!_leaving)
-                Snackbar.Add("Você saiu do canal de voz.", Severity.Info);
+                Snackbar.Add(ChatService.IsInvisible ? "Você saiu do canal de voz por ficar Invisível." : "Você saiu do canal de voz.", Severity.Info);
             Reset();
             await CloseMediaAsync();
         }
@@ -148,7 +155,7 @@ public partial class VoicePanel : IAsyncDisposable
     public Task OnPeerFailed(Guid peerId) => InvokeAsync(() =>
     {
         string? name = _participants.FirstOrDefault(p => p.SessionId == peerId)?.DisplayName;
-        Snackbar.Add(name != null ? $"A conexão de voz com {name} falhou." : "Uma conexão de voz falhou.", Severity.Error);
+        Snackbar.Add(name != null ? $"A conexão de voz com {name} falhou depois de várias tentativas." : "Uma conexão de voz falhou depois de várias tentativas.", Severity.Error);
     });
 
     /// <summary>Devolve "ok" (com microfone), "listen" (só ouvir) ou null se não deu para entrar.</summary>
