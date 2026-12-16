@@ -23,6 +23,7 @@ namespace StarChat.Tests.Services
         public ChatThreadTests()
         {
             _connection.Open();
+            _connection.AddStarChatFunctions();
             _context = new AppDBContext(new DbContextOptionsBuilder<AppDBContext>().UseSqlite(_connection).Options);
             _context.Database.EnsureCreated();
             _context.Users.AddRange(new ApplicationUser { Id = "u1", UserName = "ana", DisplayName = "Ana" },

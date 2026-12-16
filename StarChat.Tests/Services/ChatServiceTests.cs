@@ -28,6 +28,7 @@ namespace StarChat.Tests.Services
         public ChatServiceTests()
         {
             _connection.Open();
+            _connection.AddStarChatFunctions();
             var options = new DbContextOptionsBuilder<AppDBContext>().UseSqlite(_connection).Options;
             _context = new AppDBContext(options);
             _context.Database.EnsureCreated();
@@ -182,6 +183,34 @@ namespace StarChat.Tests.Services
 
             filter = new ChatSearchQueryDTO { Text = "sem pdf" };
             Assert.Equal("Relatório sem PDF", Assert.Single((await _service.SearchMessages(filter, default)).Messages).Text);
+        }
+
+        [Fact]
+        public async Task SearchMessages_ignora_acentos_e_maiusculas_no_texto_no_arquivo_e_no_autor()
+        {
+            _context.Users.Add(new ApplicationUser { Id = "u2", UserName = "jose", DisplayName = "José" });
+            _context.ChatMessages.AddRange(
+                new ChatMessage { UserId = "u1", Content = "Eu NÃO vou", SentAt = DateTime.UtcNow },
+                new ChatMessage { UserId = "u2", Content = "Plano de AÇÃO", SentAt = DateTime.UtcNow },
+                new ChatMessage
+                {
+                    UserId = "u1", Content = "segue", SentAt = DateTime.UtcNow,
+                    Attachments = [new() { FileName = "Orçamento.pdf", ContentType = "application/pdf", StorageKey = "chat/orc" }]
+                },
+                new ChatMessage { UserId = "u1", Content = "100% certo", SentAt = DateTime.UtcNow });
+            await _context.SaveChangesAsync();
+
+            async Task<List<string?>> Search(string? text, string? author = null)
+                => (await _service.SearchMessages(new() { Text = text, Author = author }, default)).Messages.Select(m => m.Text).ToList();
+
+            Assert.Equal(["Eu NÃO vou"], await Search("nao"));
+            Assert.Equal(["Eu NÃO vou"], await Search("Não"));
+            Assert.Equal(["Plano de AÇÃO"], await Search("acao"));
+            Assert.Equal(["segue"], await Search("ORCAMENTO"));
+            Assert.Equal(["Plano de AÇÃO"], await Search(null, "jose"));
+            // Curingas do usuário são texto literal.
+            Assert.Equal(["100% certo"], await Search("0% c"));
+            Assert.Empty(await Search("n_o"));
         }
 
         [Fact]

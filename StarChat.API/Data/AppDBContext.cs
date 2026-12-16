@@ -4,6 +4,7 @@ using StarChat.API.Data.Entities;
 using StarChat.API.Data.Entities.Chat;
 using StarChat.Data;
 using StarChat.Core.Data.DTOs.Chat;
+using StarChat.API.Utils;
 
 namespace StarChat.API.Data
 {
@@ -25,9 +26,13 @@ namespace StarChat.API.Data
         public DbSet<RefreshToken> RefreshTokens { get; set; }
         public DbSet<PasswordResetToken> PasswordResetTokens { get; set; }
 
+        /// <summary>Remove acentos do texto no banco (função <c>starchat_unaccent</c>). Só pode ser usada em consultas LINQ.</summary>
+        public static string Unaccent(string text) => throw new NotSupportedException("Use apenas em consultas ao banco.");
+
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
+            modelBuilder.HasDbFunction(typeof(AppDBContext).GetMethod(nameof(Unaccent))!).HasName(SearchText.UnaccentFunction);
 
             modelBuilder.Entity<ApplicationUser>(user =>
             {
